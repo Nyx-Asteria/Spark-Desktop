@@ -87,8 +87,19 @@ pub(crate) fn review(selected:&[Package],usb:&[Package])->Vec<Finding>{
     let id=r.parts().0;
     let targets:Vec<_>=all.iter().enumerate().filter(|(j,p)|*j!=i&&p.id==id).map(|(_,p)|p).collect();
     if targets.is_empty(){out.push(finding(owner,r,"missing","Not found in the selection or recognized USB packages; head-unit installed state is unknown.",true));continue}
-    if targets.len()!=1{out.push(finding(owner,r,"unresolved","Multiple distinct builds of dependency are present; review required.",true));continue}
-    match matches(owner,targets[0],r){
+    // A deliberately selected provider takes precedence over stored historical
+    // archives. Without a selected provider, accept only a unique proven
+    // match and no unresolved candidates; never guess at active vehicle state.
+    let chosen:Vec<_>=targets.iter().copied().filter(|p|p.selected).collect();
+    let pool=if chosen.is_empty(){targets}else{chosen};
+    let verified:Vec<_>=pool.iter().copied().filter(|p|matches(owner,p,r)==Some(true)).collect();
+    let uncertain=pool.iter().any(|p|matches(owner,p,r).is_none());
+    if pool.len()>1{
+     if verified.len()==1&&!uncertain{out.push(finding(owner,r,"met","One inspected build matches the requirement; other stored versions do not. Head-unit installed state is unknown.",false));}
+     else{out.push(finding(owner,r,"unresolved","Multiple distinct builds of dependency are present; select a specific compatible provider or review the requirement.",true));}
+     continue
+    }
+    match matches(owner,pool[0],r){
      Some(true)=>out.push(finding(owner,r,"met","Matched exact inspected package identity, version and required scope.",false)),
      Some(false)=>out.push(finding(owner,r,"mismatch","Version or required repository/bundle does not match.",true)),
      None=>out.push(finding(owner,r,"unresolved","Version syntax or required source/bundle provenance is not verified.",true)),
@@ -138,6 +149,16 @@ pub(crate) fn review(selected:&[Package],usb:&[Package])->Vec<Finding>{
   assert!(!review(&[consumer.clone(),incoming],&[]).iter().any(|f|f.blocking));
   consumer.requires=vec![r("dependency >=1")];
   assert!(!review(&[consumer],&[old]).iter().any(|f|f.blocking));
+ }
+ #[test]fn historical_archives_do_not_obscure_selected_or_unique_matching_provider(){
+  let mut a=p("a","1");a.requires.push(r("b >=2"));
+  let mut old=p("b","1");old.selected=false;let mut current=p("b","2");current.sha256="new".into();current.selected=false;
+  assert!(!review(&[a.clone()],&[old.clone(),current.clone()])[0].blocking);
+  let mut newer=p("b","3");newer.sha256="newer".into();newer.selected=false;
+  assert!(review(&[a.clone()],&[old.clone(),current.clone(),newer.clone()])[0].blocking);
+  current.selected=true;assert!(!review(&[a.clone(),current.clone()],&[old.clone(),newer])[0].blocking);
+  old.selected=true;current.selected=false;assert!(review(&[a.clone(),old],&[current.clone()])[0].blocking);
+  let mut unknown=p("b","unknown");unknown.selected=false;assert!(review(&[a],&[current,unknown])[0].blocking);
  }
  #[test]fn cycle(){let mut a=p("a","1");let mut b=p("b","1");a.requires.push(r("b"));b.requires.push(r("a"));assert!(review(&[a,b],&[]).iter().any(|x|x.status=="cycle"));}
 }
