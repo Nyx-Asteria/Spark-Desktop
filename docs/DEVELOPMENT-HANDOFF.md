@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 owner key provisioning (2026-12-12)
+Native signature CI 49030390935 passed. Owner generated Ed25519 key on Windows and confirmed GitHub Actions SPARK_UPDATE_PRIVATE_KEY secret creation. Public key lLoD6efU7RMa658K+taVtV9GSCRZIqS0zTEj0Jbme+0= stored in desktop/update-public-key.txt, embedded via include_str; fixture key remains rejected. Added desktop/scripts/sign-update.py with exact canonical message, private/public match check, OpenSSL signing and readback verification, exclusive sidecar creation. No secret read or printed by assistant. Actual signing workflow integration and secret-backed verification pending; do not expose secret to PR/preview jobs. Native CI pending. No tag, release or physical build. Next signature sidecar retrieval and local staging authorization; release workflow signing at packaging stage.
+
 ## RC1 — Phase 2 publisher signature primitive (2026-12-12)
 Native CI 49029507796 and 49029657846 passed. Added Ed25519 strict verification primitive with canonical signed message binding repository, SemVer, platform artifact filename, size and SHA-256. Canonical base64 signature encoding, negative tests for wrong key/version/name/size/hash and missing production key. Proposed .sig sidecar format documented in APP-UPDATER.md; production public key intentionally None, no real private key created, no IPC/execution exposed. Key custody and format remain owner decisions. Next native CI, signature fetch and staged authorization wiring, app-local staging, progress, native shutdown exclusion. No physical build/release.
 

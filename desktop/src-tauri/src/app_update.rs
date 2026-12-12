@@ -60,13 +60,17 @@ pub async fn check_app_update()->Result<UpdateInfo,String>{
 }
 // Publisher authorization binds the exact release version, platform artifact,
 // byte count and SHA-256, independently of GitHub's metadata. Production
-// trust remains disabled until the owner provisions a public key.
+// trust is anchored to the owner-provisioned public key.
 #[allow(dead_code)]
 mod signature {
  use super::{UpdateArtifact,MAX_ARTIFACT,parse_tag};
  use ed25519_dalek::{Signature,VerifyingKey};
  use base64::{Engine as _,engine::general_purpose::STANDARD};
- const TRUSTED_PUBLIC_KEY:Option<[u8;32]>=None;
+ const TRUSTED_PUBLIC_KEY:&str=include_str!("../../update-public-key.txt");
+ fn trusted_key()->Result<[u8;32],String>{
+  let bytes=STANDARD.decode(TRUSTED_PUBLIC_KEY.trim()).map_err(|_|"Invalid embedded update key")?;
+  bytes.try_into().map_err(|_|"Invalid embedded update key length".into())
+ }
  fn message(version:&str,asset:&UpdateArtifact)->Result<Vec<u8>,String>{
   let v=parse_tag(version).ok_or("Invalid signed update version")?;
   if v.to_string()!=version||!["SPARK-windows-x64.exe","SPARK-windows-x64-setup.exe","SPARK-linux-amd64.deb"].contains(&asset.name.as_str())||asset.size==0||asset.size>MAX_ARTIFACT||asset.sha256.len()!=64||!asset.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid signed update identity".into())}
@@ -83,8 +87,8 @@ mod signature {
   key.verify_strict(&message(version,asset)?,&sig).map_err(|_|"Publisher signature verification failed".into())
  }
  pub(super) fn verify_publisher(version:&str,asset:&UpdateArtifact,encoded:&str)->Result<(),String>{
-  let key=TRUSTED_PUBLIC_KEY.as_ref().ok_or("SPARK update signing key has not been provisioned")?;
-  verify_with_key(key,version,asset,encoded)
+  let key=trusted_key()?;
+  verify_with_key(&key,version,asset,encoded)
  }
  #[cfg(test)]
  mod tests{
@@ -103,6 +107,7 @@ mod signature {
    assert!(verify_with_key(&SigningKey::from_bytes(&[8;32]).verifying_key().to_bytes(),"1.0.1",&a,&sig).is_err());
    assert!(verify_with_key(&public,"1.0.1",&a,"invalid").is_err());
    assert!(verify_publisher("1.0.1",&a,&sig).is_err());
+   assert!(VerifyingKey::from_bytes(&trusted_key().unwrap()).is_ok());
   }
  }
 }
