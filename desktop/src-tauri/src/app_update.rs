@@ -58,6 +58,54 @@ pub async fn check_app_update()->Result<UpdateInfo,String>{
  let releases:Vec<Release>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
  Ok(discover(&current,&releases))
 }
+// Publisher authorization binds the exact release version, platform artifact,
+// byte count and SHA-256, independently of GitHub's metadata. Production
+// trust remains disabled until the owner provisions a public key.
+#[allow(dead_code)]
+mod signature {
+ use super::{UpdateArtifact,MAX_ARTIFACT,parse_tag};
+ use ed25519_dalek::{Signature,VerifyingKey};
+ use base64::{Engine as _,engine::general_purpose::STANDARD};
+ const TRUSTED_PUBLIC_KEY:Option<[u8;32]>=None;
+ fn message(version:&str,asset:&UpdateArtifact)->Result<Vec<u8>,String>{
+  let v=parse_tag(version).ok_or("Invalid signed update version")?;
+  if v.to_string()!=version||!["SPARK-windows-x64.exe","SPARK-windows-x64-setup.exe","SPARK-linux-amd64.deb"].contains(&asset.name.as_str())||asset.size==0||asset.size>MAX_ARTIFACT||asset.sha256.len()!=64||!asset.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid signed update identity".into())}
+  Ok(format!("SPARK application update v1\nrepository=Nyx-Asteria/Spark-Desktop\nversion={version}\nasset={}\nsize={}\nsha256={}\n",asset.name,asset.size,asset.sha256).into_bytes())
+ }
+ fn verify_with_key(key:&[u8;32],version:&str,asset:&UpdateArtifact,encoded:&str)->Result<(),String>{
+  // Canonical padded base64, no whitespace except a single optional final LF.
+  let encoded=encoded.strip_suffix('\n').unwrap_or(encoded);
+  if encoded.len()!=88{return Err("Invalid update signature encoding".into())}
+  let raw=STANDARD.decode(encoded).map_err(|_|"Invalid update signature encoding")?;
+  if STANDARD.encode(&raw)!=encoded{return Err("Noncanonical update signature".into())}
+  let sig=Signature::from_slice(&raw).map_err(|_|"Invalid update signature length")?;
+  let key=VerifyingKey::from_bytes(key).map_err(|_|"Invalid trusted update key")?;
+  key.verify_strict(&message(version,asset)?,&sig).map_err(|_|"Publisher signature verification failed".into())
+ }
+ pub(super) fn verify_publisher(version:&str,asset:&UpdateArtifact,encoded:&str)->Result<(),String>{
+  let key=TRUSTED_PUBLIC_KEY.as_ref().ok_or("SPARK update signing key has not been provisioned")?;
+  verify_with_key(key,version,asset,encoded)
+ }
+ #[cfg(test)]
+ mod tests{
+  use super::*;
+  use ed25519_dalek::{SigningKey,Signer};
+  fn asset()->UpdateArtifact{UpdateArtifact{name:"SPARK-windows-x64.exe".into(),size:123,sha256:"a".repeat(64),url:String::new()}}
+  #[test]fn exact_identity_and_signature_required(){
+   // Deterministic fixture keys only; never trusted by production.
+   let key=SigningKey::from_bytes(&[7;32]);let public=key.verifying_key().to_bytes();
+   let a=asset();let sig=STANDARD.encode(key.sign(&message("1.0.1",&a).unwrap()).to_bytes());
+   assert!(verify_with_key(&public,"1.0.1",&a,&sig).is_ok());
+   assert!(verify_with_key(&public,"1.0.2",&a,&sig).is_err());
+   let mut other=a.clone();other.name="SPARK-windows-x64-setup.exe".into();assert!(verify_with_key(&public,"1.0.1",&other,&sig).is_err());
+   other=a.clone();other.size+=1;assert!(verify_with_key(&public,"1.0.1",&other,&sig).is_err());
+   other=a.clone();other.sha256="b".repeat(64);assert!(verify_with_key(&public,"1.0.1",&other,&sig).is_err());
+   assert!(verify_with_key(&SigningKey::from_bytes(&[8;32]).verifying_key().to_bytes(),"1.0.1",&a,&sig).is_err());
+   assert!(verify_with_key(&public,"1.0.1",&a,"invalid").is_err());
+   assert!(verify_publisher("1.0.1",&a,&sig).is_err());
+  }
+ }
+}
 // Private staging is deliberately not exposed over IPC until signing and
 // installation policy are ready. Dropping the owner removes temporary bytes.
 mod download {

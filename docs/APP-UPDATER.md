@@ -21,6 +21,21 @@ Names are provisional until packaging is finalized. GitHub Actions preview artif
 7. Portable replacement, installed Windows update and Debian package update have separate execution paths. Preserve app identifier, config and recovery data; failed updates must leave a runnable previous version.
 8. No update execution until these conditions have been implemented and tested.
 
+## Proposed signature wire format
+
+Ed25519 detached signature over the exact UTF-8 text below, with LF line endings and a final LF. Version is canonical SemVer without a v prefix. Size is decimal bytes and SHA-256 is lowercase hexadecimal. Signature is standard padded base64, optionally followed by one LF. Proposed sidecar name is the artifact filename plus .sig.
+
+```text
+SPARK application update v1
+repository=Nyx-Asteria/Spark-Desktop
+version=1.0.1
+asset=SPARK-windows-x64.exe
+size=123
+sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+```
+
+The verification primitive uses ed25519-dalek strict verification. The production key is deliberately unset: every production verification fails closed until a real public key is provisioned. Test-only deterministic keys are never trusted. The signature binds the artifact digest and size, which must independently match downloaded bytes. The signature sidecar fetch and execution path are not yet wired.
+
 ## Owner decisions remaining
 
 Choose signing key custody and release signing workflow, installed vs portable detection and Debian update mechanism. Stable channel excludes prereleases; RC channel can upgrade to newer candidates or stable. No automatic downgrade. Current notification uses Later / Copy release link pending verified installation.
