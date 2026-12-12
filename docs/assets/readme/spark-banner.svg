@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="408" viewBox="0 0 1440 408" role="img" aria-labelledby="title desc">
+<title id="title">SPARK Desktop</title>
+<desc id="desc">The SPARK lightning bolt in violet and blue, next to the SPARK Desktop wordmark.</desc>
+<defs>
+  <linearGradient id="bg"><stop stop-color="#12131e"/><stop offset="1" stop-color="#0a101c"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#8851d9" stop-opacity=".30"/><stop offset="1" stop-color="#8851d9" stop-opacity="0"/></radialGradient>
+  <linearGradient id="accent" x2="100%" y2="80%"><stop stop-color="#c366ff"/><stop offset="1" stop-color="#438dff"/></linearGradient>
+  <linearGradient id="circuit"><stop stop-color="#ae7fff" stop-opacity=".28"/><stop offset="1" stop-color="#519dff" stop-opacity=".64"/></linearGradient>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#a6a5ff" stroke-opacity=".075"/></pattern>
+  <clipPath id="card"><rect x="1" y="1" width="1438" height="406" rx="24"/></clipPath>
+</defs>
+<g clip-path="url(#card)">
+  <rect width="1440" height="408" fill="url(#bg)"/>
+  <ellipse cx="1010" cy="218" rx="500" ry="328" fill="url(#glow)"/>
+  <rect x="782" width="658" height="408" fill="url(#grid)"/>
+  <path d="M825 79h120l52 52h74m-267 214h149l51-51h77m149-182h85l46-46h79m-206 229h83l44 44h79M857 207h130m294 0h159" fill="none" stroke="url(#circuit)" stroke-width="2"/>
+  <g fill="#9c80ff"><circle cx="825" cy="79" r="4"/><circle cx="804" cy="345" r="4"/><circle cx="857" cy="207" r="4"/><circle cx="1316" cy="112" r="4"/><circle cx="1317" cy="295" r="4"/></g>
+  <g transform="translate(1018 81)">
+    <rect width="244" height="244" rx="47" fill="#10111e" stroke="url(#accent)" stroke-width="2"/>
+    <rect x="11" y="11" width="222" height="222" rx="39" fill="none" stroke="#c4a9fa" stroke-opacity=".18"/>
+    <g transform="translate(7 6) scale(1.8)"><path d="M74 13 L30 70 H59 L49 115 L100 52 H69 Z" fill="url(#accent)"/></g>
+  </g>
+  <g font-family="system-ui,Segoe UI,sans-serif">
+    <text x="93" y="116" fill="#c8a7ff" font-size="22" font-weight="650" letter-spacing="5">DESKTOP  /  GEN5W</text>
+    <text x="84" y="240" fill="#f8f5ff" font-size="138" font-weight="850" letter-spacing="1">SPARK</text>
+    <path d="M94 268h54" stroke="url(#accent)" stroke-width="4" stroke-linecap="round"/>
+    <text x="93" y="324" fill="#c9c8dc" font-size="29" font-weight="480">Software Package Administration &amp; Repository Kit</text>
+  </g>
+</g>
+<rect x="1" y="1" width="1438" height="406" rx="24" fill="none" stroke="#664d8e" stroke-opacity=".7"/>
+</svg>
