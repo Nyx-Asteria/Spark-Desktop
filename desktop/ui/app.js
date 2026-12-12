@@ -411,9 +411,9 @@ $("link-community").onclick=async()=>{
  if(sourceBusy||selectionBusy||!sourceReady)return;sourceBusy=true;drawSources();
  try{
   const rows=await invoke("preview_community_migration");
-  if(!rows.length){await installResult("No matching imports","No unlinked repositories match the community catalog.");return;}
+  if(!rows.length){$("source-status").textContent="No matching imports. Use Add to import missing repositories.";$("status").textContent="No matching community imports.";return;}
   const d=el("dialog");d.className="spark-confirm community-link-dialog";
-  const title=el("h2","Link community manifests"),intro=el("p","Link imported repositories to the community catalog. Existing enable states and package references are preserved.");
+  const title=el("h2","Link existing imports"),intro=el("p","Link repositories already imported to the community catalog. This does not add missing repositories. Existing enable states and package references are preserved.");
   title.id="community-link-title";d.setAttribute("aria-labelledby",title.id);
   const list=el("div");list.className="community-link-list";list.tabIndex=0;list.setAttribute("role","group");list.setAttribute("aria-label","Repositories to link");
   const selected=new Set(),actions=el("div"),count=el("span");actions.className="community-link-footer";count.className="community-link-count";count.setAttribute("role","status");
@@ -710,7 +710,7 @@ function openPackageDetails(s,p){
  const controls=el("div");controls.className="store-controls";
  const install=el("button","Install"),versions=el("select"),msg=el("p");
  install.className="primary-action";install.dataset.usbInstall="true";versions.setAttribute("aria-label","Published version");
- const collect=el("button","Add to collection");collect.onclick=()=>{refreshActions();if(!collect.disabled)return addToCollection([{repository:s.key,packageId:p.id,tag:explicit?tag:null}]);};const pair=el("div");pair.className="store-action-pair";pair.append(installTooltip(install),collect);controls.append(pair,versions);top.append(identity,controls);d.append(top);
+ const collect=el("button","+");collect.type="button";collect.className="store-collect";collect.setAttribute("aria-label","Add to collection");collect.title="Add to collection";collect.onclick=()=>{refreshActions();if(!collect.disabled)return addToCollection([{repository:s.key,packageId:p.id,tag:explicit?tag:null}]);};const pair=el("div");pair.className="store-action-pair";pair.append(installTooltip(install),collect);controls.append(pair,versions);top.append(identity,controls);d.append(top);
  const description=el("div");description.className="store-description";
  if(p.longDescription?.trim()){const rendered=SparkMarkdown.render(document,p.longDescription);rendered.className="store-long-description";description.append(rendered);}
  else description.append(el("p",p.description||"No description supplied."));
@@ -738,7 +738,7 @@ function openPackageDetails(s,p){
  function refreshActions(){
   const blocked=selectionBusy||sourceBusy||!sourceReady||install.dataset.installBlocked==="true";
   const collectionReason=collectionAdditionReason(current,p,explicit?tag:null);
-  setInstallAvailability(install,blocked,collect,!collectionsReady||collectionBusy||!!collectionReason);collect.title=collectionReason;
+  setInstallAvailability(install,blocked,collect,!collectionsReady||collectionBusy||!!collectionReason);collect.title=collectionReason||"Add to collection";
   versions.disabled=!current||!packageReleaseHistory(current,p).length||selectionBusy||sourceBusy;
  }
  function show(){
@@ -1278,12 +1278,12 @@ function renderUSBExtras(){
  const rows=SparkUsbLibrary.visibleTreeRows(tree.entries,usbExpanded,showInternal),fragment=document.createDocumentFragment();
  for(const {entry:e,depth} of rows){
   const row=el("div");row.className="usb-tree-row";row.style.setProperty("--tree-indent",Math.min(depth,24)*14+"px");
-  const name=el(e.directory?"button":"span");name.className="usb-tree-name";name.title=e.path;
+  const isLog=!e.directory&&!!SparkUsbLibrary.logCategory(e.path);const name=el(e.directory||isLog?"button":"span");name.className="usb-tree-name";name.title=e.path;
   const glyph=el("span",e.directory?(usbExpanded.has(e.path)?"▾":"▸"):"");glyph.className="usb-tree-chevron";glyph.setAttribute("aria-hidden","true");
   const icon=el("span");icon.className="usb-tree-icon "+(e.directory?"folder":"file");icon.setAttribute("aria-hidden","true");
   const label=el("span",e.path.split("/").at(-1));label.className="usb-tree-label";name.append(glyph,icon,label);row.append(name);
   if(e.directory){name.type="button";name.dataset.treeFocus=e.path;name.setAttribute("aria-expanded",String(usbExpanded.has(e.path)));name.onclick=()=>{if(usbExpanded.has(e.path))usbExpanded.delete(e.path);else usbExpanded.add(e.path);renderUSBExtras();};const open=el("button","Open folder");open.onclick=()=>openUSBFolder(v,e.path);row.append(open);}
-  else{const size=el("span",Number.isFinite(e.bytes)?e.bytes.toLocaleString()+" bytes":"");size.className="usb-tree-size";row.append(size);if(SparkUsbLibrary.logCategory(e.path)){const open=el("button","Open log");open.onclick=()=>openUSBLog(v,e);row.append(open);}}
+  else{const size=el("span",Number.isFinite(e.bytes)?e.bytes.toLocaleString()+" bytes":"");size.className="usb-tree-size";row.append(size);if(isLog){name.type="button";name.dataset.treeFocus=e.path;name.setAttribute("aria-label","Open log "+e.path);name.onclick=()=>openUSBLog(v,e);}}
   fragment.append(row);
  }
  contents.append(fragment);
