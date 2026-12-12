@@ -1597,3 +1597,45 @@ async function resumeFromUSB(v,recoveryId){
   hideInstallProgress();await finishUSBMutation(completedVolume);drawSources();
  }
 }
+
+
+let appUpdateChecking=false,appUpdatePending=null,appUpdateTimer=null,appUpdatePromptOpen=false;
+function appUpdateCanPrompt(){
+ return ready&&!busy&&!sourceBusy&&!collectionBusy&&!selectionBusy&&!usbBusy&&!usbLockTask&&!usbRefreshRunning&&!usbPolling&&!document.querySelector("dialog[open]")&&document.visibilityState!=="hidden"&&document.hasFocus();
+}
+function queueAppUpdatePrompt(){
+ if(!appUpdatePending||appUpdatePromptOpen||appUpdateTimer!==null)return;
+ appUpdateTimer=setTimeout(()=>{appUpdateTimer=null;presentAppUpdate();},500);
+}
+function presentAppUpdate(){
+ if(!appUpdatePending||appUpdatePromptOpen)return;
+ if(!appUpdateCanPrompt()){queueAppUpdatePrompt();return;}
+ const info=appUpdatePending;appUpdatePending=null;appUpdatePromptOpen=true;
+ const d=el("dialog");d.className="spark-confirm app-update-dialog";
+ const title=el("h2","SPARK update available");title.id="app-update-title";d.setAttribute("aria-labelledby",title.id);
+ const versions=el("div");versions.className="app-update-versions";
+ versions.append(el("span","Installed · "+info.current),el("strong","Available · "+info.available));
+ const note=el("p","A newer release is available. Automatic installation is not enabled in this development build.");
+ const actions=el("div");actions.className="actions confirm-actions";
+ const later=el("button","Later"),copy=el("button","Copy release link");later.type=copy.type="button";copy.className="primary-action";
+ later.onclick=()=>d.close("later");
+ copy.onclick=async()=>{copy.disabled=true;try{await invoke("copy_log_text",{text:info.release_url});note.textContent="Release link copied. Open it in your browser to review the release.";}catch(e){note.textContent="Could not copy the release link. "+String(e);}finally{copy.disabled=false;}};
+ actions.append(later,copy);d.append(title,versions,note,actions);document.body.append(d);
+ d.addEventListener("close",()=>{d.remove();appUpdatePromptOpen=false;},{once:true});
+ d.showModal();later.focus();
+}
+async function checkAppUpdate(manual=false){
+ if(!invoke||appUpdateChecking||appUpdatePromptOpen)return;
+ appUpdateChecking=true;
+ $("check-app-update").disabled=true;
+ if(manual)$("app-update-status").textContent="Checking for updates…";
+ try{
+  const info=await invoke("check_app_update");
+  $("app-version").textContent=info.current;
+  if(info.available&&info.release_url){appUpdatePending=info;queueAppUpdatePrompt();$("app-update-status").textContent="Version "+info.available+" is available.";}
+  else if(manual)$("app-update-status").textContent="SPARK is up to date.";
+ }catch(e){if(manual)$("app-update-status").textContent="Update check unavailable. Try again later.";}
+ finally{appUpdateChecking=false;$("check-app-update").disabled=false;}
+}
+$("check-app-update").onclick=()=>checkAppUpdate(true);
+void checkAppUpdate();
