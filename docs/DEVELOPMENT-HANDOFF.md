@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 native signed download pipeline (2026-12-12)
+Native provisioning CI 49031103075 passed. Added same-release .sig selection with exact 88/89-byte bounds, digest verification, shared HTTPS redirect policy, fresh native version/asset review, publisher authentication before payload transfer, owned AuthorizedUpdate with signature and staged byte re-verification. Tests for absent/duplicate/malformed sidecars, wrong displayed version and unsupported platform asset. Native CI pending. No IPC or execution yet; next app-local staging and UI progress, then native update/USB mutual exclusion and platform replacement. Actual secret-backed signing remains untested; release workflow integration in packaging phase. No release/build.
+
 ## RC1 — Phase 2 owner key provisioning (2026-12-12)
 Native signature CI 49030390935 passed. Owner generated Ed25519 key on Windows and confirmed GitHub Actions SPARK_UPDATE_PRIVATE_KEY secret creation. Public key lLoD6efU7RMa658K+taVtV9GSCRZIqS0zTEj0Jbme+0= stored in desktop/update-public-key.txt, embedded via include_str; fixture key remains rejected. Added desktop/scripts/sign-update.py with exact canonical message, private/public match check, OpenSSL signing and readback verification, exclusive sidecar creation. No secret read or printed by assistant. Actual signing workflow integration and secret-backed verification pending; do not expose secret to PR/preview jobs. Native CI pending. No tag, release or physical build. Next signature sidecar retrieval and local staging authorization; release workflow signing at packaging stage.
 

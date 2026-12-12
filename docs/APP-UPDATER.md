@@ -34,7 +34,7 @@ size=123
 sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
-The verification primitive uses ed25519-dalek strict verification. The owner-provisioned production public key is stored in desktop/update-public-key.txt and embedded at compile time. Test-only deterministic keys are never trusted. The owner confirmed creation of the SPARK_UPDATE_PRIVATE_KEY repository Actions secret; its contents are not accessible to this chat. The signature binds the artifact digest and size, which must independently match downloaded bytes. The signature sidecar fetch and execution path are not yet wired.
+The verification primitive uses ed25519-dalek strict verification. The owner-provisioned production public key is stored in desktop/update-public-key.txt and embedded at compile time. Test-only deterministic keys are never trusted. The owner confirmed creation of the SPARK_UPDATE_PRIVATE_KEY repository Actions secret; its contents are not accessible to this chat. The signature binds the artifact digest and size, which must independently match downloaded bytes. The native preparation pipeline now re-fetches release metadata, checks the displayed version and platform filename, verifies the bounded same-release .sig sidecar digest and publisher signature before downloading payload bytes, and retains an owned stage with re-verification. It is not exposed over IPC. Execution remains unwired.
 
 ## Owner decisions remaining
 

@@ -20,6 +20,13 @@ fn artifact(release:&Release,name:&str)->Option<UpdateArtifact>{
  if hash.len()!=64||!hash.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return None}
  Some(UpdateArtifact{name:name.into(),size:a.size,sha256:hash.into(),url:expected})
 }
+// Sidecar must belong to the exact same published release and artifact.
+fn sidecar(release:&Release,asset:&UpdateArtifact)->Option<UpdateArtifact>{
+ let name=format!("{}.sig",asset.name);
+ let candidate=artifact(release,&name)?;
+ if !matches!(candidate.size,88|89){return None}
+ Some(candidate)
+}
 #[derive(Debug,Serialize,PartialEq,Eq)]
 pub(crate) struct UpdateInfo{current:String,available:Option<String>,release_url:Option<String>,artifacts:Vec<UpdateArtifact>}
 fn parse_tag(tag:&str)->Option<Version>{
@@ -43,9 +50,7 @@ fn platform_assets()->&'static [&'static str]{
  else if cfg!(all(target_os="linux",target_arch="x86_64")){&["SPARK-linux-amd64.deb"]}
  else{&[]}
 }
-#[tauri::command]
-pub async fn check_app_update()->Result<UpdateInfo,String>{
- let current=Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e|e.to_string())?;
+async fn fetch_releases()->Result<Vec<Release>,String>{
  let client=reqwest::Client::builder().user_agent(concat!("SPARK-desktop/",env!("CARGO_PKG_VERSION"))).timeout(std::time::Duration::from_secs(15)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
  let mut response=client.get(RELEASES).header("Accept","application/vnd.github+json").send().await.map_err(|e|e.to_string())?;
  if !response.status().is_success(){return Err(format!("Update check returned HTTP {}",response.status()))}
@@ -55,8 +60,69 @@ pub async fn check_app_update()->Result<UpdateInfo,String>{
   if chunk.len()>MAX_RESPONSE.saturating_sub(bytes.len()){return Err("Update response exceeds limit".into())}
   bytes.extend_from_slice(&chunk);
  }
- let releases:Vec<Release>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
- Ok(discover(&current,&releases))
+ serde_json::from_slice(&bytes).map_err(|e|e.to_string())
+}
+#[tauri::command]
+pub async fn check_app_update()->Result<UpdateInfo,String>{
+ let current=Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e|e.to_string())?;
+ Ok(discover(&current,&fetch_releases().await?))
+}
+// A fresh native release lookup binds approval to the displayed version and
+// an exact platform artifact. Never accept a caller-supplied URL or digest.
+fn reviewed_assets(current:&Version,releases:&[Release],version:&str,name:&str)->Result<(UpdateArtifact,UpdateArtifact),String>{
+ let info=discover(current,releases);
+ if info.available.as_deref()!=Some(version)||!platform_assets().contains(&name){return Err("Update selection changed or is unsupported; check again".into())}
+ let url=info.release_url.ok_or("Missing release URL")?;
+ let mut matching=releases.iter().filter(|r|!r.draft&&format!("https://github.com/Nyx-Asteria/Spark-Desktop/releases/tag/{}",r.tag_name)==url);
+ let release=matching.next().ok_or("Missing reviewed release")?;
+ if matching.next().is_some(){return Err("Ambiguous release identity".into())}
+ let asset=artifact(release,name).ok_or("Missing or invalid update artifact")?;
+ let sig=sidecar(release,&asset).ok_or("Missing or invalid publisher signature asset")?;
+ Ok((asset,sig))
+}
+// Shared redirect policy for official release downloads. No arbitrary origins.
+fn asset_client()->Result<reqwest::Client,String>{
+ reqwest::Client::builder().user_agent(concat!("SPARK-desktop/",env!("CARGO_PKG_VERSION")))
+  .timeout(std::time::Duration::from_secs(180)).redirect(reqwest::redirect::Policy::custom(|a|{
+   let u=a.url();
+   if a.previous().len()<4&&u.scheme()=="https"&&matches!(u.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none(){a.follow()}else{a.stop()}
+  })).build().map_err(|e|e.to_string())
+}
+#[allow(dead_code)]
+async fn fetch_signature(asset:&UpdateArtifact)->Result<String,String>{
+ use sha2::{Digest,Sha256};
+ if !matches!(asset.size,88|89){return Err("Invalid signature asset size".into())}
+ let mut response=asset_client()?.get(&asset.url).timeout(std::time::Duration::from_secs(20)).send().await.map_err(|e|e.to_string())?;
+ if !response.status().is_success(){return Err(format!("Signature HTTP {}",response.status()))}
+ if response.content_length().is_some_and(|n|n!=asset.size){return Err("Signature content length mismatch".into())}
+ let mut bytes=Vec::new();
+ while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())?{
+  if chunk.len() as u64>asset.size.saturating_sub(bytes.len() as u64){return Err("Signature exceeds declared size".into())}
+  bytes.extend_from_slice(&chunk);
+ }
+ if bytes.len() as u64!=asset.size||format!("{:x}",Sha256::digest(&bytes))!=asset.sha256{return Err("Signature asset integrity mismatch".into())}
+ String::from_utf8(bytes).map_err(|_|"Signature is not UTF-8".into())
+}
+// The signed stage owns both reviewed identity and the private payload.
+// No execution method exists yet; all callers must reverify at handoff.
+#[allow(dead_code)]
+struct AuthorizedUpdate{version:String,asset:UpdateArtifact,signature:String,staged:download::StagedUpdate}
+#[allow(dead_code)]
+impl AuthorizedUpdate{
+ fn verify(&self)->Result<(),String>{
+  signature::verify_publisher(&self.version,&self.asset,&self.signature)?;
+  self.staged.verify()
+ }
+}
+#[allow(dead_code)]
+async fn prepare_authorized_update(version:&str,name:&str,progress:impl FnMut(u64,u64)+Send)->Result<AuthorizedUpdate,String>{
+ let current=Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e|e.to_string())?;
+ let (asset,sig)=reviewed_assets(&current,&fetch_releases().await?,version,name)?;
+ let encoded=fetch_signature(&sig).await?;
+ signature::verify_publisher(version,&asset,&encoded)?;
+ let staged=download::stage(asset.clone(),progress).await?;
+ let authorized=AuthorizedUpdate{version:version.into(),asset,signature:encoded,staged};
+ authorized.verify()?;Ok(authorized)
 }
 // Publisher authorization binds the exact release version, platform artifact,
 // byte count and SHA-256, independently of GitHub's metadata. Production
@@ -155,11 +221,7 @@ mod download {
  #[allow(dead_code)]
  pub(super) async fn stage(asset:UpdateArtifact,mut progress:impl FnMut(u64,u64)+Send)->Result<StagedUpdate,String>{
   let dir=tempfile::Builder::new().prefix("spark-app-update-").tempdir().map_err(|e|e.to_string())?;
-  let client=reqwest::Client::builder().user_agent(concat!("SPARK-desktop/",env!("CARGO_PKG_VERSION")))
-   .timeout(std::time::Duration::from_secs(180)).redirect(reqwest::redirect::Policy::custom(|a|{
-    let u=a.url();
-    if a.previous().len()<4&&u.scheme()=="https"&&matches!(u.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none(){a.follow()}else{a.stop()}
-   })).build().map_err(|e|e.to_string())?;
+  let client=super::asset_client()?;
   let mut response=client.get(&asset.url).send().await.map_err(|e|e.to_string())?;
   if !response.status().is_success(){return Err(format!("Update asset HTTP {}",response.status()))}
   if response.content_length().is_some_and(|n|n!=asset.size){return Err("Update content length mismatch".into())}
@@ -216,6 +278,21 @@ mod tests{
   release.assets[0]=make();release.assets[0].digest=None;assert!(artifact(&release,name).is_none());
   release.assets[0]=make();release.assets[0].size=MAX_ARTIFACT+1;assert!(artifact(&release,name).is_none());
   release.assets[0]=make();release.assets.push(make());assert!(artifact(&release,name).is_none());
+ }
+ #[test]fn sidecar_and_review_are_bound_to_exact_release(){
+  let Some(name)=platform_assets().first().copied()else{return};
+  let mut release=r("v1.0.1",false,false);
+  let make=|name:&str,size:u64|ReleaseAsset{name:name.into(),size,browser_download_url:format!("https://github.com/Nyx-Asteria/Spark-Desktop/releases/download/v1.0.1/{name}"),digest:Some(format!("sha256:{}","a".repeat(64)))};
+  release.assets.push(make(name,100));
+  let current=Version::parse("1.0.0").unwrap();
+  assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1",name).is_err());
+  let sig=format!("{name}.sig");release.assets.push(make(&sig,89));
+  assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1",name).is_ok());
+  assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.2",name).is_err());
+  assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1","arbitrary.exe").is_err());
+  release.assets[1].size=90;assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1",name).is_err());
+  release.assets[1]=make(&sig,89);release.assets.push(make(&sig,89));
+  assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1",name).is_err());
  }
  #[test]fn empty_catalog_is_not_an_update(){assert_eq!(check("1.0.0",&[]),None);}
 }
