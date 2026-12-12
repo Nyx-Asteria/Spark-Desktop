@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 artifact metadata contract (2026-12-12)
+Native discovery CI 49029089638 and frontend notification CI 49029253080 passed. Added exact official release asset selection by platform/name/URL, bounded size and GitHub SHA-256 digest; duplicates, missing digest and foreign URL rejected. Discovery exposes metadata only, no download/execution. Proposed Windows portable/installer and Debian asset names documented in APP-UPDATER.md; signing key custody, signature format and replacement mechanism pending owner agreement. Native CI pending. Preserve startup notice behavior and do not imply SHA-256 proves publisher trust. No workflow changes, physical build or release.
+
 ## RC1 — Phase 2 startup notification (2026-12-12)
 Native discovery CI 49029089638 still running at inspection. Added silent once-per-launch native check, themed available-version dialog deferred while settings/source/collection/USB operations or other modal active or window hidden/unfocused; retry timer only for pending notice. Settings About displays detected version and manual check result. Interim dialog has Later / Copy release link (honest working action until signed updater implemented); no fake Update action, no automatic executable replacement. Frontend idle gate tests added; CI pending. Channel rules and final authenticity/packaging design still to confirm. Next integrate signed updater artifact format and safe replacement design, then change Copy release link to Update. No physical build.
 
