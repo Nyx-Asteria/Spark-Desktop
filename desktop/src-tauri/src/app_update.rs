@@ -1,4 +1,4 @@
-//! Read-only discovery of SPARK's own published releases. No execution authority.
+//! Discovery and private temporary staging of SPARK releases. No execution authority.
 use serde::{Deserialize,Serialize};
 use semver::Version;
 const RELEASES:&str="https://api.github.com/repos/Nyx-Asteria/Spark-Desktop/releases?per_page=100";
@@ -7,7 +7,7 @@ const MAX_RESPONSE:usize=4*1024*1024;
 struct Release{tag_name:String,draft:bool,prerelease:bool,#[serde(default)] assets:Vec<ReleaseAsset>}
 #[derive(Deserialize)]
 struct ReleaseAsset{name:String,size:u64,browser_download_url:String,#[serde(default)] digest:Option<String>}
-#[derive(Debug,Serialize,PartialEq,Eq)]
+#[derive(Clone,Debug,Serialize,PartialEq,Eq)]
 struct UpdateArtifact{name:String,size:u64,sha256:String,url:String}
 const MAX_ARTIFACT:u64=256*1024*1024;
 // GitHub digest checks establish transport integrity, not publisher signatures.
@@ -57,6 +57,88 @@ pub async fn check_app_update()->Result<UpdateInfo,String>{
  }
  let releases:Vec<Release>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
  Ok(discover(&current,&releases))
+}
+// Private staging is deliberately not exposed over IPC until signing and
+// installation policy are ready. Dropping the owner removes temporary bytes.
+mod download {
+ use super::{UpdateArtifact,MAX_ARTIFACT};
+ use sha2::{Digest,Sha256};
+ use std::io::{Read,Write};
+ use std::path::Path;
+ struct ExactWriter<W:Write>{writer:W,expected:u64,total:u64,hash:Sha256}
+ impl<W:Write> ExactWriter<W>{
+  fn new(writer:W,expected:u64)->Result<Self,String>{
+   if expected==0||expected>MAX_ARTIFACT{return Err("Update size outside limit".into())}
+   Ok(Self{writer,expected,total:0,hash:Sha256::new()})
+  }
+  fn push(&mut self,chunk:&[u8])->Result<u64,String>{
+   let n=self.total.checked_add(chunk.len() as u64).ok_or("Update size overflow")?;
+   if n>self.expected{return Err("Update exceeds declared size".into())}
+   self.writer.write_all(chunk).map_err(|e|e.to_string())?;
+   self.hash.update(chunk);self.total=n;Ok(n)
+  }
+  fn finish(mut self,expected_hash:&str)->Result<W,String>{
+   if self.total!=self.expected||format!("{:x}",self.hash.finalize())!=expected_hash{return Err("Update size or SHA-256 mismatch".into())}
+   self.writer.flush().map_err(|e|e.to_string())?;Ok(self.writer)
+  }
+ }
+ fn verify(path:&Path,asset:&UpdateArtifact)->Result<(),String>{
+  let meta=std::fs::symlink_metadata(path).map_err(|e|e.to_string())?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()!=asset.size{return Err("Staged update file type or size mismatch".into())}
+  let mut file=std::fs::File::open(path).map_err(|e|e.to_string())?;
+  let mut writer=ExactWriter::new(std::io::sink(),asset.size)?;
+  let mut buf=[0u8;65536];
+  loop{let n=file.read(&mut buf).map_err(|e|e.to_string())?;if n==0{break}writer.push(&buf[..n])?;}
+  writer.finish(&asset.sha256)?;Ok(())
+ }
+ #[allow(dead_code)]
+ pub(super) struct StagedUpdate{directory:tempfile::TempDir,asset:UpdateArtifact}
+ #[allow(dead_code)]
+ impl StagedUpdate{
+  pub(super) fn verify(&self)->Result<(),String>{verify(&self.directory.path().join("payload.part"),&self.asset)}
+ }
+ // Only called with an asset obtained from native official release discovery.
+ // No user-provided URLs, destinations or executable filenames are accepted.
+ #[allow(dead_code)]
+ pub(super) async fn stage(asset:UpdateArtifact,mut progress:impl FnMut(u64,u64)+Send)->Result<StagedUpdate,String>{
+  let dir=tempfile::Builder::new().prefix("spark-app-update-").tempdir().map_err(|e|e.to_string())?;
+  let client=reqwest::Client::builder().user_agent(concat!("SPARK-desktop/",env!("CARGO_PKG_VERSION")))
+   .timeout(std::time::Duration::from_secs(180)).redirect(reqwest::redirect::Policy::custom(|a|{
+    let u=a.url();
+    if a.previous().len()<4&&u.scheme()=="https"&&matches!(u.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none(){a.follow()}else{a.stop()}
+   })).build().map_err(|e|e.to_string())?;
+  let mut response=client.get(&asset.url).send().await.map_err(|e|e.to_string())?;
+  if !response.status().is_success(){return Err(format!("Update asset HTTP {}",response.status()))}
+  if response.content_length().is_some_and(|n|n!=asset.size){return Err("Update content length mismatch".into())}
+  let path=dir.path().join("payload.part");
+  let file=std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e|e.to_string())?;
+  let mut writer=ExactWriter::new(file,asset.size)?;
+  progress(0,asset.size);
+  while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())?{
+   let done=writer.push(&chunk)?;progress(done,asset.size);
+  }
+  let file=writer.finish(&asset.sha256)?;file.sync_all().map_err(|e|e.to_string())?;drop(file);
+  let staged=StagedUpdate{directory:dir,asset};staged.verify()?;Ok(staged)
+ }
+ #[cfg(test)]
+ mod tests{
+  use super::*;
+  fn hash(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
+  #[test]fn exact_stream_and_short_or_corrupt_response(){
+   let mut w=ExactWriter::new(Vec::new(),5).unwrap();assert_eq!(w.push(b"he").unwrap(),2);assert_eq!(w.push(b"llo").unwrap(),5);assert_eq!(w.finish(&hash(b"hello")).unwrap(),b"hello");
+   let mut w=ExactWriter::new(Vec::new(),5).unwrap();w.push(b"hell").unwrap();assert!(w.finish(&hash(b"hello")).is_err());
+   let mut w=ExactWriter::new(Vec::new(),5).unwrap();w.push(b"wrong").unwrap();assert!(w.finish(&hash(b"hello")).is_err());
+  }
+  #[test]fn oversize_rejected_before_write(){
+   assert!(ExactWriter::new(Vec::new(),0).is_err());assert!(ExactWriter::new(Vec::new(),MAX_ARTIFACT+1).is_err());
+   let mut w=ExactWriter::new(Vec::new(),3).unwrap();w.push(b"ab").unwrap();assert!(w.push(b"cd").is_err());assert_eq!(w.writer,b"ab");
+  }
+  #[test]fn readback_detects_tampering_and_drop_cleans_stage(){
+   let dir=tempfile::tempdir().unwrap();let path=dir.path().join("payload.part");std::fs::write(&path,b"hello").unwrap();
+   let staged=StagedUpdate{directory:dir,asset:UpdateArtifact{name:"test".into(),size:5,sha256:hash(b"hello"),url:String::new()}};
+   staged.verify().unwrap();std::fs::write(&path,b"wrong").unwrap();assert!(staged.verify().is_err());drop(staged);assert!(!path.exists());
+  }
+ }
 }
 #[cfg(test)]
 mod tests{

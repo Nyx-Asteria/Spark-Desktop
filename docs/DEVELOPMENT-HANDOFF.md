@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 streaming download foundation (2026-12-12)
+Artifact metadata native CI 49029507796 was in progress at inspection. Added private app_update::download staging primitive: unique temporary directory, non-executable payload.part, bounded streaming write, official HTTPS asset redirect allowlist, 180s timeout, byte-progress callback, exact declared length/SHA-256 verification, sync/readback, RAII cleanup. Pure tests for short/corrupt/oversize streams and altered staged bytes. No IPC or execution exposed. Final app-owned local staging location, progress wiring, publisher key/signature and mutation exclusion remain pending; do not claim complete updater. Native CI pending, no physical build. APP-UPDATER.md updated.
+
 ## RC1 — Phase 2 artifact metadata contract (2026-12-12)
 Native discovery CI 49029089638 and frontend notification CI 49029253080 passed. Added exact official release asset selection by platform/name/URL, bounded size and GitHub SHA-256 digest; duplicates, missing digest and foreign URL rejected. Discovery exposes metadata only, no download/execution. Proposed Windows portable/installer and Debian asset names documented in APP-UPDATER.md; signing key custody, signature format and replacement mechanism pending owner agreement. Native CI pending. Preserve startup notice behavior and do not imply SHA-256 proves publisher trust. No workflow changes, physical build or release.
 
