@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> · <a href="#inside-spark">Inside SPARK</a> ·
+  <a href="docs/README.md">User guide</a> · <a href="#quick-start">Quick start</a> · <a href="#inside-spark">Inside SPARK</a> ·
   <a href="#community-catalog">Community catalog</a> · <a href="#for-package-authors">For package authors</a>
 </p>
 
@@ -75,7 +75,7 @@ SPARK prepares packages on removable media. It does not install mods onto the he
   </tr>
 </table>
 
-**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub as icons, previews, or a list.
+**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub as icons or a list.
 
 <details>
   <summary>What do USB locks protect?</summary>
@@ -91,6 +91,10 @@ https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spa
 ```
 
 **Add** imports repositories and can add missing entries. **Link existing imports** matches repositories already in SPARK to the community manifest for metadata updates. It doesn’t import missing repositories or restore ones you removed. You can [browse the manifest on GitHub](https://github.com/Nyx-Asteria/Spark-Desktop/blob/Custom-Manifests/Spark-Repositories.json) first.
+
+## Guides
+
+[Using your first USB](docs/guides/first-usb.md) · [Using repository manifests](docs/guides/repositories.md) · [Opening and writing logs](docs/guides/logs.md)
 
 ## For package authors
 

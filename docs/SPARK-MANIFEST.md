@@ -1,100 +1,132 @@
-# SPARK publisher manifest — initial v1 model
+# SPARK manifest reference
 
-Approved direction: optional root Spark-Manifest.json; absent file generates a single catalog entry from GitHub metadata. A present invalid manifest is an error rather than silently falling back. Repository identity comes from the added URL and GitHub metadata, not manifest claims.
+A manifest tells SPARK **what to display** in Package Hub and **which files to pick** from a GitHub release. It’s plain JSON, not a script. Your actual mod still needs its own `mod.json` inside its package ZIP.
 
-Example (illustrative names and layouts, not verified installer conventions):
+[Start with one package](#start-with-one-package) · [Full template](#full-template) · [Field reference](#field-reference) · [Catalogs](#catalogs-with-more-than-one-repository)
+
+## Start with one package
+
+Use this when your release contains one installable ZIP named like `ambient-demo-1.2.0.zip` and no other asset matches `ambient-demo-*.zip`.
 
 ```json
 {
   "schemaVersion": 1,
-  "author": "Example",
+  "repository": "https://github.com/example/ambient-demo",
   "packages": [
-    {"id":"package-a","name":"Package A","icon":"assets/a.png","tile":"assets/a-tile.png","previews":["assets/a-preview.png"]},
-    {"id":"package-b","name":"Package B"}
+    {
+      "id": "ambient-demo",
+      "name": "Ambient Demo"
+    }
   ],
   "distribution": [
-    {"assetPattern":"a-*.zip","format":"standalone","packages":["package-a"]},
-    {"assetPattern":"suite-*.zip","format":"bundle","packages":["package-a","package-b"],"members":[{"package":"package-a","path":"example/a.zip"},{"package":"package-b","path":"example/b.zip"}]}
+    {
+      "assetPattern": "ambient-demo-*.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-demo"
+      ]
+    }
   ]
 }
 ```
 
-Initial parser validates schema version, nonempty package list, unique case-insensitive IDs and display names. Inherits author/description from repository where omitted. Distribution records and artwork paths are stored as metadata only; not interpreted, fetched, or executed in this milestone. Exact distribution validation, versioned release manifests, relative artwork resolution and aggregate manifest formats remain open. Do not add production publisher manifests until those rules are validated.
+1. Copy the [starter JSON](examples/Spark-Manifest.json) to the root of your repository’s default branch as `Spark-Manifest.json`.
+2. Change the repository URL, package name, and ID. Replace the asset pattern with your **uploaded release filename**, or a pattern that matches only the intended ZIP.
+3. In SPARK, open **Repositories → Add** and paste your repository URL. If it’s already added, use **Refresh all**. Open the listing in **Package Hub** and verify the selected release.
+4. Publish an installable package as a release asset. GitHub’s automatic source archives are not your package.
 
-## Current milestone
-Direct public GitHub URL add, automatic root manifest discovery, source cache, enable/disable/remove/refresh, refresh all, duplicate prevention and stale-cache warnings. Catalog renders multiple entries with independent selection/details and display sizing. No releases, download operations, media access or aggregate manifest imports yet. GitHub redirects intentionally rejected; renamed repositories need current URL. API rate limit and private repositories are reported. Default branch metadata only. CI and native testing pending for this change.
+Want to try a real listing first? The [Tile Manager example](examples/Tile-Manager.v1.0.7.manifest.json) maps one asset from the [published v1.0.7 release](https://github.com/lemoyneiv/hmgapi-tile-manager/releases/tag/v1.0.7). Add that JSON link to SPARK and look for the release in Package Hub. No USB is needed to browse it. If that repository is already added, SPARK skips the duplicate rather than replacing your source.
 
-## Manifest builder and export (approved scope)
-Repositories will expose individual and aggregate manifest export to a user-selected JSON file. Individual export uses the publisher manifest shape with source URL, package metadata and known distribution mappings. Aggregate export preserves source ordering, repository URLs and package metadata, with a separate versioned envelope; enabled/disabled source state may be retained for personal sharing but must not silently enable imported sources. No secrets, local paths, cache errors or USB lock state in shareable exports. Generated metadata is editable before export; unverified distribution rules must remain unspecified. Import/export round trips, multiple packages, optional metadata and ordering require tests. Builder is integrated into Repositories, not a separate sidebar page. Exact aggregate format and editable fields remain to be implemented. All application-facing terminology is package, including Package Hub. Distinguish catalog package identity from physical installable artifact and stored build.
+The starter URL and filenames above are placeholders. Artwork is optional. When no publisher manifest exists, SPARK can make a listing from GitHub metadata, but that doesn’t tell it which assets are installable.
 
-## Publisher artwork best practices
-Keep artwork in the publishing Git repository, preferably assets/icon.png, assets/tile.png and assets/preview.png (or per-package subdirectories for multi-package repositories). Use repository-relative paths in Spark-Manifest.json, e.g. "icon":"assets/icon.png", "tile":"assets/tile.png", "previews":["assets/preview.png"]. Direct HTTPS image URLs are also planned; do not use ephemeral or authenticated links. Recommended aspect ratios are 1:1 icon, 3:1 tile and 16:9 preview; these are recommendations, not required pixel dimensions. Use a short readable package name and description. Multiple preview images are supported by the metadata model.
-The integrated builder will expose independent icon, tile and preview URL/path fields with live previews and generated fallbacks. Fallbacks are a stylized initial, package name, and name plus short description, respectively, adapting to each of the four themes. Use each asset independently; missing or failed custom artwork falls back, without stretching or recoloring supplied art. Cache validated images locally. Never execute SVG or active content; image retrieval requires size/type limits and safe URL validation. The current UI renders generated artwork in icon, preview and list modes and details. Custom artwork loading, caching and builder controls are not implemented in this commit.
+## Full template
 
-## Import/export and builder milestone
-Individual export is a schemaVersion:1 publisher manifest with explicit repository URL. Aggregate export uses {"schemaVersion":1,"kind":"spark-repositories","repositories":[<individual manifests>]}. Export preserves configured order, includes disabled sources as shareable metadata, and excludes local state, warnings and locks. Import requires explicit source URL, bounded JSON, valid package IDs and unique repositories; review then import new sources disabled, skip existing sources, no automatic downloads. Imported metadata snapshots are retained on refresh rather than silently restoring omitted entries; future upstream reconciliation remains to be designed. Direct HTTPS URL imports reject redirects; local imports use a native file chooser. Builder supports name, description, author, icon/tile/preview paths and raw JSON edits, generated fallback preview and save-as. Custom image loading is still pending; previews currently show fallbacks. Native dialogs and import/export need Windows validation. No USB operations.
+[Open the complete, copyable JSON](examples/Spark-Manifest.full.json). It includes every publisher and package field recognized by this build, all ten screenshot slots, examples of both relationship forms, and rules for standalone ZIPs, wrappers, and bundles. For a small mod, start with the short example and add only what you need.
 
-## Discovery diagnostics and local corrections
-Adding a source checks publisher manifest then GitHub releases. Missing artwork produces separate cosmetic warnings, not a download blocker. Published releases without assets and no releases are distinct outcomes. Release API failures are explicit. Initial discovery reads at most 30 recent releases; no package format is inferred from filenames alone. Unknown distribution and supplied-but-unvalidated mappings are distinguished; automatic package inspection and full release history remain pending. The manifest builder can apply edited metadata locally without exporting/reimporting, preserving the source enablement and updating Package Hub immediately. Refresh preserves local overrides. All source mutations redraw Package Hub; no manual synchronization required. Native verification pending.
+Keep the asset patterns **mutually exclusive**. The full template uses exact names so the standalone ZIP cannot also match the wrapper rule. Its standalone, wrapped, and bundled assets demonstrate alternative layouts; you don’t have to ship all three.
 
-## Repository row presentation
-Repository cards default collapsed. Their header always exposes Edit and Remove; removal asks for confirmation. Clicking the repository summary expands diagnostic details and refresh/enable/export actions. Yellow warning indicates cosmetic artwork or source warnings; red stop indicates blocking discovery outcomes (unknown format, no releases/assets or release error). Pending validation is informational, not a successful format match. Expanded state is retained across redraws during the current session. Diagnostic symbols have accessible labels and tooltips. No successful-format claim until package validation exists.
+## Field reference
 
-## Release browsing milestone
-Package details show repository-level published release history, plain-text changelog, date, asset filenames, sizes and digest availability. Stable and prerelease preferences select by publication date within the cached recent history; no fallback across channels. Per-package overrides persist locally, inherit global settings by default and are excluded from exported manifests. Commit-based selection is explicitly unresolved until ancestry support exists. Selecting older releases for inspection does not lock or download them. Release lists are still limited to 30 recent entries; package-specific filtering and mapping validation are pending. On discovery failure direct repository refresh retains prior release metadata where available and reports the error. Native validation pending.
+### At the top of the file
 
-## Latest by Commit
-Initial resolver queries published releases, resolves tags through GitHub commit lookup, groups identical SHAs (stable first, then publication date for same-channel ties), and compares ancestry to retain all maximal candidates. No unpublished commits or timestamp fallback. Divergent maxima and API failures produce explicit messages. Resolution runs when opening package details with this preference or pressing Resolve; cached result is cleared on repository refresh or local metadata edits. Initial bounds: fewer than 100 fetched release records, at most 30 published candidates and 40 comparisons; exceeding a bound is an explicit unresolved outcome. Repository-level result only; package-specific eligibility and full release browser pagination remain pending. Tags outside cached browser history are not silently selected. No automatic downloads. Native and live API validation outstanding.
+| Field | Required? | What it does |
+| --- | --- | --- |
+| `schemaVersion` | Yes | Use the number `1`. |
+| `repository` | For URL/catalog imports | The public `https://github.com/owner/repo` for the releases. Optional for a publisher file auto-discovered from its own repo; if given there, it must match that repo. |
+| `author` | No | Default author for packages that don’t name one. |
+| `packages` | Yes | One or more package entries (up to 256). |
+| `distribution` | For asset mapping | Rules connecting release filenames to packages. Omit it for a listing with no declared download mapping. |
 
-## Custom artwork loading milestone
-Repository-relative artwork resolves against the discovered default branch on raw.githubusercontent.com. Initial external HTTPS allowlist is limited to GitHub-hosted raw/user/avatar images; arbitrary HTTPS image hosts remain pending network-policy review. Fetches use bounded concurrency, 15-second timeout, no redirects, 4 MiB maximum encoded size, PNG/JPEG/WebP decoding with 4096-pixel dimension and allocation limits. Active formats such as SVG are rejected. Images display without stretching; fallback remains when missing/invalid. Successful bytes cached in application cache with 24-hour TTL and approximate 64 MiB/256-file pruning; stale cached artwork is explicitly labeled on fetch failure. Runtime warning indicator and expanded diagnostic text report retrieval errors. Builder fields preview custom art after a short debounce; detail gallery supports up to 12 previews in this milestone. Existing repository caches require refresh to obtain default branch. Native CI and live network tests pending; cache pruning/concurrency and invalidation require further testing. External arbitrary HTTPS support and automatic conventional artwork discovery remain outstanding.
+### Inside each package
 
-## Documents repository library
-Managed snapshots and artwork now live under the OS-resolved Documents/SPARK/Repositories/<owner>/<repository>/, using readable sanitized directory names with short collision-resistant suffixes for Windows safety. Spark-Manifest.json is a managed metadata snapshot; Assets/<package>/ contains validated original PNG/JPEG/WebP bytes named by role and URL hash. Existing AppData artwork is migrated lazily when requested. Local library is read first; explicit source refresh requests re-fetch artwork and retains validated old bytes on failure. Automatic age-based eviction is removed. Repository folder opening is available from expanded diagnostics. Removing a source preserves local files to avoid deleting user content; automatic cleanup is deferred. Settings, source preferences and authoritative state remain in AppData. Collections storage and complete library-only restore are pending. Current sync is not conditional HTTP/ETag; refresh can re-download unchanged images. Windows and redirected Documents testing pending.
+| Field | What it does |
+| --- | --- |
+| `id` | **Required.** Stable catalog ID used by distribution rules. Unique in the manifest, ignoring case. Use up to 128 ASCII letters, digits, periods, underscores, or hyphens. |
+| `name` | **Required.** Nonblank display name. |
+| `internalId` | Actual ID in the installable ZIP’s `mod.json`. Set it when that ID differs from `id`. When omitted, SPARK uses `id` to associate the ZIP. |
+| `author` | Package author, overriding the top-level author. |
+| `forkBy` | Maintainer of this fork, separate from the original author. |
+| `upstreamRepository` | Plain HTTPS GitHub repo URL for the original project. This is attribution; it doesn’t change where SPARK fetches releases. |
+| `description` | Short summary for the listing. |
+| `longDescription` | Longer package details; supports Markdown. Use `\n` for line breaks inside JSON. |
+| `icon` | Small square image for the package. |
+| `tile` | Wide package artwork. |
+| `preview_0` through `preview_9` | Ten optional screenshot slots. Missing slots don’t shift later ones. Use the numbered fields, not a `previews` array. |
+| `preferredArtwork` | Editor accepts a hint such as `"tile"` or `"preview"`. It isn’t required and shouldn’t be relied on to force an image placement in this build. |
+| `requires` | Package relationships for dependency review. See below. |
+| `conflicts` | Package relationships that identify conflicting packages. |
+| `replaces` | Array of old package IDs that this package declares it replaces. This is not permission to delete existing USB files. |
 
-## Distribution mapping milestone
-Initial rule validation supports case-sensitive wildcard assetPattern (* and ?), standalone (one package, no member), wrapper and bundle (one explicit relative member path per package). Unknown package IDs, duplicate references, unsafe member paths and overlapping asset rules produce actionable mapping errors. Package Hub stable/prerelease preferences now require a declared matching asset for the package; manual release inspection remains possible. Latest by Commit remains repository-level and will not select a result without a mapping for the package; package-specific ancestry is pending. This is metadata validation only, not archive inspection or verification of actual ecosystem formats. Automatic discovery and supplementary files remain pending. No package bytes are downloaded or USB writes enabled. Native and CI validation pending.
+**Artwork:** Put images in the repository and use paths like `assets/icon.png`, or use a supported direct GitHub image URL. Use PNG, JPEG, or WebP under 4 MiB per file. Start with a square icon, wide tile, and a 16:9 preview. An `artwork` object containing `icon`, `tile`, and numbered previews is also accepted on import; the flat fields in the example are the exported form and take precedence. Missing artwork doesn’t stop a package from being listed.
 
-## Read-only archive inspection
-Evidence: Nyx-Asteria/Phone-Projection-Scaling build.sh and mod.json specify bare ZIP root mod.json with id/name/version/hmgapi, and USB wrapper HMGAPI/updates/<package>.zip. Initial inspector accepts user-selected local ZIPs, inventories paths, rejects unsafe paths/case collisions/special files, bounds archive/entry/expanded sizes, and reads candidate member bytes with ZIP integrity checks. SHA-256 identifies exact original candidate bytes. Root mod.json and the evidenced wrapper convention are structural indicators only, not publisher signature verification or compatibility. Unknown paths (including alternative layouts) are not automatically recognized yet. No archive extraction to disk, no release asset download, no USB writes. Initial bounds: 64 MiB input/member, 256 MiB expanded inventory, 4096 entries, 32 nested candidates, 128 KiB metadata. Windows CI/native testing pending. Inspector is available in expanded repository diagnostics and does not mutate the source. Source: https://github.com/Nyx-Asteria/Phone-Projection-Scaling/blob/main/build.sh and https://github.com/Nyx-Asteria/Phone-Projection-Scaling/blob/main/mod.json.
+**Not manifest settings:** The current SPARK schema has no standalone package `version` or `license` field, custom log-category declaration, or install scripts. Release versions come from GitHub and the archive’s own metadata; a description can link to licensing or document compatibility.
 
-## Attribution and dependency declarations
-Package manifest supports optional forkBy, upstreamRepository (plain GitHub repository URL), internalId (declared actual package ID), requires and conflicts. Relations accept upstream-compatible strings ("hello-api ^1.0") or objects ({"id":"hello-api","version":"^1.0","reason":"optional SPARK explanation"}). Author/fork fields are displayed in Hub and details; GitHub parent/fork metadata provides provisional fork attribution for repositories without a manifest, not proof of original authorship. Unknown authors are explicit. Raw JSON builder can edit relations; dedicated dependency editor pending. Local archive inspector reads mod.json authors, requires and conflicts using the same parser. Upstream evidence: https://github.com/Open-HMG/HMG-API/blob/main/docs/mod-reference.md and mods/examples/hello-user/mod.json. Selection warnings are advisory: matching declared IDs, missing selected requirements, bidirectional conflicts; version ranges, USB inventory, automatic selection, dependency cycles and downloaded metadata reconciliation remain pending. Catalog ID fallback is provisional, not verified internal identity. No USB writes.
+### Dependency and conflict entries
 
-## Dependency version evaluation
-Independent frontend evaluator follows documented HMG-API version ordering/ranges: missing components are zero, v prefix and build metadata, numeric prerelease identifiers, exact/comparison/caret/tilde and whitespace-conjoined bounds. Core-version prerelease exception is supported by the evaluator but not wired to a detected core inventory yet. Malformed or unsupported versions/ranges return unknown rather than pass; strict parsing is intentionally narrower than upstream's permissive constructor. Package Hub selection checks compare preferred release tags provisionally, not actual mod.json versions. Version-specific conflict warnings and selected dependency cycle detection are advisory; no automatic USB or dependency changes. Tests run in Windows CI. Reference: https://github.com/Open-HMG/HMG-API/blob/main/core/runtime/java/hmgapi/engine/Version.java and VersionTest.java. Actual package metadata, USB inventory, automatic dependency selection, and complete graph tests remain pending.
+Use a string such as `"example.palette >=1.0"`, or use an object:
 
-## Dependency provenance and replacements
-SPARK relation object extensions: optional repository (plain GitHub URL), bundled (boolean). Omitted/false bundled adds no restriction. Repository-only constrains origin; bundled requires the exact same verified distribution bundle; both constraints are conjunctive. Without either, match internal package ID (catalog ID is a provisional fallback), not display name. Same repository/tag alone is not proof of bundle membership. Until physical asset inspection and portable provenance exist, bundle-specific matches remain unresolved even if catalog mappings suggest a shared asset. Cross-repository bundle matches are rejected in this initial model (a bundle is a single published asset). Conflicts use the same scope semantics; unknown scope produces a potential warning. Optional replaces string array is informational only, never satisfies a native dependency. Native mod.json rules remain authoritative at install time; SPARK extensions do not change runtime behavior. Current selection checks are advisory and USB inventory is not yet included. Raw JSON builder supports these fields; dedicated editors and automatic selection pending. Frontend provenance tests added to CI.
+| Object field | What it does |
+| --- | --- |
+| `id` | **Required.** The other package’s actual package ID. |
+| `version` | Optional version constraint, e.g. `">=1.0 <2.0"`. Omit when any version is acceptable. |
+| `reason` | Optional explanation for the person reviewing the packages. |
+| `repository` | Optional GitHub repository restriction for the matching package. |
+| `bundled` | Optional Boolean. Use `true` on a requirement only when the required package must come from the same physical bundle. Don’t set it for a dependency a user can install separately. |
 
-## Published asset inspection
-Package details can request inspection of a selected published release's ZIP assets. URLs must match the configured GitHub repository/tag/asset; redirects limited to GitHub release hosts. Bounded in-memory downloads check declared size and GitHub SHA-256 digest when present, then run read-only archive inspection. Identical candidate package ID/version/hash prefers direct standalone over wrapper over bundle; same ID/version with differing hashes has no preferred result. Inspection is explicitly user-triggered, not yet automatic on discovery; results are not persisted or reconciled into catalog yet. Initial bounds 12 ZIPs, 64 MiB each, 128 MiB declared total. No publisher signature validation or USB writes. Self-update added to 1.0 specification. Native/live API testing pending.
+Keep release-specific requirements consistent with `mod.json`. SPARK reviews these relationships; adding text to the catalog doesn’t change an archive’s contents.
 
-## Persistent release inspection
-Inspection metadata is saved per repository and release tag in authoritative local source state (up to 30 tags, lexical pruning). Before saving, compare current asset descriptors to the inspected snapshot; reject a changed/removed release. Successful refresh clears inspection records rather than trusting stale asset content. Failed refresh retains cached records with existing source warning. Local manifest edits preserve raw inspection evidence but recalculate matching on display. Catalog release eligibility uses inspected internal identity and declared asset/member mapping when a manifest exists; unmanifested fallback can recognize a matching internal ID. Ambiguous/incomplete inspections do not qualify a release. Version evaluation uses unique inspected version when available, otherwise provisional tag. Raw inspection remains separate from exportable publisher metadata. Multi-package catalog generation, automatic inspection scheduling, actual native dependency merging and package-specific ancestry still pending. No USB writes. CI and native validation pending.
+### Rules inside distribution
 
-## Cross-platform build follow-up
-Debian first CI reached Rust compilation but failed on missing PNG icon. Generate PNG from existing ICO in Debian CI; native local builds must generate the same icon before Cargo. Linux folder opening uses xdg-open. Archive recognition now accepts both HMGAPI/updates/<package>.zip and hmg-api/app/updates/<package>.zip as input layouts; output remains HMGAPI/updates/. New fixture verifies nested bytes are preserved.
+| Field | What it does |
+| --- | --- |
+| `assetPattern` | Case-sensitive match against the GitHub release asset’s **filename**, not a URL or path. `*` matches any number of characters, `?` one. Avoid matching the same asset with multiple rules. |
+| `format` | `standalone`, `wrapper`, `bundle`, or the special `framework-update`. |
+| `packages` | Array of catalog `id` values delivered by this asset. IDs must exactly match your entries. |
+| `members` | For wrappers and bundles: one object per package with `package` (catalog ID) and `path` (exact relative path inside the outer ZIP). Use forward slashes; don’t start with `/` or use `..`. |
 
-## Automatic discovery without a publisher manifest
-Adding/refreshing a repository with no publisher manifest automatically inspects the newest published ZIP-bearing stable and prerelease releases (at most two releases, existing per-release budgets). Recognized, unambiguous internal IDs generate catalog entries, including multiple packages in a release. No publisher or imported manifest is overwritten. Manual inspection can discover additional IDs from older releases. The catalog is reconstructed from available inspection evidence; older uninspected packages are not guaranteed to appear. Native dependency/conflict declarations from a uniquely identified preferred artifact are combined with Spark declarations for advisory checks, not exported as publisher claims. Automatic scanning is foreground work, bounded but potentially slow; cancellation, incremental progress, cache reuse and full-history discovery remain pending. CI and live repository tests pending.
+| If the release contains… | Use this format |
+| --- | --- |
+| One installable ZIP, with its own `mod.json` at the root | `standalone`: one package ID, no member paths. |
+| An outer ZIP containing one installable package ZIP | `wrapper`: map the inner file, such as `HMGAPI/updates/my-mod.zip`. |
+| An outer ZIP containing several installable package ZIPs | `bundle`: map each inner file separately. |
+| The official Open-HMG self-update ZIP | `framework-update`: reserved for `Open-HMG/HMG-API`, package ID `hmgapi`, and pattern `hmgapi-*-update.zip`. No members. It does not map fresh installers. |
 
-## Package-specific Latest by Commit
-Commit ancestry resolution is now scoped to one catalog package. Declared mappings provide provisional eligibility; inspected artifacts override eligibility using actual internal ID and member mapping. Uninspected ZIP releases in unmanifested sources block a definitive result until inspected. Published releases outside cached classification also block resolution. Same-commit tie-breaking remains stable-first; divergent eligible histories require manual choice. Cache results by package ID, clear on refresh/inspection, and recheck eligibility after asynchronous work. Older repository-wide cached results are ignored by Package Hub. Full history discovery and automatic inspection of unresolved tags remain future work. CI pending.
+The [official Core update example](examples/Open-HMG.update.manifest.json) shows the special fourth format separately because it isn’t valid in a third-party publisher manifest.
 
+Matching a filename isn’t the same as verifying the ZIP. SPARK still inspects the archive and checks its identity before transferring it.
 
-## Publisher artwork convention — owner feedback 2026-12-04
-Use artwork/icon.png, artwork/tile.png, artwork/previews/*.png (real screenshots only). Current SPARK display aspect ratios are square, 3:1 and 16:9 respectively; list CSS minimum height currently violates the 3:1 slot and needs correction. Proposed exact export sizes 256×256, 600×200 and 640×360; confirm final sizes before enforcing as publisher convention. Runtime remains tolerant of valid existing images. Native head-unit icon assets stay separate. Use the same 600×200 icon-left/name-right tile for README header. README SPARK support section explains direct repository addition or root manifest download/import. Do not claim previews exist when absent. Comfort manifest currently has an empty previews array; actual screenshots not supplied. See DEVELOPMENT-HANDOFF.md for pending UI changes and publisher release policy.
+## Catalogs with more than one repository
 
+A community catalog wraps individual manifests in a single file. Copy the [two-repository example](examples/Spark-Repositories.json). Each inner manifest needs its own `schemaVersion`, explicit `repository` URL, and `packages`.
 
-## Storefront metadata extension (schemaVersion 1, optional)
-Package `longDescription` is optional plain text or safe Markdown; falls back to `description`. Optional `preferredArtwork` may be `"tile"` or `"preview"`; only `"tile"` with a provided tile overrides a real preview, otherwise prefer a real preview, then tile, then omit the hero if neither is provided. No generated giant hero. Old manifests remain valid. Unknown preference values behave as default; no runtime impact. These fields round-trip through the typed manifest model and local builder. Missing previews are not diagnostic warnings. External community metadata manifests must keep original publisher repository and release mappings; use explicit allowlisted raw GitHub artwork URLs for now, rather than relative paths pointing to another repository. Relative external artwork origin support is pending; do not assume community branch structure or automatically subscribe users.
+| Catalog field | Value |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `kind` | Exactly `"spark-repositories"` |
+| `repositories` | List of individual manifests, with no duplicate repository URLs. |
 
-## Framework update distribution (development)
-`framework-update` is restricted to Open-HMG/HMG-API, package `hmgapi`, pattern `hmgapi-*-update.zip`, with no nested member mapping. The full original archive belongs in `HMGAPI/updates/`. Recognize VERSION, install.sh, and release signing metadata at the documented release root; validate declared file digests and preserve the original ZIP bytes. This is structural recognition, not release-key signature authentication. Native tests and real archive validation are required before release. Initial installers, SDKs and companion assets are excluded.
+Open [Using repository manifests](guides/repositories.md) for the import, linking, and troubleshooting steps.
 
-## Package artwork and screenshots
-The Package Hub supports Icons and List views. Detail pages use the tile as a full-width, 200px banner. Optional numbered `preview_0` through `preview_9` keys may be supplied directly on each package or inside its `artwork` object. They are sorted numerically, compacted into a screenshot carousel, and take precedence over the legacy `previews` array. The legacy array is still accepted, up to ten nonempty paths. Missing screenshots are not replaced with tile artwork. Icons and tiles are preloaded into the existing bounded artwork cache.
+---
 
-## Native interruption testing
-For disposable test media only, launch with `SPARK_EXPERIMENTAL_USB_WRITE=1` and `SPARK_TEST_TRANSFER_DELAY_MS=3000`. The optional delay is bounded at 10000 ms per staging/publishing checkpoint, checks the pause flag every 50 ms, and is not applied unless explicitly set. Omit the variable for ordinary performance. It does not authorize writes, alter verification, or delay the final inventory commit.
+Implementation: [manifest parser and release mapping](../desktop/src-tauri/src/sources.rs), [relationship fields](../desktop/src-tauri/src/relations.rs), [artwork loader](../desktop/src-tauri/src/artwork.rs).

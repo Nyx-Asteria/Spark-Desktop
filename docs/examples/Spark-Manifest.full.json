@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/example/ambient-demo",
+  "author": "Example Studio",
+  "packages": [
+    {
+      "id": "ambient-demo",
+      "name": "Ambient Demo",
+      "internalId": "example.ambient",
+      "author": "Original Author",
+      "forkBy": "Example Studio",
+      "upstreamRepository": "https://github.com/example-upstream/ambient-demo",
+      "description": "A sample package listing.",
+      "longDescription": "## What it does\n\nA sample listing with **Markdown** and screenshots.",
+      "preferredArtwork": "tile",
+      "icon": "assets/icon.png",
+      "tile": "assets/tile.png",
+      "preview_0": "assets/preview-0.webp",
+      "preview_1": "assets/preview-1.webp",
+      "preview_2": "assets/preview-2.webp",
+      "preview_3": "assets/preview-3.webp",
+      "preview_4": "assets/preview-4.webp",
+      "preview_5": "assets/preview-5.webp",
+      "preview_6": "assets/preview-6.webp",
+      "preview_7": "assets/preview-7.webp",
+      "preview_8": "assets/preview-8.webp",
+      "preview_9": "assets/preview-9.webp",
+      "requires": [
+        {
+          "id": "example.palette",
+          "version": ">=1.0 <2.0",
+          "reason": "Supplies the palette used by this package.",
+          "repository": "https://github.com/example/ambient-demo",
+          "bundled": false
+        }
+      ],
+      "conflicts": [
+        "example.legacy >=1.0"
+      ],
+      "replaces": [
+        "example.old-ambient"
+      ]
+    },
+    {
+      "id": "ambient-palette",
+      "name": "Ambient Palette",
+      "internalId": "example.palette"
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "ambient-demo-1.2.0.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-demo"
+      ]
+    },
+    {
+      "assetPattern": "ambient-demo-1.2.0-usb.zip",
+      "format": "wrapper",
+      "packages": [
+        "ambient-demo"
+      ],
+      "members": [
+        {
+          "package": "ambient-demo",
+          "path": "HMGAPI/updates/ambient-demo-1.2.0.zip"
+        }
+      ]
+    },
+    {
+      "assetPattern": "ambient-suite-1.2.0.zip",
+      "format": "bundle",
+      "packages": [
+        "ambient-demo",
+        "ambient-palette"
+      ],
+      "members": [
+        {
+          "package": "ambient-demo",
+          "path": "HMGAPI/updates/ambient-demo-1.2.0.zip"
+        },
+        {
+          "package": "ambient-palette",
+          "path": "HMGAPI/updates/ambient-palette-1.1.0.zip"
+        }
+      ]
+    },
+    {
+      "assetPattern": "ambient-palette-1.1.0.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-palette"
+      ]
+    }
+  ]
+}
