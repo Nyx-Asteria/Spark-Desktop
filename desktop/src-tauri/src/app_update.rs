@@ -294,6 +294,14 @@ pub(crate) fn verify_portable_signature(version:&str,identity:&crate::app_update
  let asset=UpdateArtifact{name:"SPARK-windows-x64.exe".into(),size:identity.bytes,sha256:identity.sha256.clone(),url:String::new()};
  signature::verify_publisher(version,&asset,encoded)
 }
+#[cfg(all(test,windows))]
+pub(crate) fn fixture_portable_signature(version:&str,id:&crate::app_update_replace::Identity)->String{
+ signature::fixture_sign(version,id)
+}
+#[cfg(all(test,windows))]
+pub(crate) fn verify_fixture_portable_signature(version:&str,id:&crate::app_update_replace::Identity,encoded:&str)->Result<(),String>{
+ signature::fixture_verify(version,id,encoded)
+}
 // Publisher authorization binds the exact release version, platform artifact,
 // byte count and SHA-256, independently of GitHub's metadata. Production
 // trust is anchored to the owner-provisioned public key.
@@ -325,6 +333,20 @@ mod signature {
  pub(super) fn verify_publisher(version:&str,asset:&UpdateArtifact,encoded:&str)->Result<(),String>{
   let key=trusted_key()?;
   verify_with_key(&key,version,asset,encoded)
+ }
+ #[cfg(all(test,windows))]
+ fn fixture_asset(id:&crate::app_update_replace::Identity)->UpdateArtifact{
+  UpdateArtifact{name:"SPARK-windows-x64.exe".into(),size:id.bytes,sha256:id.sha256.clone(),url:String::new()}
+ }
+ #[cfg(all(test,windows))]
+ pub(super) fn fixture_sign(version:&str,id:&crate::app_update_replace::Identity)->String{
+  use ed25519_dalek::{SigningKey,Signer};
+  STANDARD.encode(SigningKey::from_bytes(&[7;32]).sign(&message(version,&fixture_asset(id)).unwrap()).to_bytes())
+ }
+ #[cfg(all(test,windows))]
+ pub(super) fn fixture_verify(version:&str,id:&crate::app_update_replace::Identity,encoded:&str)->Result<(),String>{
+  let public=ed25519_dalek::SigningKey::from_bytes(&[7;32]).verifying_key().to_bytes();
+  verify_with_key(&public,version,&fixture_asset(id),encoded)
  }
  #[cfg(test)]
  mod tests{

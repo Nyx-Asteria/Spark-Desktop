@@ -37,7 +37,7 @@ impl HandoffRecord{
 // Fixed filenames in a directory owned by the caller. No path is taken from
 // the receipt; the old executable location is provided separately by a
 // future authenticated native process handoff.
-pub(crate) struct ValidatedHandoff{directory:HeldDirectory,record:HandoffRecord}
+pub(crate) struct ValidatedHandoff{directory:HeldDirectory,record:HandoffRecord,#[cfg(all(test,windows))] fixture:bool}
 impl ValidatedHandoff{
  pub(crate) fn open(directory:&Path,token:&str)->Result<Self,String>{
   let held=HeldDirectory::open(directory)?;
@@ -46,12 +46,17 @@ impl ValidatedHandoff{
   crate::app_update::verify_portable_signature(&record.version,&record.new,&record.signature)?;
   if replace::identity(&held.path().join("payload.part"))?!=record.new{return Err("Handoff payload changed".into())}
   held.check()?;
-  Ok(Self{directory:held,record})
+  Ok(Self{directory:held,record,#[cfg(all(test,windows))] fixture:false})
  }
  pub(crate) fn payload(&self)->Result<PathBuf,String>{
   self.directory.check()?;
   let path=self.directory.path().join("payload.part");
   if replace::identity(&path)?!=self.record.new{return Err("Handoff payload changed".into())}
+  #[cfg(all(test,windows))]
+  if self.fixture{
+   crate::app_update::verify_fixture_portable_signature(&self.record.version,&self.record.new,&self.record.signature)?;
+   return Ok(path)
+  }
   crate::app_update::verify_portable_signature(&self.record.version,&self.record.new,&self.record.signature)?;
   Ok(path)
  }
@@ -325,6 +330,81 @@ mod tests{
   let dir=tempfile::tempdir().unwrap();let path=dir.path().join("handoff.json");let r=record();
   r.save(&path).unwrap();assert!(r.save(&path).is_err());assert_eq!(HandoffRecord::load(&path).unwrap().token,r.token);
   fs::write(&path,vec![b'x';4097]).unwrap();assert!(HandoffRecord::load(&path).is_err());
+ }
+ #[cfg(windows)]
+ #[test]fn signed_fixture_replaces_real_executable_and_accepts_or_rolls_back(){
+  use std::process::{Command,Stdio};
+  use std::time::Duration;
+  use crate::app_update_health::{supervise_startup,Decision};
+  let root=tempfile::tempdir().unwrap();
+  let source=root.path().join("fixture.rs");
+  let original=root.path().join("original.exe");
+  let updated=root.path().join("updated.exe");
+  fs::write(&source,r##"
+use std::io::{Read,Write};
+fn main(){
+ if std::env::args().nth(1).as_deref()!=Some("health"){return}
+ let mut size=[0u8;4];
+ std::io::stdin().read_exact(&mut size).unwrap();
+ let mut token=vec![0;u32::from_le_bytes(size) as usize];
+ std::io::stdin().read_exact(&mut token).unwrap();
+ let token=String::from_utf8(token).unwrap();
+ if std::env::args().nth(2).as_deref()==Some("fail"){return}
+ let hash=std::fs::read_to_string("fixture-hash.txt").unwrap();
+ let version=if cfg!(updated){"1.0.1"}else{"1.0.0"};
+ let ack=format!(r#"{{"schema":1,"token":{},"version":"{}","sha256":"{}","pid":{}}}"#,token,version,hash,std::process::id());
+ let mut output=std::io::stdout().lock();
+ output.write_all(&(ack.len() as u32).to_le_bytes()).unwrap();
+ output.write_all(ack.as_bytes()).unwrap();
+ output.flush().unwrap();
+ std::thread::sleep(std::time::Duration::from_secs(2));
+}
+"##).unwrap();
+  assert!(Command::new("rustc").arg(&source).arg("-o").arg(&original).status().unwrap().success());
+  assert!(Command::new("rustc").arg(&source).args(["--cfg","updated"]).arg("-o").arg(&updated).status().unwrap().success());
+  for fail in [false,true]{
+   let dir=tempfile::tempdir().unwrap();
+   let stage=dir.path().join("stage");
+   fs::create_dir(&stage).unwrap();
+   let current=dir.path().join("SPARK.exe");
+   fs::copy(&original,&current).unwrap();fs::copy(&updated,stage.join("payload.part")).unwrap();
+   let old=replace::identity(&current).unwrap();let new=replace::identity(&stage.join("payload.part")).unwrap();
+   let token="a".repeat(64);
+   let signature=crate::app_update::fixture_portable_signature("1.0.1",&new);
+   assert!(crate::app_update::verify_portable_signature("1.0.1",&new,&signature).is_err());
+   let record=HandoffRecord{schema:1,token:token.clone(),version:"1.0.1".into(),old:old.clone(),new:new.clone(),signature};
+   record.save(&stage.join("handoff.json")).unwrap();
+   assert!(ValidatedHandoff::open(&stage,&token).is_err());
+   let handoff=ValidatedHandoff{directory:HeldDirectory::open(&stage).unwrap(),record,fixture:true};
+   let mut original_process=Command::new(&current).spawn().unwrap();
+   let transaction=PortableTransaction::prepare(handoff,&current).unwrap();
+   assert!(original_process.wait().unwrap().success());
+   transaction.publish_after_exit().unwrap();
+   assert_eq!(replace::identity(&current).unwrap(),new);
+   fs::write(dir.path().join("fixture-hash.txt"),&new.sha256).unwrap();
+   let mut command=Command::new(&current);
+   command.arg("health");if fail{command.arg("fail");}
+   let child=command.current_dir(dir.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+   let decision=supervise_startup(child,token.clone(),"1.0.1",&new.sha256,Duration::from_secs(10)).unwrap();
+   if fail{
+    assert_eq!(decision,Decision::RollbackAfterExit);
+    transaction.rollback_after_exit().unwrap();
+    assert_eq!(replace::identity(&current).unwrap(),old);
+    fs::write(dir.path().join("fixture-hash.txt"),&old.sha256).unwrap();
+    let child=Command::new(&current).arg("health").current_dir(dir.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    assert_eq!(supervise_startup(child,token,"1.0.0",&old.sha256,Duration::from_secs(10)).unwrap(),Decision::Accept);
+    transaction.finalize_rollback().unwrap();
+    assert!(stage.join("rolled-back.json").is_file());
+   }else{
+    assert_eq!(decision,Decision::Accept);
+    transaction.finalize_accepted().unwrap();
+    assert!(stage.join("accepted.json").is_file());
+   }
+   for name in ["SPARK.next","SPARK.previous","SPARK.failed","SPARK.update-reservation"]{assert!(!dir.path().join(name).exists(),"{name}");}
+   // Fixture exits after its acknowledgement; do not race tempdir cleanup.
+   std::thread::sleep(Duration::from_secs(3));
+   drop(transaction);
+  }
  }
  #[test]fn unsigned_handoff_never_authorizes_payload(){
   let dir=tempfile::tempdir().unwrap();let path=dir.path().join("payload.part");fs::write(&path,b"new").unwrap();

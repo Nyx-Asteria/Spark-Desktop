@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 signed isolated Windows replacement regression (2026-12-13)
+Native 49111011278 passed. Added Windows-only test with two real executables and test-only canonical Ed25519 signatures, production transaction preparation/publication, actual framed process health, success cleanup and rollback/restored cleanup. Production rejects fixture signatures; fixture verifier/flag compiled only in tests. Fixture hash comes from test file, no Tauri GUI or private helper dispatch, no release signing secret/artifacts. Native CI pending. Production marked GUI lifecycle remains physical/packaging acceptance.
+
 ## RC1 — Phase 2 real-child acknowledgement regression (2026-12-13)
 Native 49076630544 passed. Added standalone Rust child fixture compiled with rustc in native tests, actual framed pipe acceptance and mismatched hash rejection followed by process exit. No production signing or application replacement in fixture. Full signed Windows GUI update remains untested; native CI pending. No release/build.
 

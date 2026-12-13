@@ -159,3 +159,7 @@ Update and rollback now use one production framed-pipe supervisor, binding token
 ## Successful real-child pipe regression
 
 Native CI 67 passed. Added standalone Rust fixture compiled during the native test, exercising actual framed stdin/stdout, matching child PID/token/version/hash acceptance and rejection of a wrong hash followed by child exit. This is isolated from production signing and never modifies a running application. Full signed portable replacement and actual GUI initialization still need validation with packaged Windows builds.
+
+## Signed isolated Windows replacement regression
+
+Native CI 68 passed. Added a Windows-only integrated replacement test using two real Rust fixture executables, canonical Ed25519 test signatures, actual candidate/backup publication, framed health acknowledgement, accepted cleanup and failed-start rollback/restored acknowledgement cleanup. Test key and fixture flag exist only under cfg(test,windows); production verification is explicitly asserted to reject fixture signatures. The fixture supplies its expected hash from a test file and does not exercise Tauri UI initialization or production helper dispatch. No production secret, release artifact or publish workflow used. Native CI pending.
