@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 helper supervision foundation (2026-12-12)
+Native recovery CI 49065896474 passed. Added app_update_health.rs pure startup decisions, exact Child-handle supervisor, bounded deadline and launch acknowledgement identity matching token/version/hash/PID. Tests cover live timeout, late acknowledgement, exited child and mismatched launch identity. No process launch, IPC or helper entry point; no automatic termination or rollback while process running. Next private handoff and actual launch orchestration, readiness acknowledgement, filesystem fallback and installed update path. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 recovery receipt and rollback primitive (2026-12-12)
 Native CI 49065377827, 49065505864, 49065627716 passed. Added immutable bounded schema-1 replacement receipt with exclusive persistence and validated identities, expanded intermediate-state classification, rollback primitive preserving exact failed image and previous executable. Tests cover persisted receipt, intermediate hard-link states, occupied failed filename, and rollback. No IPC/process execution, no claim of authenticated receipt or full crash durability; helper ownership, startup acknowledgement, Windows durability and FAT/exFAT fallback remain pending. Native CI pending. No release/build.
 

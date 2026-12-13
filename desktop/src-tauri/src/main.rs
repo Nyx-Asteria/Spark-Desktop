@@ -26,6 +26,7 @@ mod limits;
 mod collections;
 mod app_update;
 mod app_update_replace;
+mod app_update_health;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
