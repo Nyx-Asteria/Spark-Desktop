@@ -2,6 +2,22 @@
 #![allow(dead_code)]
 use std::io::{Read,Write};
 const MAX:usize=4096;
+#[cfg(windows)]
+pub(crate) fn fresh_token()->Result<String,String>{
+ #[link(name="bcrypt")]
+ extern "system"{fn BCryptGenRandom(algorithm:*mut std::ffi::c_void,buffer:*mut u8,length:u32,flags:u32)->i32;}
+ let mut bytes=[0u8;32];
+ if unsafe{BCryptGenRandom(std::ptr::null_mut(),bytes.as_mut_ptr(),32,2)}!=0{return Err("Unable to generate updater token".into())}
+ Ok(bytes.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join(""))
+}
+// A bounded read avoids hanging the main application on direct invocation
+// of a private health-mode flag without a supplying parent pipe.
+#[cfg(windows)]
+pub(crate) fn read_startup_token()->Result<String,String>{
+ let (tx,rx)=std::sync::mpsc::sync_channel(1);
+ std::thread::spawn(move||{let _=tx.send(read_frame::<String>(std::io::stdin().lock()));});
+ rx.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_|"Startup token unavailable".to_string())?
+}
 #[derive(serde::Serialize,serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request{pub schema:u32,pub token:String,pub parent_pid:u32,pub handle:usize}

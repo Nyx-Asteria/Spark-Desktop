@@ -163,6 +163,32 @@ impl PreparationLease<'_>{
 impl Drop for PreparationLease<'_>{
  fn drop(&mut self){if !self.finished{if let Ok(mut state)=self.state.inner.lock(){if matches!(*state,Preparation::Preparing){*state=Preparation::Idle;}}}}
 }
+// Internal activation consumes the reviewed stage. Preserve it before any
+// helper spawn, including ambiguous failures; never let TempDir remove a
+// transaction that another process may still own.
+#[cfg(windows)]
+pub(crate) fn activate_portable(state:&UpdateState,session:&crate::media::InstallSession,version:&str)->Result<(),String>{
+ use crate::app_update_replace as replace;
+ let mut guard=state.inner.lock().map_err(|_|"Update state unavailable")?;
+ let Preparation::Ready(update)=&*guard else{return Err("No verified update staged".into())};
+ if update.version!=version||update.asset.name!="SPARK-windows-x64.exe"{return Err("Selected update is not the staged portable image".into())}
+ update.verify()?;
+ let original=std::env::current_exe().map_err(|e|e.to_string())?;
+ let old=replace::identity(&original)?;
+ let new=replace::Identity{bytes:update.asset.size,sha256:update.asset.sha256.clone()};
+ let token=crate::app_update_helper::fresh_token()?;
+ session.reserve_shutdown()?;
+ let result=(||{
+  let Preparation::Ready(update)=std::mem::replace(&mut *guard,Preparation::Preparing) else{return Err("Staged update changed".into())};
+  let stage=update.staged.preserve();
+  crate::app_update_handoff::write_handoff(&stage,token.clone(),update.version,old,new,update.signature)?;
+  let helper=crate::app_update_helper::launch(&stage,token)?;
+  let _child=helper.authorize()?;
+  Ok(())
+ })();
+ if result.is_err(){*guard=Preparation::Idle;session.release_shutdown();}
+ result
+}
 #[derive(Clone,Serialize)]
 pub(crate) struct UpdateProgress{received:u64,total:u64}
 #[tauri::command]
@@ -290,6 +316,8 @@ mod download {
  #[allow(dead_code)]
  impl StagedUpdate{
   pub(super) fn verify(&self)->Result<(),String>{verify(&self.directory.path().join("payload.part"),&self.asset)}
+  #[cfg(windows)]
+  pub(super) fn preserve(self)->std::path::PathBuf{self.directory.keep()}
  }
  // Only called with an asset obtained from native official release discovery.
  // No user-provided URLs, destinations or executable filenames are accepted.

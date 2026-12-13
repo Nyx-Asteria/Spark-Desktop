@@ -55,7 +55,7 @@ impl StartupHealth{
   {
    let args:Vec<_>=std::env::args_os().skip(1).collect();
    if args.len()==1&&args[0]=="--spark-update-health"{
-    let token=crate::app_update_helper::read_frame::<String>(std::io::stdin().lock());
+    let token=crate::app_update_helper::read_startup_token();
     if let Ok(token)=token{
      if token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
       return Self(std::sync::Mutex::new(Some(token)))
