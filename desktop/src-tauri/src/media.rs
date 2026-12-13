@@ -1064,6 +1064,8 @@ pub(crate) fn execute_fresh(
 pub(crate) struct InstallReview{
  recovery_id:String,volume:Volume,packages:Vec<crate::transaction_journal::FileIntent>,
  required_bytes:u64,warnings:Vec<String>,resume:bool,
+ // Archive identity checks do not authenticate a package publisher.
+ publisher_signature_verified:bool,
  retirements:Vec<crate::transaction_journal::FileIntent>
 }
 // Read-only review of persisted exact bytes. No destination paths from
@@ -1091,7 +1093,7 @@ pub async fn review_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::r
    let now=select_volume(&id,&root)?;
    if !same_volume(&volume,&now)||now.free<required_bytes{return Err("USB changed or insufficient space".into())}
    destination.check()?;
-   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:intent.entries.clone(),retirements:intent.retirements.clone(),required_bytes,resume:false,warnings:vec![
+   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:intent.entries.clone(),retirements:intent.retirements.clone(),required_bytes,resume:false,publisher_signature_verified:false,warnings:vec![
     "Publisher signatures and head-unit compatibility have not been independently verified.".into(),
     if intent.retirements.is_empty(){"Existing files are preserved; interrupted transfers may require recovery.".into()}else{"Only the listed unlocked older builds will be retired after verification.".into()}
    ]})
@@ -1304,7 +1306,7 @@ pub async fn review_usb_recovery(recovery:tauri::State<'_,std::sync::Arc<crate::
    if stored.completed()?{return Err("Transaction already verified complete".into())}
    let now=select_volume(&id,&root)?;
    if !same_volume(&volume,&now)||now.free<required_bytes{return Err("USB changed or insufficient recovery space".into())}
-   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:stored.intent.entries.clone(),retirements:stored.intent.retirements.clone(),required_bytes,resume:true,warnings:vec!["Resume only the exact reviewed transaction. Already published packages are verified; unknown files are preserved.".into(),"Publisher signatures and head-unit compatibility are not independently verified.".into()]})
+   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:stored.intent.entries.clone(),retirements:stored.intent.retirements.clone(),required_bytes,resume:true,publisher_signature_verified:false,warnings:vec!["Resume only the exact reviewed transaction. Already published packages are verified; unknown files are preserved.".into(),"Publisher signatures and head-unit compatibility are not independently verified.".into()]})
   })?;
   session.remember(review.clone())?;Ok(review)
  }).await.map_err(|e|e.to_string())?

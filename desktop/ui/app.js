@@ -965,7 +965,7 @@ async function inspectPublished(key,tag,button,onInspected){
  const origin=visiblePage();
  button.disabled=true;const old=button.textContent;button.textContent="Inspecting ZIP assets…";
  try{const result=await invoke("inspect_release_assets",{key,tag});sources=await invoke("list_sources");drawSources();onInspected?.();if(visiblePage()!==origin)return;const d=makeDialog("Published asset inspection · "+tag);
- for(const a of result.assets){d.append(el("h3",a.asset),el("p",a.format+" · "+(a.publisher_digest_verified?"Publisher asset digest matched":"No publisher digest supplied")));for(const c of a.candidates)d.append(el("p",c.name+" · "+c.version+" · "+c.id+" · "+c.path),el("p","SHA-256: "+c.sha256),...relationDetails(c));for(const w of a.warnings)d.append(el("p","⚠ "+w));}
+ for(const a of result.assets){d.append(el("h3",a.asset),el("p",a.format+" · "+(a.publisher_digest_verified?"Release asset SHA-256 matched (integrity only)":"No release asset SHA-256 supplied")));for(const c of a.candidates)d.append(el("p",c.name+" · "+c.version+" · "+c.id+" · "+c.path),el("p","SHA-256: "+c.sha256),...relationDetails(c));for(const w of a.warnings)d.append(el("p","⚠ "+w));}
  d.append(el("h3","Preferred equivalent distributions"));for(const c of result.preferred)d.append(el("p",c.id+" "+c.version+" → "+c.asset+" · "+c.path));for(const w of result.warnings)d.append(el("p","⚠ "+w));d.append(el("p","Results are structural inspection only; signatures and transfer eligibility are not verified."));const close=el("button","Close");close.onclick=()=>d.close();d.append(close);d.showModal();
  }catch(e){if(visiblePage()!==origin){$("status").textContent="Inspection failed: "+String(e);return;}const d=makeDialog("Inspection failed");d.append(el("p",String(e)));const close=el("button","Close");close.onclick=()=>d.close();d.append(close);d.showModal();}finally{button.disabled=false;button.textContent=old;}
 }
@@ -1519,6 +1519,10 @@ function confirmUsbInstall(review){
   }
   d.append(list);
   if(review.retirements?.length){const retire=el("div");retire.append(el("h3","Older builds to remove after verification"));for(const p of review.retirements)retire.append(el("p",(p.packageId||p.package_id)+" · "+p.version));d.append(retire);}
+  const trust=el("div");trust.className="manifest-import-list";
+  trust.append(el("h3","Package trust"),el("p","Archive integrity is checked separately from publisher authenticity."));
+  if(review.publisher_signature_verified!==true)trust.append(el("p","Publisher signatures not independently verified. The head unit remains responsible for its own signature checks."));
+  d.append(trust);
   for(const warning of review.warnings)d.append(el("p",warning));
   d.append(el("p","Use a backed-up USB drive for this test build."));
   const actions=el("div");actions.className="actions confirm-actions";

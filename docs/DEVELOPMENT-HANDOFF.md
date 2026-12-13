@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 4 package trust foundation (2026-12-13)
+Native 49166847690 passed; Phase 3 portable implementation complete, packaging/runtime acceptance pending. Begin Phase 4: explicit false publisher_signature_verified in fresh/resume reviews, distinct trust explanation and integrity-only release digest wording. Existing exact-byte hard blockers unchanged; no new Spark manifest fields, no claim of package signature verification. Next native explicit trust acknowledgement and regression, inspect actual HMG-API signature formats/trust roots. Owner notes Spark 1.1 manifest work blocks wider ecosystem alongside Spark Live/HMG-API; maintain RC1 scope, no installer expansion. Native/frontend CI pending. No build.
+
 ## RC1 — Phase 3 portable build validation (2026-12-13)
 Added explicit x64 MSVC target and PE structural/GUI subsystem checks before packaging. Native CI now includes build.rs, Tauri config and icon trigger paths plus marked portable distribution regression. No release packaging run dispatched. Native CI pending. Actual RC artifact signing and runtime metadata/data preservation remain acceptance gates. No user commands needed.
 
