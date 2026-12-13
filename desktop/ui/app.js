@@ -1523,7 +1523,7 @@ function confirmUsbInstall(review){
   const trust=el("div");trust.className="manifest-import-list";
   trust.append(el("h3","Package trust"),el("p","Spark checks archive integrity and signature presence, not signature validity or publisher trust."));
   if(review.all_packages_have_signature_material!==true){
-   trust.append(el("p","One or more packages lack complete signature material. HMG-API remains responsible for signature validity and author trust."));
+   trust.append(el("p","One or more packages lack complete signature material. HMG-API requires signed packages and may reject installation on the head unit. Spark accepts both test-signed and release-signed packages for USB transfer; signature validity is checked by HMG-API."));
    for(const name of review.packages_missing_signature_material||[])trust.append(el("p","⚠ "+name));
   }
   d.append(trust);
