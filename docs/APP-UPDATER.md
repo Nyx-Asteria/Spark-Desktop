@@ -67,3 +67,7 @@ Added bounded immutable schema-1 receipts recording target version and old/new b
 ## Helper supervision and startup acknowledgement foundation
 
 Added pure bounded startup decisions and an exact Child handle supervisor. A running child with a valid acknowledgement before deadline is accepted; an observed exited child is eligible for rollback; a timed-out live child or unavailable process observation requires review, never automatic replacement while running. Acknowledgement identity binds schema, launch token, version, executable digest and PID. No launch or acknowledgement transport is wired yet; unpredictable token generation, private handoff, native/UI readiness, helper entry point and transaction ownership remain required. No automatic termination is implemented.
+
+## Independent portable handoff validation
+
+The helper-side validation module now defines a bounded, exclusive handoff record containing only launch token, target version, exact old/new identities and publisher signature. It derives payload.part and handoff.json from the caller-owned directory, rejects arbitrary fields, wrong tokens, reparse points and invalid signatures, and rechecks the actual payload against the embedded production key. The native writer requires the same signature and payload checks. This is not yet an authenticated interprocess transport: token generation/transfer, original process handle and destination ownership, helper entry point, positive production-key fixture and startup orchestration remain outstanding. No replacement or launch is exposed.

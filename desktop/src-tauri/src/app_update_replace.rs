@@ -8,7 +8,7 @@ const MAX:u64=256*1024*1024;
 #[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Identity{pub bytes:u64,pub sha256:String}
-fn identity(path:&Path)->Result<Identity,String>{
+pub(crate) fn identity(path:&Path)->Result<Identity,String>{
  let meta=fs::symlink_metadata(path).map_err(|e|e.to_string())?;
  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()==0||meta.len()>MAX{return Err("Invalid executable type or size".into())}
  #[cfg(windows)]{
@@ -91,6 +91,8 @@ impl Receipt{
  pub(crate) fn new(version:String,old:Identity,new:Identity)->Result<Self,String>{
   let receipt=Self{schema:1,version,old,new};receipt.validate()?;Ok(receipt)
  }
+ pub(crate) fn identities(&self)->(&Identity,&Identity){(&self.old,&self.new)}
+ pub(crate) fn version(&self)->&str{&self.version}
  fn validate(&self)->Result<(),String>{
   let version=semver::Version::parse(&self.version).map_err(|_|"Invalid receipt version")?;
   if self.schema!=1||!version.build.is_empty()||version.to_string()!=self.version||self.old==self.new{return Err("Invalid replacement receipt".into())}

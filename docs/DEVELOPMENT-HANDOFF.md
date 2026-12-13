@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 independently validated portable handoff record (2026-12-12)
+Native supervision CI 49066082153 in progress at inspection. Added app_update_handoff.rs bounded exclusive record, fixed stage filenames, held directory checks, exact token/receipt validation and independent production-key portable signature + payload hash verification at write/open/read. Narrow portable verifier in app_update.rs, receipt identity accessors. Tests reject extra path fields, wrong token, oversized records, overwrite and unsigned handoff. No process launch, no native IPC or command-line helper entrypoint; unpredictable token transport, process exit/destination ownership, actual orchestration and startup readiness remain open. Production-key positive signature fixture and live release test still unavailable. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 helper supervision foundation (2026-12-12)
 Native recovery CI 49065896474 passed. Added app_update_health.rs pure startup decisions, exact Child-handle supervisor, bounded deadline and launch acknowledgement identity matching token/version/hash/PID. Tests cover live timeout, late acknowledgement, exited child and mismatched launch identity. No process launch, IPC or helper entry point; no automatic termination or rollback while process running. Next private handoff and actual launch orchestration, readiness acknowledgement, filesystem fallback and installed update path. Native CI pending. No release/build.
 
