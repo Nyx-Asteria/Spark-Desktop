@@ -20,3 +20,7 @@ The manual-only Windows packaging validation workflow uses the portable default,
 - Debian packaging remains phase 5.
 
 Installer delivery, shortcuts/uninstall integration, and installed-version updater are deferred, not represented as completed functionality.
+
+## Portable artifact validation
+
+Packaging now explicitly targets x86_64-pc-windows-msvc and checks the resulting image for DOS/PE signatures, x64 machine type, PE32+ and GUI subsystem before copying it. Native validation triggers on build.rs, base Tauri configuration and canonical icon changes, and checks that a marked portable test build actually reports Portable. No release packaging workflow dispatched. The PE validation is a structural check, not a signature or proof of runtime behavior.

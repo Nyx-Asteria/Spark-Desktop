@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 3 portable build validation (2026-12-13)
+Added explicit x64 MSVC target and PE structural/GUI subsystem checks before packaging. Native CI now includes build.rs, Tauri config and icon trigger paths plus marked portable distribution regression. No release packaging run dispatched. Native CI pending. Actual RC artifact signing and runtime metadata/data preservation remain acceptance gates. No user commands needed.
+
 ## RC1 — Phase 3 portable-first scope (2026-12-13)
 Owner questioned need for installer; prioritizing portable Windows x64 for 1.0 rather than second update mechanism. Package script defaults to portable only; optional -IncludeInstaller preserves unvalidated NSIS scaffold, manual validation workflow no longer installs Tauri CLI. Roadmap/docs updated; installer delivery and updater deferred pending demand, not marked complete. Actual release-mode packaging and production signed GUI acceptance pending. Scarlet is Windows 11 main home PC/media and Gitea server; prefer Emerald Windows VM for risky tests. No commands needed, no build dispatched.
 

@@ -18,8 +18,24 @@ try {
     New-Item -ItemType Directory -Path $output | Out-Null
     $env:SPARK_DISTRIBUTION = 'portable'
     $env:CARGO_TARGET_DIR = Join-Path $project 'target/packaging-portable'
-    Run-Cargo build --release --locked --manifest-path (Join-Path $project 'Cargo.toml')
-    Copy-Item (Join-Path $env:CARGO_TARGET_DIR 'release/SPARK.exe') (Join-Path $output 'SPARK-windows-x64.exe')
+    Run-Cargo build --release --locked --target x86_64-pc-windows-msvc --manifest-path (Join-Path $project 'Cargo.toml')
+    $portable = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc/release/SPARK.exe'
+    # Confirm a real x64 PE GUI image before copying or hashing it.
+    $stream = [IO.File]::OpenRead($portable)
+    try {
+        $reader = [IO.BinaryReader]::new($stream)
+        if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5a4d) { throw 'Invalid DOS image header' }
+        $stream.Position = 60
+        $pe = $reader.ReadUInt32()
+        if ($pe -lt 64 -or [long]$pe + 94 -gt $stream.Length) { throw 'Invalid PE header offset' }
+        $stream.Position = $pe
+        if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Expected x64 PE executable' }
+        $stream.Position = [long]$pe + 24
+        if ($reader.ReadUInt16() -ne 0x20b) { throw 'Expected PE32+ executable' }
+        $stream.Position = [long]$pe + 24 + 68
+        if ($reader.ReadUInt16() -ne 2) { throw 'Expected Windows GUI subsystem' }
+    } finally { $stream.Dispose() }
+    Copy-Item $portable (Join-Path $output 'SPARK-windows-x64.exe')
     $names = @('SPARK-windows-x64.exe')
     if ($IncludeInstaller) {
         $env:SPARK_DISTRIBUTION = 'installed'

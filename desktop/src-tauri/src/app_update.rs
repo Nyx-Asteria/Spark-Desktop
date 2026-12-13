@@ -482,6 +482,15 @@ mod tests{
   assert_eq!(status.files,vec!["SPARK.next".to_owned(),"SPARK.previous".to_owned()]);
   assert!(dir.path().join("SPARK.next").exists());
  }
+ #[test]fn distribution_matches_compile_time_marker(){
+  let expected=match (std::env::consts::OS,std::env::var("SPARK_DISTRIBUTION").ok().as_deref()){
+   ("windows",Some("portable"))=>Distribution::Portable,
+   ("windows",Some("installed"))=>Distribution::Installed,
+   ("linux",Some("debian"))=>Distribution::Debian,
+   _=>Distribution::Unknown,
+  };
+  assert_eq!(distribution(),expected);
+ }
  #[test]fn distribution_is_explicit_and_platform_specific(){
   assert_eq!(distribution_for("windows",Some("portable")),Distribution::Portable);
   assert_eq!(distribution_for("windows",Some("installed")),Distribution::Installed);
