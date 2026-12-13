@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 recovery receipt and rollback primitive (2026-12-12)
+Native CI 49065377827, 49065505864, 49065627716 passed. Added immutable bounded schema-1 replacement receipt with exclusive persistence and validated identities, expanded intermediate-state classification, rollback primitive preserving exact failed image and previous executable. Tests cover persisted receipt, intermediate hard-link states, occupied failed filename, and rollback. No IPC/process execution, no claim of authenticated receipt or full crash durability; helper ownership, startup acknowledgement, Windows durability and FAT/exFAT fallback remain pending. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 portable replacement transaction foundation (2026-12-12)
 Native preparation CI 49065289615 passed. Native 49065377827 and 49065505864 in progress at inspection. Added app_update_replace.rs, unexposed verified sibling candidate copy and no-clobber hard-link backup/publication primitive, conservative recovery classification and restore-missing-original path. Tests cover successful old/new identity preservation, occupied backup, tampering, interrupted publication and exclusive copy. Hard links require support (NTFS, not FAT/exFAT); no process launch, IPC, journal, or health acknowledgement. Do not enable until helper ownership, journal, rollback and unsupported filesystem handling are resolved. Native CI pending; no release/build. Handoff and updater contract updated.
 

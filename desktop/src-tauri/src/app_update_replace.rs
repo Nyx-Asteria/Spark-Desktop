@@ -5,7 +5,8 @@
 use std::{fs,io::{Read,Write},path::Path};
 use sha2::{Digest,Sha256};
 const MAX:u64=256*1024*1024;
-#[derive(Clone,Debug,PartialEq,Eq)]
+#[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Identity{pub bytes:u64,pub sha256:String}
 fn identity(path:&Path)->Result<Identity,String>{
  let meta=fs::symlink_metadata(path).map_err(|e|e.to_string())?;
@@ -42,7 +43,7 @@ pub(crate) fn copy_candidate(source:&Path,destination:&Path,expected:&Identity)-
  result
 }
 #[derive(Debug,PartialEq,Eq)]
-pub(crate) enum Recovery{OriginalIntact,AwaitingPublication,NewPublished,ReviewRequired}
+pub(crate) enum Recovery{OriginalIntact,BackupCreated,AwaitingPublication,PublishedWithCandidate,NewPublished,ReviewRequired}
 fn matches(path:&Path,expected:&Identity)->bool{require(path,expected).is_ok()}
 pub(crate) fn classify(current:&Path,candidate:&Path,backup:&Path,old:&Identity,new:&Identity)->Recovery{
  if old==new{return Recovery::ReviewRequired}
@@ -50,7 +51,9 @@ pub(crate) fn classify(current:&Path,candidate:&Path,backup:&Path,old:&Identity,
  let n_new=matches(candidate,new);let b_old=matches(backup,old);
  let c_missing=absent(current).is_ok();let n_missing=absent(candidate).is_ok();let b_missing=absent(backup).is_ok();
  if c_old&&b_missing&&(n_new||n_missing){Recovery::OriginalIntact}
+ else if c_old&&b_old&&n_new{Recovery::BackupCreated}
  else if c_missing&&b_old&&n_new{Recovery::AwaitingPublication}
+ else if c_new&&b_old&&n_new{Recovery::PublishedWithCandidate}
  else if c_new&&b_old&&n_missing{Recovery::NewPublished}
  else{Recovery::ReviewRequired}
 }
@@ -78,6 +81,63 @@ pub(crate) fn restore_missing(current:&Path,backup:&Path,old:&Identity)->Result<
  require(backup,old)?;absent(current)?;
  fs::hard_link(backup,current).map_err(|e|e.to_string())?;require(current,old)
 }
+// Immutable receipt persisted before any destructive publication step.
+// No arbitrary paths are serialized; caller binds the receipt to an
+// exclusively owned transaction directory and known executable siblings.
+#[derive(Debug,serde::Serialize,serde::Deserialize,PartialEq,Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Receipt{schema:u32,version:String,old:Identity,new:Identity}
+impl Receipt{
+ pub(crate) fn new(version:String,old:Identity,new:Identity)->Result<Self,String>{
+  let receipt=Self{schema:1,version,old,new};receipt.validate()?;Ok(receipt)
+ }
+ fn validate(&self)->Result<(),String>{
+  let version=semver::Version::parse(&self.version).map_err(|_|"Invalid receipt version")?;
+  if self.schema!=1||!version.build.is_empty()||version.to_string()!=self.version||self.old==self.new{return Err("Invalid replacement receipt".into())}
+  for id in [&self.old,&self.new]{
+   if id.bytes==0||id.bytes>MAX||id.sha256.len()!=64||!id.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid receipt identity".into())}
+  }
+  Ok(())
+ }
+ pub(crate) fn save(&self,path:&Path)->Result<(),String>{
+  self.validate()?;
+  let parent=path.parent().ok_or("Missing receipt directory")?;
+  let mut temp=tempfile::NamedTempFile::new_in(parent).map_err(|e|e.to_string())?;
+  serde_json::to_writer(&mut temp,self).map_err(|e|e.to_string())?;
+  temp.flush().and_then(|_|temp.as_file().sync_all()).map_err(|e|e.to_string())?;
+  temp.persist_noclobber(path).map_err(|e|e.to_string())?;
+  #[cfg(unix)] fs::File::open(parent).and_then(|f|f.sync_all()).map_err(|e|e.to_string())?;
+  Ok(())
+ }
+ pub(crate) fn load(path:&Path)->Result<Self,String>{
+  let meta=fs::symlink_metadata(path).map_err(|e|e.to_string())?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>4096{return Err("Invalid replacement receipt file".into())}
+  #[cfg(windows)]{
+   use std::os::windows::fs::MetadataExt;
+   if meta.file_attributes()&0x400!=0{return Err("Receipt is a reparse point".into())}
+  }
+  let mut bytes=Vec::new();
+  fs::File::open(path).map_err(|e|e.to_string())?.take(4097).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
+  if bytes.len()>4096{return Err("Replacement receipt exceeds limit".into())}
+  let receipt:Self=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
+  receipt.validate()?;Ok(receipt)
+ }
+ pub(crate) fn classify(&self,current:&Path,candidate:&Path,backup:&Path)->Recovery{
+  classify(current,candidate,backup,&self.old,&self.new)
+ }
+}
+// No automatic rollback over an unknown file. Move the known failed new
+// image to an exclusive recovery name before restoring the verified old one.
+// Requires the new process to have exited and caller-owned exclusive access.
+pub(crate) fn rollback_published(current:&Path,backup:&Path,failed:&Path,old:&Identity,new:&Identity)->Result<(),String>{
+ if current.parent()!=backup.parent()||current.parent()!=failed.parent()||current==backup||current==failed||backup==failed||old==new{return Err("Invalid rollback layout".into())}
+ require(current,new)?;require(backup,old)?;absent(failed)?;
+ fs::hard_link(current,failed).map_err(|e|e.to_string())?;
+ require(failed,new)?;require(current,new)?;require(backup,old)?;
+ fs::remove_file(current).map_err(|e|e.to_string())?;
+ restore_missing(current,backup,old)?;
+ Ok(())
+}
 #[cfg(test)]
 mod tests{
  use super::*;
@@ -102,6 +162,26 @@ mod tests{
   assert_eq!(classify(&current,&candidate,&backup,&old,&new),Recovery::AwaitingPublication);
   restore_missing(&current,&backup,&old).unwrap();assert_eq!(fs::read(&current).unwrap(),b"old");
   assert!(restore_missing(&current,&backup,&old).is_err());
+ }
+ #[test]fn receipt_survives_and_classifies_intermediate_boundaries(){
+  let d=tempfile::tempdir().unwrap();let current=d.path().join("SPARK.exe");let candidate=d.path().join("SPARK.next");let backup=d.path().join("SPARK.previous");let record=d.path().join("receipt.json");
+  fs::write(&current,b"old").unwrap();fs::write(&candidate,b"new").unwrap();
+  let receipt=Receipt::new("1.0.1".into(),identity(&current).unwrap(),identity(&candidate).unwrap()).unwrap();
+  receipt.save(&record).unwrap();assert!(receipt.save(&record).is_err());
+  let receipt=Receipt::load(&record).unwrap();
+  fs::hard_link(&current,&backup).unwrap();assert_eq!(receipt.classify(&current,&candidate,&backup),Recovery::BackupCreated);
+  fs::remove_file(&current).unwrap();assert_eq!(receipt.classify(&current,&candidate,&backup),Recovery::AwaitingPublication);
+  fs::hard_link(&candidate,&current).unwrap();assert_eq!(receipt.classify(&current,&candidate,&backup),Recovery::PublishedWithCandidate);
+  fs::remove_file(&candidate).unwrap();assert_eq!(receipt.classify(&current,&candidate,&backup),Recovery::NewPublished);
+  fs::write(&record,b"invalid").unwrap();assert!(Receipt::load(&record).is_err());
+ }
+ #[test]fn rollback_preserves_failed_image_and_refuses_unknown_destination(){
+  let d=tempfile::tempdir().unwrap();let current=d.path().join("SPARK.exe");let backup=d.path().join("SPARK.previous");let failed=d.path().join("SPARK.failed");
+  fs::write(&current,b"new").unwrap();fs::write(&backup,b"old").unwrap();
+  let old=identity(&backup).unwrap();let new=identity(&current).unwrap();
+  fs::write(&failed,b"unrelated").unwrap();assert!(rollback_published(&current,&backup,&failed,&old,&new).is_err());assert_eq!(fs::read(&current).unwrap(),b"new");
+  fs::remove_file(&failed).unwrap();rollback_published(&current,&backup,&failed,&old,&new).unwrap();
+  assert_eq!(fs::read(&current).unwrap(),b"old");assert_eq!(fs::read(&backup).unwrap(),b"old");assert_eq!(fs::read(&failed).unwrap(),b"new");
  }
  #[test]fn copy_never_overwrites(){
   let d=tempfile::tempdir().unwrap();let source=d.path().join("source");let target=d.path().join("target");fs::write(&source,b"verified").unwrap();let id=identity(&source).unwrap();
