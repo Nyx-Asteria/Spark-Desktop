@@ -10,6 +10,7 @@ jobs:
   windows:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +37,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     container: debian:12
+    timeout-minutes: 90
     steps:
       - name: Install dependencies
         run: |
@@ -53,7 +55,10 @@ jobs:
         shell: bash
         run: |
           bash desktop/scripts/package-debian.sh "$RUNNER_TEMP/spark-debian"
-          apt-get -s install "$RUNNER_TEMP/spark-debian/SPARK-linux-amd64.deb"
+          package="$RUNNER_TEMP/spark-debian/SPARK-linux-amd64.deb"
+          test "$(dpkg-deb -f "$package" Version)" = "1.0.0~rc.1"
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          apt-get -s install "$package"
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-debian-unsigned
@@ -62,6 +67,7 @@ jobs:
   sign:
     if: github.ref == 'refs/heads/main'
     needs: [windows, debian]
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
