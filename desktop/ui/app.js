@@ -1522,7 +1522,10 @@ function confirmUsbInstall(review){
   if(review.retirements?.length){const retire=el("div");retire.append(el("h3","Older builds to remove after verification"));for(const p of review.retirements)retire.append(el("p",(p.packageId||p.package_id)+" · "+p.version));d.append(retire);}
   const trust=el("div");trust.className="manifest-import-list";
   trust.append(el("h3","Package trust"),el("p","Spark checks archive integrity and signature presence, not signature validity or publisher trust."));
-  if(review.all_packages_have_signature_material!==true)trust.append(el("p","One or more packages lack complete signature material. HMG-API remains responsible for signature validity and author trust."));
+  if(review.all_packages_have_signature_material!==true){
+   trust.append(el("p","One or more packages lack complete signature material. HMG-API remains responsible for signature validity and author trust."));
+   for(const name of review.packages_missing_signature_material||[])trust.append(el("p","⚠ "+name));
+  }
   d.append(trust);
   for(const warning of review.warnings)d.append(el("p",warning));
   d.append(el("p","Use a backed-up USB drive for this test build."));
