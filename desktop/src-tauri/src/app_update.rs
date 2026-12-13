@@ -498,6 +498,34 @@ mod download {
    let file=root.path().join("not-directory");std::fs::write(&file,b"keep").unwrap();
    assert!(local_stage(&file).is_err());assert_eq!(std::fs::read(file).unwrap(),b"keep");
   }
+  #[test]fn debian_export_preserves_existing_files_and_rejects_tampering(){
+   let dir=tempfile::tempdir().unwrap();
+   let destination=tempfile::tempdir().unwrap();
+   let path=dir.path().join("payload.part");
+   let target=destination.path().join("SPARK-linux-amd64.deb");
+   std::fs::write(&path,b"hello").unwrap();
+   let staged=StagedUpdate{directory:dir,asset:UpdateArtifact{name:"SPARK-linux-amd64.deb".into(),size:5,sha256:hash(b"hello"),url:String::new()}};
+   staged.export_debian(destination.path()).unwrap();
+   assert_eq!(std::fs::read(&target).unwrap(),b"hello");
+   assert_eq!(std::fs::read(&path).unwrap(),b"hello");
+   std::fs::write(&target,b"keep existing").unwrap();
+   assert!(staged.export_debian(destination.path()).is_err());
+   assert_eq!(std::fs::read(&target).unwrap(),b"keep existing");
+   assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(),1);
+   std::fs::remove_file(&target).unwrap();
+   std::fs::write(&path,b"wrong").unwrap();
+   assert!(staged.export_debian(destination.path()).is_err());
+   assert!(!target.exists());
+   assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(),0);
+  }
+  #[test]fn non_debian_asset_cannot_be_exported_as_debian(){
+   let dir=tempfile::tempdir().unwrap();
+   let destination=tempfile::tempdir().unwrap();
+   std::fs::write(dir.path().join("payload.part"),b"hello").unwrap();
+   let staged=StagedUpdate{directory:dir,asset:UpdateArtifact{name:"SPARK-windows-x64.exe".into(),size:5,sha256:hash(b"hello"),url:String::new()}};
+   assert!(staged.export_debian(destination.path()).is_err());
+   assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(),0);
+  }
   #[test]fn readback_detects_tampering_and_drop_cleans_stage(){
    let dir=tempfile::tempdir().unwrap();let path=dir.path().join("payload.part");std::fs::write(&path,b"hello").unwrap();
    let staged=StagedUpdate{directory:dir,asset:UpdateArtifact{name:"test".into(),size:5,sha256:hash(b"hello"),url:String::new()}};
