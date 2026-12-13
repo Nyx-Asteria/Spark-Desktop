@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 private helper handshake transport (2026-12-12)
+Native CI 49066482329 passed; handle-transfer CI 49066575671 pending at inspection. Added app_update_helper.rs bounded framed request/ready protocol and Windows parent-side negotiation through child stdin/stdout with restricted handle transfer and 30-second readiness timeout. Tests for malformed/truncated frames and mismatched response. Actual helper spawn, receiver, error cleanup and readiness-to-exit wiring not implemented; no production execution. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 restricted handle transfer and process-bound destination (2026-12-12)
 Native transaction CI 49066369196 passed. Process wait CI 49066482329 in progress at inspection. Added DuplicateHandle current process -> exact spawned Child, least access SYNCHRONIZE|QUERY_LIMITED_INFORMATION, non-inheritable; QueryFullProcessImageNameW derives actual original executable path. Coordinator prepare_for_process and wait_and_publish, raw publication private. No helper launch/entrypoint or transport of remote handle value yet; interprocess exclusion and readiness handshake still pending. Windows API integration not physically validated. Native CI pending. No release/build.
 

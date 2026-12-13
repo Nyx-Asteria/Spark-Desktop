@@ -83,3 +83,7 @@ Added a Windows owned process-handle wrapper with PID consistency checking and b
 ## Windows handle transfer and process-derived destination
 
 Added a restricted DuplicateHandle operation that transfers the current process handle directly into an already spawned child (SYNCHRONIZE and limited process query only, non-inheritable). The destination executable path can now be derived from QueryFullProcessImageNameW on that exact handle, rather than a caller-supplied path. The portable coordinator exposes a bounded wait-and-publish method; raw publication is private. The transport for the remote handle value, helper spawn/entrypoint, authenticated readiness handshake, and interprocess exclusion still need implementation. Windows validation pending. No updater execution enabled.
+
+## Private helper handshake transport
+
+Added bounded length-prefixed JSON request/ready frames and Windows parent-side negotiation over a spawned child's piped stdin/stdout. The parent transfers its restricted process handle to the exact child and sends the token and PID, then requires a matching readiness response from the still-running child within 30 seconds. Failure must keep the parent alive and terminate/reap the helper; that cleanup and the actual spawn/receiver entrypoint are not wired yet. No execution IPC enabled. Tests cover framing, truncation, bounds and mismatched PID.

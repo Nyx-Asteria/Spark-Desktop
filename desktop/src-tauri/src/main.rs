@@ -29,6 +29,7 @@ mod app_update_replace;
 mod app_update_health;
 mod app_update_handoff;
 mod app_update_process;
+mod app_update_helper;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
