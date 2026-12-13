@@ -89,15 +89,17 @@ impl PortableTransaction{
   let candidate=destination.path().join("SPARK.next");
   let backup=destination.path().join("SPARK.previous");
   let failed=destination.path().join("SPARK.failed");
-  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Destination reservation unavailable: {e}"))?;
-  reservation.write_all(handoff.record.token.as_bytes()).and_then(|_|reservation.sync_all()).map_err(|e|e.to_string())?;
   let receipt=handoff.receipt()?;
   let (old,new)=receipt.identities();
   if replace::identity(&current)?!=*old{return Err("Original executable changed".into())}
   for path in [&candidate,&backup,&failed]{replace::require_absent(path)?;}
   let record=handoff.directory.path().join("replacement.json");
+  let payload=handoff.payload()?;
   receipt.save(&record)?;
-  replace::copy_candidate(&handoff.payload()?,&candidate,new)?;
+  destination.check()?;
+  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Destination reservation unavailable: {e}"))?;
+  reservation.write_all(handoff.record.token.as_bytes()).and_then(|_|reservation.sync_all()).map_err(|e|e.to_string())?;
+  replace::copy_candidate(&payload,&candidate,new)?;
   destination.check()?;
   Ok(Self{handoff,destination,current,candidate,backup,failed,receipt,_reservation:reservation})
  }
@@ -106,6 +108,10 @@ impl PortableTransaction{
   let marker=self.destination.path().join("SPARK.update-reservation");
   let meta=fs::symlink_metadata(&marker).map_err(|e|e.to_string())?;
   if !meta.is_file()||meta.file_type().is_symlink()||meta.len()!=64{return Err("Destination reservation changed".into())}
+  #[cfg(windows)]{
+   use std::os::windows::fs::MetadataExt;
+   if meta.file_attributes()&0x400!=0{return Err("Destination reservation is a reparse point".into())}
+  }
   let mut token=Vec::new();fs::File::open(marker).map_err(|e|e.to_string())?.take(65).read_to_end(&mut token).map_err(|e|e.to_string())?;
   if token!=self.handoff.record.token.as_bytes(){return Err("Destination reservation changed".into())}
   self.handoff.payload()?;

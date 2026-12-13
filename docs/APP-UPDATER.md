@@ -143,3 +143,7 @@ Authorized helper records a bounded schema-1 outcome.json in its validated retai
 ## User-visible interrupted-update status
 
 Added read-only native recovery status for the four fixed executable sibling names. Portable update eligibility shares the same check, including inaccessible or unexpected file types. Settings reports recovery before the network release check, and the update dialog distinguishes recovery from distribution restrictions. Unknown files are never deleted or opened; status lists fixed names only, not paths. A regression covers unrelated files, candidate and unexpected directory. This is conservative detection, not automatic interrupted-transaction repair. Native/frontend validation pending.
+
+## Interrupted cleanup preflight and frontend regression
+
+Fixed the outdated manual-check assertion from frontend run 95 and added a behavioral VM regression proving that offline release checks retain the native recovery warning. Transaction preflight now verifies original, sibling absence and signed payload before creating the destination reservation, reducing stranded markers on early errors. Reservation reparse points are rejected. Restored-image sibling cleanup is idempotent for already-removed exact siblings, while rejecting unexpected bytes. This prepares retry after an interrupted cleanup; discovering the signed stage and authorizing recovery from the running GUI are not yet wired. Native/frontend CI pending.

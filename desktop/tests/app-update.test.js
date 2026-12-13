@@ -11,7 +11,7 @@ ctx.document.querySelector=()=>({});assert.equal(ctx.canPrompt(),false);ctx.docu
 ctx.document.visibilityState="hidden";assert.equal(ctx.canPrompt(),false);ctx.document.visibilityState="visible";
 ctx.document.hasFocus=()=>false;assert.equal(ctx.canPrompt(),false);
 assert.match(app,/void checkAppUpdate\(\)/);
-assert.match(app,/if\(manual\)\$\("app-update-status"\)\.textContent="Update check unavailable/);
+assert.match(app,/if\(manual&&!recovery\?\.needs_review\)\$\("app-update-status"\)\.textContent="Update check unavailable/);
 assert.match(app,/if\(!appUpdateCanPrompt\(\)\)\{queueAppUpdatePrompt\(\);return;\}/);
 console.log("Application update idle gate and startup checks passed");
 
@@ -24,3 +24,22 @@ assert.match(app,/invoke\("prepare_app_update",\{version:info.available,name:pic
 assert.match(app,/invoke\("discard_app_update"\)/);
 assert.match(app,/if\(working\|\|staged\)\{event.preventDefault\(\)/);
 console.log("Update progress bounds and preparation dialog contract passed");
+
+// Run the actual recovery/check functions against fake IPC, not only source regexes.
+(async()=>{
+ const start=app.indexOf("async function appUpdateRecovery("),end=app.indexOf('$("check-app-update").onclick=',start);
+ const status={textContent:""},button={disabled:false},version={textContent:""};
+ let recovery={needs_review:true,files:["SPARK.previous"]};
+ const calls=[];
+ const sandbox=vm.createContext({appUpdateChecking:false,appUpdatePromptOpen:false,appUpdatePending:null,$:id=>({"app-update-status":status,"check-app-update":button,"app-version":version})[id],queueAppUpdatePrompt:()=>{},invoke:async name=>{calls.push(name);if(name==="app_update_recovery_status")return recovery;throw Error("offline");}});
+ vm.runInContext(app.slice(start,end)+"\nthis.check=checkAppUpdate;",sandbox);
+ await sandbox.check(true);
+ assert.deepEqual(calls,["app_update_recovery_status","check_app_update"]);
+ assert.match(status.textContent,/recovery needs review/);
+ assert.match(status.textContent,/SPARK.previous/);
+ assert.equal(button.disabled,false);
+ recovery={needs_review:false,files:[]};
+ await sandbox.check(true);
+ assert.match(status.textContent,/Update check unavailable/);
+ console.log("Recovery warning survives offline release check");
+})().catch(e=>{console.error(e);process.exitCode=1;});

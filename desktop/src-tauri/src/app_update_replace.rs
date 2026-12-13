@@ -150,10 +150,14 @@ pub(crate) fn rollback_published(current:&Path,backup:&Path,failed:&Path,old:&Id
 }
 pub(crate) fn cleanup_restored(current:&Path,candidate:&Path,backup:&Path,failed:&Path,old:&Identity,new:&Identity)->Result<(),String>{
  if current.parent()!=candidate.parent()||current.parent()!=backup.parent()||current.parent()!=failed.parent()||current==candidate||current==backup||current==failed||candidate==backup||candidate==failed||backup==failed||old==new{return Err("Invalid rollback cleanup layout".into())}
- require(current,old)?;require_absent(candidate)?;require(backup,old)?;require(failed,new)?;
- fs::remove_file(failed).map_err(|e|e.to_string())?;
- require(current,old)?;require(backup,old)?;
- fs::remove_file(backup).map_err(|e|e.to_string())?;
+ require(current,old)?;require_absent(candidate)?;
+ let backup_present=require_absent(backup).is_err();
+ let failed_present=require_absent(failed).is_err();
+ if backup_present{require(backup,old)?;}
+ if failed_present{require(failed,new)?;}
+ if failed_present{fs::remove_file(failed).map_err(|e|e.to_string())?;}
+ require(current,old)?;
+ if backup_present{require(backup,old)?;fs::remove_file(backup).map_err(|e|e.to_string())?;}
  require(current,old)
 }
 #[cfg(test)]
@@ -167,6 +171,8 @@ mod tests{
   fs::remove_file(&candidate).unwrap();fs::write(&failed,b"tampered").unwrap();assert!(cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).is_err());assert!(backup.exists());
   fs::write(&failed,b"new").unwrap();cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).unwrap();
   assert_eq!(identity(&current).unwrap(),old);assert!(!backup.exists()&&!failed.exists());
+  cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).unwrap();
+  fs::write(&backup,b"old").unwrap();cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).unwrap();assert!(!backup.exists());
  }
  #[test]fn publication_preserves_exact_old_bytes(){
   let d=tempfile::tempdir().unwrap();let current=d.path().join("SPARK.exe");let candidate=d.path().join("SPARK.next");let backup=d.path().join("SPARK.previous");

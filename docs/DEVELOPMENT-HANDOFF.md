@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 recovery preflight and regression repair (2026-12-13)
+Frontend 49073257624 failed stale app-update.test.js regex after recovery precedence changed; corrected assertion and added behavioral offline recovery warning regression. Native 49073257648 pending at inspection. Move reservation creation after identity/sibling/payload preflight, reject marker reparse points, make verified restored sibling cleanup idempotent across partial cleanup. Recovery stage discovery/GUI authorization and signed full process testing still outstanding. Native/frontend CI pending. No release/build.
+
 ## RC1 — Phase 2 user-visible interrupted-update status (2026-12-13)
 Native 49072860097 and 49073014182 passed. Added read-only fixed-sibling recovery status shared with portable install eligibility; settings reports before network check, update dialog distinguishes recovery from unsupported distribution, preserves files, no arbitrary paths. Regression covers unrelated file and unexpected directory. Automatic interrupted recovery and full signed process lifecycle remain outstanding. Native/frontend CI pending. No release/build.
 
