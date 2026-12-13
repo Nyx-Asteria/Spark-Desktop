@@ -1,21 +1,19 @@
-# Package trust — RC1
+# Package signature presence — RC1
 
-The owner prefers warnings and informed choices over banning otherwise valid packages. SPARK must never confuse integrity with authenticity. The application updater's separate Ed25519 signing key does not authenticate vehicle packages.
+Spark Desktop is a package distribution utility, not the HMG-API installation engine. Per owner direction (2026-12-13), author keys, publisher trust and cryptographic package signature validation remain HMG-API responsibilities. Spark's separately signed application updater is unaffected.
 
-## Evidence and policy
+## Policy
 
-- Archive structure, exact identity, version, size, member hashes, and release asset SHA-256 are integrity checks. Existing mismatch, unsafe path, collision and transaction blockers remain non-overridable.
-- A matching GitHub release digest does not establish package publisher signature authenticity.
-- Unknown or unverified publisher authenticity is a warning, not a claim of invalid signature. Require explicit informed transfer confirmation; do not silently waive the head unit's own validation.
-- Do not claim cryptographic publisher verification until the applicable HMG-API package formats, signature algorithms, canonical bytes and trusted public keys are verified. Do not add an invented SPARK manifest trust schema ahead of 1.1.
-- Resume operations must present equivalent trust warnings and revalidate the exact previously reviewed bytes.
+- Existing archive structure, exact identity, version, size, CRC, SHA-256 and transaction checks remain mandatory. Integrity failures, unsafe paths and destination conflicts remain hard blockers.
+- Inspect the exact inner package ZIP (not a wrapper or repository claim) for nonempty HMG-API manifest and signature members at the expected package root. Presence is not authenticity, validity or vehicle compatibility.
+- Normal transfers with signature material require no additional trust prompt. Missing or incomplete signature material requires an explicit, nonpersistent acknowledgement bound to the exact reviewed transaction; users can continue with unsigned packages.
+- Recovery uses the same policy, checks persisted exact package bytes, and retains existing recovery safeguards.
+- No new manifest fields, author-key management, trust store or dependency on the upstream catalog. Do not represent presence as cryptographic verification.
 
-## Implementation status
+## Implementation and validation
 
-Existing package staging and transaction verification enforce exact archive bytes. Initial Phase 4 change adds explicit publisher signature verification status (currently false) to fresh and resumed native reviews, separates release digest terminology from publisher authenticity, and renders a dedicated trust explanation in USB confirmation.
+25582e3 adds bounded signature presence detection and regression fixtures (unsigned, missing/empty metadata, present but unverified signature, prefixed framework and misleading nested entries).
+6704ac5 connects presence detection to fresh and resumed transaction reviews and native one-shot acknowledgement enforcement.
+f41e15d switches the frontend warning to missing signature material only; 38a812e updates the frontend integration assertion.
 
-Next: explicit native trust acknowledgement bound to reviewed transaction, frontend regression coverage, and examination of HMG-API signature formats and trust roots. Current generic confirmation is not yet a separate trust acknowledgement. No package signature verifier is claimed. No changes to vehicle signature enforcement or manifest schema.
-
-## Explicit per-transaction acknowledgement
-
-Fresh and resumed unverified packages now require an explicit trust acknowledgement in native execution, bound to the existing one-shot exact reviewed transaction. A declined acknowledgement cannot start USB writes or consume the review; wrong recovery identity and replay remain rejected. The UI prompts only for unknown publisher authenticity on normal installs, and labels the confirmation clearly. Recovery uses the same rule. Existing SHA-256, identity, unsafe-path and transaction failures remain hard blockers. No global trust override and no new manifest fields. Native/frontend CI pending. Publisher verification remains unimplemented pending format/key review.
+Frontend run 49168866957 passed. Native runs 49168779523 and 49168847868 were still running at inspection. Phase closure requires native results and final review of warning wording and all execution paths. No physical build or release dispatched.
