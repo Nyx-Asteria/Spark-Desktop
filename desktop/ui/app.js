@@ -1,10 +1,10 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const invoke = window.__TAURI__?.core?.invoke;
- // Tauri exposes the local package version without network access.
+ // Native IPC exposes the local package version without network access.
  async function loadLocalAppVersion(){
   try{
-   const version=await window.__TAURI__?.app?.getVersion?.();
+   const version=await invoke?.("local_app_version");
    if(typeof version!=="string"||!version)return;
    $("app-version").textContent=version;
    $("window-version").textContent=version.includes("-rc.")?"Release candidate · "+version:version.startsWith("0.")?"Development preview · "+version:version;
