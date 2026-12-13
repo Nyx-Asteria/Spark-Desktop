@@ -151,3 +151,7 @@ Fixed the outdated manual-check assertion from frontend run 95 and added a behav
 ## Explicit interrupted transaction repair
 
 Portable Settings now offers a confirmed recovery action. Native recovery acquires the update gate, locates exactly one matching signed retained stage using the local reservation token (bounded scan of 1024 entries), verifies the receipt and running image, and clears only an intact unpublished candidate or matching accepted/rolled-back cleanup siblings. It never replaces a running executable, never treats mere launch as acceptance, and refuses ambiguous, unsigned or conflicting records. Missing executable and nonterminal postpublication states still require manual review. Native/frontend CI pending.
+
+## Shared real-process startup supervision
+
+Update and rollback now use one production framed-pipe supervisor, binding token/version/hash/PID to the exact child and bounded liveness observation. Added cross-platform real child exit regression using cmd.exe/sh, verifies rollback decision when no acknowledgement arrives. Existing frame/identity tests remain. Helper also refuses signed same-version or older payload independently of the parent. Full signed portable GUI launch/health success and rollback acceptance still require packaging-marked Windows execution; this is a component integration test, not full lifecycle certification. Native CI pending.

@@ -77,6 +77,9 @@ impl PortableTransaction{
  #[cfg(windows)]
  pub(crate) fn prepare_for_process(handoff:ValidatedHandoff,process:&crate::app_update_process::OriginalProcess)->Result<Self,String>{
   if crate::app_update::distribution()!=crate::app_update::Distribution::Portable{return Err("Helper is not a portable distribution".into())}
+  let target=semver::Version::parse(&handoff.record.version).map_err(|e|e.to_string())?;
+  let current=semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e|e.to_string())?;
+  if target<=current{return Err("Portable helper refuses non-newer version".into())}
   // Destination comes from the OS process handle, never a launch argument.
   Self::prepare(handoff,&process.image_path()?)
  }
@@ -147,13 +150,13 @@ impl PortableTransaction{
  // Restart only the verified published image, never a path from IPC.
  #[cfg(windows)]
  pub(crate) fn restart_and_supervise(&self)->Result<(),String>{
-  use crate::app_update_health::{Acknowledgement,Decision,Supervision};
-  use std::{process::{Command,Stdio},sync::mpsc,time::Duration};
+  use crate::app_update_health::{supervise_startup,Decision};
+  use std::{process::{Command,Stdio},time::Duration};
   self.check()?;
   let (old,new)=self.receipt.identities();
   if self.recovery_state()?!=replace::Recovery::NewPublished{return Err("Replacement is not fully published".into())}
   let token=self.handoff.record.token.clone();
-  let mut child=match Command::new(&self.current).arg("--spark-update-health")
+  let child=match Command::new(&self.current).arg("--spark-update-health")
    .current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn(){
     Ok(child)=>child,
     Err(error)=>{
@@ -165,59 +168,27 @@ impl PortableTransaction{
      return Err(format!("Updated executable failed to launch; previous version restarted: {error}"))
     }
    };
-  let pid=child.id();
-  let mut input=child.stdin.take().ok_or("Missing health input")?;
-  let output=child.stdout.take().ok_or("Missing health output")?;
-  let (tx,rx)=mpsc::sync_channel(1);
-  let expected_token=token.clone();
-  std::thread::spawn(move||{
-   let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
-   let _=tx.send(result);
-  });
-  let mut supervisor=Supervision::new(child,Duration::from_secs(60))?;
-  let mut acknowledged=false;
-  loop{
-   if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected_token,self.receipt.version(),&new.sha256,pid);}
-   match supervisor.observe(acknowledged){
-    Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
-    Decision::Accept=>return self.finalize_accepted(),
-    Decision::RollbackAfterExit=>{
-     let _instance=crate::app_update_process::InstanceLease::acquire()?;
-     self.rollback_after_exit()?;
-     if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
-     drop(_instance);
-     self.restart_previous()?;
-     return Err("Updated SPARK exited before startup confirmation; previous version restarted".into())
-    }
-    Decision::ReviewRequired=>return Err("Startup not confirmed; previous executable retained for recovery".into()),
+  match supervise_startup(child,token,self.receipt.version(),&new.sha256,Duration::from_secs(60))?{
+   Decision::Accept=>self.finalize_accepted(),
+   Decision::RollbackAfterExit=>{
+    let _instance=crate::app_update_process::InstanceLease::acquire()?;
+    self.rollback_after_exit()?;
+    if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
+    drop(_instance);
+    self.restart_previous()?;
+    Err("Updated SPARK exited before startup confirmation; previous version restarted".into())
    }
+   _=>Err("Startup not confirmed; previous executable retained for recovery".into()),
   }
  }
  #[cfg(windows)]
  fn restart_previous(&self)->Result<(),String>{
   use std::process::{Command,Stdio};
-  let mut child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
-  use crate::app_update_health::{Acknowledgement,Decision,Supervision};
-  use std::{sync::mpsc,time::Duration};
-  let pid=child.id();
-  let mut input=child.stdin.take().ok_or("Missing rollback restart pipe")?;
-  let output=child.stdout.take().ok_or("Missing rollback health pipe")?;
-  let token=self.handoff.record.token.clone();
-  let expected=token.clone();
-  let (tx,rx)=mpsc::sync_channel(1);
-  std::thread::spawn(move||{
-   let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
-   let _=tx.send(result);
-  });
-  let mut supervisor=Supervision::new(child,Duration::from_secs(60))?;
-  let mut acknowledged=false;
-  loop{
-   if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected,env!("CARGO_PKG_VERSION"),&self.handoff.record.old.sha256,pid);}
-   match supervisor.observe(acknowledged){
-    Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
-    Decision::Accept=>return self.finalize_rollback(),
-    _=>return Err("Previous executable restored but restart not confirmed; recovery files retained".into()),
-   }
+  let child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+  use crate::app_update_health::{supervise_startup,Decision};
+  match supervise_startup(child,self.handoff.record.token.clone(),env!("CARGO_PKG_VERSION"),&self.handoff.record.old.sha256,std::time::Duration::from_secs(60))?{
+   Decision::Accept=>self.finalize_rollback(),
+   _=>Err("Previous executable restored but restart not confirmed; recovery files retained".into()),
   }
  }
  #[cfg(windows)]

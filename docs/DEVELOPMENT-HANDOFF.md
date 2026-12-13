@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 shared process startup supervision (2026-12-13)
+Native 49073365898/49073480430 and frontend 49073480438 passed. Consolidated duplicated update/rollback framed-pipe supervision into shared production function; real child exit regression on Windows/Linux, bounded liveness and exact ack identity. Helper rejects signed non-newer versions. Full signed packaging-marked Windows GUI update/rollback remains untested; native CI pending. No release/build.
+
 ## RC1 — Phase 2 explicit interrupted transaction repair (2026-12-13)
 Native 49073257648 and frontend 49073365931 passed; native 49073365898 pending at inspection. Added explicit portable Settings recovery command, update gate, bounded stage discovery by exact marker token, publisher and receipt validation, safe cancellation or terminal cleanup of verified siblings only. No running image replacement; missing executable/nonterminal publication/ambiguous records remain manual review. Native/frontend CI pending; signed real-process tests remain. No release/build.
 

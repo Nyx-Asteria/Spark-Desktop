@@ -29,6 +29,30 @@ impl Supervision{
  }
  pub(crate) fn exited(&mut self)->Result<Option<ExitStatus>,String>{self.child.try_wait().map_err(|e|e.to_string())}
 }
+// Supervise the exact child through the same framed pipe exchange for
+// successful update and rollback. The caller decides what to do next.
+#[cfg(any(windows,test))]
+pub(crate) fn supervise_startup(mut child:Child,token:String,version:&str,sha256:&str,deadline:Duration)->Result<Decision,String>{
+ use std::sync::mpsc;
+ let pid=child.id();
+ let mut input=child.stdin.take().ok_or("Missing startup input")?;
+ let output=child.stdout.take().ok_or("Missing startup output")?;
+ let expected=token.clone();
+ let (tx,rx)=mpsc::sync_channel(1);
+ std::thread::spawn(move||{
+  let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
+  let _=tx.send(result);
+ });
+ let mut supervisor=Supervision::new(child,deadline)?;
+ let mut acknowledged=false;
+ loop{
+  if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected,version,sha256,pid);}
+  match supervisor.observe(acknowledged){
+   Decision::Wait=>std::thread::sleep(Duration::from_millis(20)),
+   decision=>return Ok(decision),
+  }
+ }
+}
 // An acknowledgement is scoped to one launch, version and exact executable
 // identity. Future launch code must supply an unpredictable per-launch token
 // through a private channel, and write the ack only after native and UI init.
@@ -102,6 +126,19 @@ mod tests{
   assert_eq!(decide(Observation::Running,true,deadline,deadline),Decision::ReviewRequired);
   assert_eq!(decide(Observation::Exited,true,Duration::ZERO,deadline),Decision::RollbackAfterExit);
   assert_eq!(decide(Observation::Unavailable,false,deadline,deadline),Decision::ReviewRequired);
+ }
+ // Real child test fixture: libtest captures output by default, so use
+ // --nocapture and a direct stdout pipe fixture outside the harness.
+ // A separate child process with no acknowledgement must be observed
+ // exited; an unrelated acknowledgement cannot substitute for liveness.
+ #[test]fn real_child_exit_requests_rollback(){
+  use std::process::{Command,Stdio};
+  #[cfg(windows)]
+  let mut command={let mut c=Command::new("cmd.exe");c.args(["/d","/c","exit 0"]);c};
+  #[cfg(not(windows))]
+  let mut command={let mut c=Command::new("sh");c.args(["-c","exit 0"]);c};
+  let child=command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+  assert_eq!(supervise_startup(child,"a".repeat(64),"1.0.1",&"b".repeat(64),Duration::from_secs(10)).unwrap(),Decision::RollbackAfterExit);
  }
  #[test]fn acknowledgement_is_bound_to_one_launch(){
   let token="a".repeat(64);let hash="b".repeat(64);
