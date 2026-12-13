@@ -118,6 +118,7 @@ impl PortableTransaction{
  #[cfg(windows)]
  pub(crate) fn wait_and_publish(&self,process:&crate::app_update_process::OriginalProcess,timeout:std::time::Duration)->Result<(),String>{
   if !process.wait(timeout)?{return Err("Original SPARK process did not exit; replacement withheld".into())}
+  let _instance=crate::app_update_process::InstanceLease::acquire()?;
   self.publish_after_exit()
  }
  fn publish_after_exit(&self)->Result<(),String>{

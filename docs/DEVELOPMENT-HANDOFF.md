@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 Windows instance lease (2026-12-13)
+Distribution CI 49072023255 pending at inspection. Added session-local Windows named mutex lease held by normal GUI main thread; second instance refuses startup; portable publication acquires same lease after original process exit and withholds replacement if another instance is running. Nonblocking, handles abandoned mutex. No helper dispatch/IPC yet; restart and rollback gap, cross-session limitations, user-visible duplicate-instance feedback and interrupted cleanup remain. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 distribution policy and accepted cleanup (2026-12-13)
 Native 49071716632 passed. Explicit compile-time SPARK_DISTRIBUTION portable/installed/debian policy, unknown default; native activation and helper transaction refuse nonportable; packaging must build distinct installed/portable images. Official portable release basename allowed. Healthy restart persists accepted.json receipt then verifies/removes old backup and reservation, keeps signed stage for inspection. No unknown/abandoned marker reclamation; rollback and interrupted cleanup, app-wide exclusion, helper dispatch and IPC activation remain open. No release/build. Native CI pending.
 

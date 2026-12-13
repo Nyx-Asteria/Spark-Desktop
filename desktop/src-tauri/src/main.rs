@@ -103,6 +103,13 @@ async fn copy_log_text(text:String)->Result<(),String>{
  tauri::async_runtime::spawn_blocking(move||{let mut c=arboard::Clipboard::new().map_err(|e|e.to_string())?;c.set_text(text).map_err(|e|e.to_string())}).await.map_err(|e|e.to_string())?
 }
 fn main() {
+    // The helper is not a normal GUI instance; production dispatch remains
+    // disabled until its parent channel and lifecycle are fully validated.
+    #[cfg(windows)]
+    let _instance=match app_update_process::InstanceLease::acquire(){
+        Ok(lease)=>lease,
+        Err(error)=>{eprintln!("{error}");return;}
+    };
     let startup_health=app_update_health::StartupHealth::from_launch();
     tauri::Builder::default().on_window_event(|window,event|{
         if let tauri::WindowEvent::CloseRequested{api,..}=event{
