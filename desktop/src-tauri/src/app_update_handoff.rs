@@ -117,7 +117,10 @@ impl PortableTransaction{
  // ownership of the destination. No caller-controlled boolean is exposed.
  #[cfg(windows)]
  pub(crate) fn wait_and_publish(&self,process:&crate::app_update_process::OriginalProcess,timeout:std::time::Duration)->Result<(),String>{
-  if !process.wait(timeout)?{return Err("Original SPARK process did not exit; replacement withheld".into())}
+  if !process.wait(timeout)?{
+   self.cancel_before_publication()?;
+   return Err("Original SPARK process did not exit; replacement cancelled".into())
+  }
   let _instance=crate::app_update_process::InstanceLease::acquire()?;
   self.publish_after_exit()
  }
@@ -212,6 +215,13 @@ impl PortableTransaction{
   self.check()?;
   fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Update accepted; reservation cleanup pending: {e}"))?;
   Ok(())
+ }
+ pub(crate) fn cancel_before_publication(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  replace::cancel_unpublished(&self.current,&self.candidate,&self.backup,&self.failed,old,new)?;
+  self.check()?;
+  fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|e.to_string())
  }
  pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))

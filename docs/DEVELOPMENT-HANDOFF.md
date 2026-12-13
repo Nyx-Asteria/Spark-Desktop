@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 prepublication cancellation cleanup (2026-12-13)
+Native 49072256650, 49072397688 and frontend 49072397723 passed. Helper now cleans up exact unpublished candidate/reservation on invalid or broken handshake and original-process exit timeout, after validating signed stage, receipt, exact old/new identities and absent backup/failed siblings. Regression covers occupied backup, tampered candidate and successful cancellation. Abrupt termination/preparation failure/postpublication interruption still require recovery; signed real-process lifecycle remains untested. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 portable Update action integration (2026-12-13)
 Native instance CI 49072152168 passed; restart gate CI 49072256650 pending at inspection. Registered native distribution/eligibility/install commands, explicit confirmation, exact staged version, blocking worker, separate update shutdown reservation blocks normal close, app.exit only after helper commit acknowledgement. Frontend Download -> Update and restart only for native-eligible portable; manual link otherwise. Existing reservation/candidate/backup/failed siblings block activation. No release build, no physical validation. Interrupted recovery manual, installed/Debian package handling, marked packaging and signed full lifecycle regression outstanding. Native/frontend CI pending.
 
