@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 coordinated portable transaction (2026-12-12)
+Native CI 49066082153 and 49066220905 passed. Connected ValidatedHandoff to PortableTransaction: held destination, exact original identity, fixed exclusive sibling names, immutable receipt before candidate copy, publication/rollback bound to rechecked signature, payload and receipt. No actual helper launch or IPC. Caller must establish exact process exit and interprocess destination exclusion before invoking mutation methods. Absolute SPARK.exe only for now; renamed portable binaries and FAT/exFAT unsupported. Existing primitive regression coverage retained; positive end-to-end production signature fixture pending. Native CI pending. Next actual process ownership/launch protocol, readiness and signing workflow integration. No release/build.
+
 ## RC1 — Phase 2 independently validated portable handoff record (2026-12-12)
 Native supervision CI 49066082153 in progress at inspection. Added app_update_handoff.rs bounded exclusive record, fixed stage filenames, held directory checks, exact token/receipt validation and independent production-key portable signature + payload hash verification at write/open/read. Narrow portable verifier in app_update.rs, receipt identity accessors. Tests reject extra path fields, wrong token, oversized records, overwrite and unsigned handoff. No process launch, no native IPC or command-line helper entrypoint; unpredictable token transport, process exit/destination ownership, actual orchestration and startup readiness remain open. Production-key positive signature fixture and live release test still unavailable. Native CI pending. No release/build.
 

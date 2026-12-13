@@ -24,7 +24,7 @@ pub(crate) fn identity(path:&Path)->Result<Identity,String>{
 fn require(path:&Path,expected:&Identity)->Result<(),String>{
  if identity(path)?!=*expected{return Err("Executable identity mismatch".into())}Ok(())
 }
-fn absent(path:&Path)->Result<(),String>{
+pub(crate) fn require_absent(path:&Path)->Result<(),String>{
  match fs::symlink_metadata(path){Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Ok(_)=>Err("Replacement destination already exists; preserve it for review".into()),Err(e)=>Err(e.to_string())}
 }
 // Create a verified sibling without overwriting any existing file. The
@@ -49,7 +49,7 @@ pub(crate) fn classify(current:&Path,candidate:&Path,backup:&Path,old:&Identity,
  if old==new{return Recovery::ReviewRequired}
  let c_old=matches(current,old);let c_new=matches(current,new);
  let n_new=matches(candidate,new);let b_old=matches(backup,old);
- let c_missing=absent(current).is_ok();let n_missing=absent(candidate).is_ok();let b_missing=absent(backup).is_ok();
+ let c_missing=require_absent(current).is_ok();let n_missing=require_absent(candidate).is_ok();let b_missing=require_absent(backup).is_ok();
  if c_old&&b_missing&&(n_new||n_missing){Recovery::OriginalIntact}
  else if c_old&&b_old&&n_new{Recovery::BackupCreated}
  else if c_missing&&b_old&&n_new{Recovery::AwaitingPublication}
@@ -62,7 +62,7 @@ pub(crate) fn classify(current:&Path,candidate:&Path,backup:&Path,old:&Identity,
 // the operation fails without replacing the original.
 pub(crate) fn publish(current:&Path,candidate:&Path,backup:&Path,old:&Identity,new:&Identity)->Result<(),String>{
  if current.parent()!=candidate.parent()||current.parent()!=backup.parent()||current==candidate||current==backup||candidate==backup||old==new{return Err("Invalid sibling replacement layout".into())}
- require(current,old)?;require(candidate,new)?;absent(backup)?;
+ require(current,old)?;require(candidate,new)?;require_absent(backup)?;
  fs::hard_link(current,backup).map_err(|e|e.to_string())?;
  require(backup,old)?;require(current,old)?;require(candidate,new)?;
  fs::remove_file(current).map_err(|e|e.to_string())?;
@@ -78,7 +78,7 @@ pub(crate) fn publish(current:&Path,candidate:&Path,backup:&Path,old:&Identity,n
 }
 pub(crate) fn restore_missing(current:&Path,backup:&Path,old:&Identity)->Result<(),String>{
  if current.parent()!=backup.parent()||current==backup{return Err("Invalid recovery layout".into())}
- require(backup,old)?;absent(current)?;
+ require(backup,old)?;require_absent(current)?;
  fs::hard_link(backup,current).map_err(|e|e.to_string())?;require(current,old)
 }
 // Immutable receipt persisted before any destructive publication step.
@@ -133,7 +133,7 @@ impl Receipt{
 // Requires the new process to have exited and caller-owned exclusive access.
 pub(crate) fn rollback_published(current:&Path,backup:&Path,failed:&Path,old:&Identity,new:&Identity)->Result<(),String>{
  if current.parent()!=backup.parent()||current.parent()!=failed.parent()||current==backup||current==failed||backup==failed||old==new{return Err("Invalid rollback layout".into())}
- require(current,new)?;require(backup,old)?;absent(failed)?;
+ require(current,new)?;require(backup,old)?;require_absent(failed)?;
  fs::hard_link(current,failed).map_err(|e|e.to_string())?;
  require(failed,new)?;require(current,new)?;require(backup,old)?;
  fs::remove_file(current).map_err(|e|e.to_string())?;

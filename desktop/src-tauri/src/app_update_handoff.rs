@@ -1,5 +1,5 @@
-//! Portable update handoff validation. This module cannot launch a process,
-//! publish a replacement, or accept a path from a frontend command.
+//! Portable update handoff validation and transaction coordination.
+//! No process launch, frontend command or production helper entry point.
 #![allow(dead_code)]
 use std::{fs,io::{Read,Write},path::{Path,PathBuf}};
 use crate::{app_update_replace::{self as replace,Identity,Receipt},destination::HeldDirectory};
@@ -57,6 +57,66 @@ impl ValidatedHandoff{
  }
  pub(crate) fn receipt(&self)->Result<Receipt,String>{
   Receipt::new(self.record.version.clone(),self.record.old.clone(),self.record.new.clone())
+ }
+}
+// A transaction is constructed only from a publisher-validated handoff.
+// The future helper must hold the original process handle and exclusive
+// destination ownership before calling publication. This type does not
+// itself establish process exit or interprocess exclusivity.
+pub(crate) struct PortableTransaction{
+ handoff:ValidatedHandoff,
+ destination:HeldDirectory,
+ current:PathBuf,
+ candidate:PathBuf,
+ backup:PathBuf,
+ failed:PathBuf,
+ receipt:Receipt,
+}
+impl PortableTransaction{
+ pub(crate) fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
+  if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")){
+   return Err("Expected absolute SPARK.exe location".into())
+  }
+  let destination=HeldDirectory::open(current.parent().ok_or("Missing executable parent")?)?;
+  let current=destination.path().join(current.file_name().ok_or("Missing executable name")?);
+  let candidate=destination.path().join("SPARK.next");
+  let backup=destination.path().join("SPARK.previous");
+  let failed=destination.path().join("SPARK.failed");
+  let receipt=handoff.receipt()?;
+  let (old,new)=receipt.identities();
+  if replace::identity(&current)?!=*old{return Err("Original executable changed".into())}
+  for path in [&candidate,&backup,&failed]{replace::require_absent(path)?;}
+  let record=handoff.directory.path().join("replacement.json");
+  receipt.save(&record)?;
+  replace::copy_candidate(&handoff.payload()?,&candidate,new)?;
+  destination.check()?;
+  Ok(Self{handoff,destination,current,candidate,backup,failed,receipt})
+ }
+ fn check(&self)->Result<(),String>{
+  self.destination.check()?;
+  self.handoff.payload()?;
+  let stored=Receipt::load(&self.handoff.directory.path().join("replacement.json"))?;
+  if stored!=self.receipt{return Err("Replacement receipt changed".into())}
+  Ok(())
+ }
+ // Call only after the exact old process is observed exited, with exclusive
+ // ownership of the destination. No caller-controlled boolean is exposed.
+ pub(crate) fn publish_after_exit(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  if self.receipt.classify(&self.current,&self.candidate,&self.backup)!=replace::Recovery::OriginalIntact{return Err("Unexpected replacement state".into())}
+  replace::publish(&self.current,&self.candidate,&self.backup,old,new)?;
+  self.destination.check()?;
+  Ok(())
+ }
+ pub(crate) fn rollback_after_exit(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  replace::rollback_published(&self.current,&self.backup,&self.failed,old,new)?;
+  self.destination.check()
+ }
+ pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
+  self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))
  }
 }
 // The native caller must already own a verified portable download and
