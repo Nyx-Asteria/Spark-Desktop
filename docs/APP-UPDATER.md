@@ -55,3 +55,7 @@ The themed update dialog exposes Download for native candidate assets with struc
 ## Native shutdown reservation
 
 InstallSession now reserves shutdown using a nonblocking attempt on the same mutex held throughout lock/delete/edit recovery, also rejecting running install transactions. A reserved session rejects later USB mutations and install reviews/starts. Normal window CloseRequested uses this guard (including OS close); active transactions prevent closing. Reservation release is available for failed future updater handoff. Force termination and process crashes cannot be prevented. Actual replacement and explicit user-facing close-blocked status are pending.
+
+## Portable replacement foundation
+
+Added an unexposed filesystem transaction primitive for same-directory portable executable publication: verified exclusive candidate copy, exact old/new identities, no-clobber backup and publication, conservative recovery classification, and restoration of an absent original. It uses hard links, which require filesystem support (e.g. NTFS; FAT/exFAT unsupported), and intentionally preserves ambiguous artifacts. This is not the final Windows replacement mechanism: durable journal, helper process, process ownership, health acknowledgement, unsupported-filesystem policy and rollback of a launched but unhealthy new executable still need implementation and physical validation. No execution command exists.

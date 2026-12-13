@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 portable replacement transaction foundation (2026-12-12)
+Native preparation CI 49065289615 passed. Native 49065377827 and 49065505864 in progress at inspection. Added app_update_replace.rs, unexposed verified sibling candidate copy and no-clobber hard-link backup/publication primitive, conservative recovery classification and restore-missing-original path. Tests cover successful old/new identity preservation, occupied backup, tampering, interrupted publication and exclusive copy. Hard links require support (NTFS, not FAT/exFAT); no process launch, IPC, journal, or health acknowledgement. Do not enable until helper ownership, journal, rollback and unsupported filesystem handling are resolved. Native CI pending; no release/build. Handoff and updater contract updated.
+
 ## RC1 — Phase 2 native shutdown reservation (2026-12-12)
 Frontend CI 49065377835 passed; native 49065289615 and 49065377827 still in progress at inspection. Added InstallSession closing reservation using try_lock on existing USB edit mutex plus running-install status, reject further edits/reviews/starts after reservation, native WindowEvent::CloseRequested guard, release method for future failed update handoff. Regression exercises held edit lock, running installation, reserved start rejection and release. Native CI pending. Actual updater replacement, visible close-blocked feedback and forced-exit recovery remain pending. No release/build.
 
