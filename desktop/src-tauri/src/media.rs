@@ -1066,7 +1066,16 @@ pub(crate) struct InstallReview{
  required_bytes:u64,warnings:Vec<String>,resume:bool,
  // Archive identity checks do not authenticate a package publisher.
  publisher_signature_verified:bool,
+ // Presence only; never a statement of cryptographic validity.
+ all_packages_have_signature_material:bool,
  retirements:Vec<crate::transaction_journal::FileIntent>
+}
+fn all_packages_have_signature_material(stored:&crate::recovery_store::StoredTransaction)->Result<bool,String>{
+ let mut all=true;
+ for i in 0..stored.intent.entries.len(){
+  if !crate::archive::signature_present(&stored.read_package(i)?)?{all=false;}
+ }
+ Ok(all)
 }
 // Read-only review of persisted exact bytes. No destination paths from
 // the intent are used for selection. A review is not an execution permit.
@@ -1093,7 +1102,7 @@ pub async fn review_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::r
    let now=select_volume(&id,&root)?;
    if !same_volume(&volume,&now)||now.free<required_bytes{return Err("USB changed or insufficient space".into())}
    destination.check()?;
-   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:intent.entries.clone(),retirements:intent.retirements.clone(),required_bytes,resume:false,publisher_signature_verified:false,warnings:vec![
+   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:intent.entries.clone(),retirements:intent.retirements.clone(),required_bytes,resume:false,publisher_signature_verified:false,all_packages_have_signature_material:all_packages_have_signature_material(stored)?,warnings:vec![
     "Publisher signatures and head-unit compatibility have not been independently verified.".into(),
     if intent.retirements.is_empty(){"Existing files are preserved; interrupted transfers may require recovery.".into()}else{"Only the listed unlocked older builds will be retired after verification.".into()}
    ]})
@@ -1146,7 +1155,7 @@ impl InstallSession{
   if s.status.running{return Err("Installation already running".into())}
   let r=s.review.as_ref().ok_or("Review this installation before confirming")?;
   if r.volume.id!=id||r.volume.root!=root||r.recovery_id!=recovery_id{return Err("Installation differs from reviewed transaction".into())}
-  if !r.publisher_signature_verified&&!acknowledge_unverified{return Err("Explicit acknowledgement of unverified publisher signatures required".into())}
+  if !r.all_packages_have_signature_material&&!acknowledge_unverified{return Err("Explicit acknowledgement of missing package signature material required".into())}
   let resume=r.resume;
   s.review=None;
   let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1307,7 +1316,7 @@ pub async fn review_usb_recovery(recovery:tauri::State<'_,std::sync::Arc<crate::
    if stored.completed()?{return Err("Transaction already verified complete".into())}
    let now=select_volume(&id,&root)?;
    if !same_volume(&volume,&now)||now.free<required_bytes{return Err("USB changed or insufficient recovery space".into())}
-   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:stored.intent.entries.clone(),retirements:stored.intent.retirements.clone(),required_bytes,resume:true,publisher_signature_verified:false,warnings:vec!["Resume only the exact reviewed transaction. Already published packages are verified; unknown files are preserved.".into(),"Publisher signatures and head-unit compatibility are not independently verified.".into()]})
+   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:stored.intent.entries.clone(),retirements:stored.intent.retirements.clone(),required_bytes,resume:true,publisher_signature_verified:false,all_packages_have_signature_material:all_packages_have_signature_material(stored)?,warnings:vec!["Resume only the exact reviewed transaction. Already published packages are verified; unknown files are preserved.".into(),"Publisher signatures and head-unit compatibility are not independently verified.".into()]})
   })?;
   session.remember(review.clone())?;Ok(review)
  }).await.map_err(|e|e.to_string())?
@@ -1342,7 +1351,7 @@ mod shutdown_tests{
  #[test]fn trust_acknowledgement_is_required_for_exact_review(){
   let session=InstallSession::default();
   let volume=Volume{id:"id".into(),root:"root".into(),label:"fixture".into(),filesystem:"exFAT".into(),capacity:1000,free:1000};
-  let review=InstallReview{recovery_id:"recovery".into(),volume,packages:vec![],retirements:vec![],required_bytes:0,resume:false,publisher_signature_verified:false,warnings:vec![]};
+  let review=InstallReview{recovery_id:"recovery".into(),volume,packages:vec![],retirements:vec![],required_bytes:0,resume:false,publisher_signature_verified:false,all_packages_have_signature_material:false,warnings:vec![]};
   session.remember(review.clone()).unwrap();
   assert!(session.start("id","root","other",true).is_err());
   assert!(session.start("id","root","recovery",false).is_err());
@@ -1350,10 +1359,15 @@ mod shutdown_tests{
   assert!(session.start("id","root","recovery",true).is_ok());
   session.finish("complete");
   assert!(session.start("id","root","recovery",true).is_err());
-  let mut resumed=review;resumed.resume=true;
+  let mut resumed=review.clone();resumed.resume=true;
   session.remember(resumed).unwrap();
   assert!(session.start("id","root","recovery",false).is_err());
   assert!(session.start("id","root","recovery",true).unwrap().1);
+  session.finish("complete");
+  let mut signed=review;
+  signed.all_packages_have_signature_material=true;
+  session.remember(signed).unwrap();
+  assert!(session.start("id","root","recovery",false).is_ok());
  }
  #[test]fn shutdown_excludes_edits_and_running_install(){
   let session=InstallSession::default();
