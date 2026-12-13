@@ -17,6 +17,14 @@ pub(crate) struct Ready{pub schema:u32,pub token:String,pub helper_pid:u32}
 impl Ready{
  pub(crate) fn matches(&self,request:&Request,pid:u32)->bool{self.schema==1&&self.token==request.token&&self.helper_pid==pid&&pid!=0}
 }
+#[derive(serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Commit{schema:u32,token:String,parent_pid:u32,helper_pid:u32,authorize:bool}
+impl Commit{
+ fn matches(&self,request:&Request,helper_pid:u32)->bool{
+  self.schema==1&&self.authorize&&self.token==request.token&&self.parent_pid==request.parent_pid&&self.helper_pid==helper_pid&&helper_pid!=0
+ }
+}
 pub(crate) fn write_frame<T:serde::Serialize>(mut out:impl Write,value:&T)->Result<(),String>{
  let bytes=serde_json::to_vec(value).map_err(|e|e.to_string())?;
  if bytes.is_empty()||bytes.len()>MAX{return Err("Invalid helper frame size".into())}
@@ -30,7 +38,25 @@ pub(crate) fn read_frame<T:serde::de::DeserializeOwned>(mut input:impl Read)->Re
  serde_json::from_slice(&bytes).map_err(|e|e.to_string())
 }
 #[cfg(windows)]
-pub(crate) fn negotiate(child:&mut std::process::Child,token:String)->Result<(),String>{
+pub(crate) struct PreparedHelper{
+ child:std::process::Child,
+ input:std::process::ChildStdin,
+ request:Request,
+}
+#[cfg(windows)]
+impl PreparedHelper{
+ // Only an explicitly confirmed parent action may send this final frame.
+ // Dropping without commit closes the pipe, withholding publication.
+ pub(crate) fn authorize(mut self)->Result<std::process::Child,String>{
+  if self.child.try_wait().map_err(|e|e.to_string())?.is_some(){return Err("Helper exited before authorization".into())}
+  let commit=Commit{schema:1,token:self.request.token.clone(),parent_pid:self.request.parent_pid,helper_pid:self.child.id(),authorize:true};
+  write_frame(&mut self.input,&commit)?;
+  drop(self.input);
+  Ok(self.child)
+ }
+}
+#[cfg(windows)]
+fn negotiate(child:&mut std::process::Child,token:String)->Result<(std::process::ChildStdin,Request),String>{
  use std::{sync::mpsc,time::Duration};
  let request=Request{schema:1,token,parent_pid:std::process::id(),handle:crate::app_update_process::transfer_to_child(child)?};
  request.validate()?;
@@ -41,17 +67,17 @@ pub(crate) fn negotiate(child:&mut std::process::Child,token:String)->Result<(),
  // on error, and must not exit or release staging until success.
  let (tx,rx)=mpsc::sync_channel(1);
  std::thread::spawn(move||{
-  let result=(||{write_frame(&mut input,&request)?;drop(input);let ready:Ready=read_frame(output)?;Ok::<_,String>((request,ready))})();
+  let result=(||{write_frame(&mut input,&request)?;let ready:Ready=read_frame(output)?;Ok::<_,String>((request,ready,input))})();
   let _=tx.send(result);
  });
- let (request,ready)=rx.recv_timeout(Duration::from_secs(30)).map_err(|_|"Helper readiness timed out")??;
+ let (request,ready,input)=rx.recv_timeout(Duration::from_secs(30)).map_err(|_|"Helper readiness timed out")??;
  if !ready.matches(&request,child.id())||child.try_wait().map_err(|e|e.to_string())?.is_some(){return Err("Helper readiness rejected".into())}
- Ok(())
+ Ok((input,request))
 }
 // Prepare the helper by copying the currently running image to the owned
 // stage, never launching the downloaded image as the replacement helper.
 #[cfg(windows)]
-pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<std::process::Child,String>{
+pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper,String>{
  use std::process::{Command,Stdio};
  use crate::app_update_replace as replace;
  let held=crate::destination::HeldDirectory::open(stage)?;
@@ -64,20 +90,22 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<std::process::
  let mut child=Command::new(&helper).arg("--spark-update-helper")
   .current_dir(held.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
   .spawn().map_err(|e|e.to_string())?;
- if let Err(error)=negotiate(&mut child,token){
-  // Do not kill the original application. Only reap our exact child.
-  let cleanup=child.kill().and_then(|_|child.wait());
-  return Err(match cleanup{Ok(_)=>error,Err(e)=>format!("{error}; helper cleanup unconfirmed: {e}")});
+ match negotiate(&mut child,token){
+  Ok((input,request))=>Ok(PreparedHelper{child,input,request}),
+  Err(error)=>{
+   // Do not kill the original application. Only reap our exact child.
+   let cleanup=child.kill().and_then(|_|child.wait());
+   Err(match cleanup{Ok(_)=>error,Err(e)=>format!("{error}; helper cleanup unconfirmed: {e}")})
+  }
  }
- Ok(child)
 }
 // Receiver uses the copied helper's own directory, never a request path.
 // A successful return has prepared a transaction but has not replaced
 // anything. The production entrypoint is deliberately not enabled yet.
 #[cfg(windows)]
-pub(crate) fn receive(input:impl Read,output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
+pub(crate) fn receive(mut input:impl Read,output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
  use std::os::windows::io::{OwnedHandle,FromRawHandle};
- let request:Request=read_frame(input)?;
+ let request:Request=read_frame(&mut input)?;
  request.validate()?;
  let executable=std::env::current_exe().map_err(|e|e.to_string())?;
  if executable.file_name().and_then(|n|n.to_str())!=Some("spark-update-helper.exe"){return Err("Unexpected helper image name".into())}
@@ -89,7 +117,10 @@ pub(crate) fn receive(input:impl Read,output:impl Write)->Result<(crate::app_upd
  let original=crate::app_update_process::OriginalProcess::new(handle,request.parent_pid)?;
  if crate::app_update_replace::identity(&executable)?!=crate::app_update_replace::identity(&original.image_path()?)?{return Err("Helper image differs from original".into())}
  let transaction=crate::app_update_handoff::PortableTransaction::prepare_for_process(handoff,&original)?;
- write_frame(output,&Ready{schema:1,token:request.token,helper_pid:std::process::id()})?;
+ let helper_pid=std::process::id();
+ write_frame(output,&Ready{schema:1,token:request.token.clone(),helper_pid})?;
+ let commit:Commit=read_frame(&mut input)?;
+ if !commit.matches(&request,helper_pid){return Err("Publication not authorized".into())}
  Ok((original,transaction))
 }
 #[cfg(test)]
@@ -103,6 +134,11 @@ mod tests{
   assert!(read_frame::<Request>(4097u32.to_le_bytes().as_slice()).is_err());
   let ready=Ready{schema:1,token:req.token.clone(),helper_pid:43};
   assert!(ready.matches(&req,43));assert!(!ready.matches(&req,44));
+  let mut commit=Commit{schema:1,token:req.token.clone(),parent_pid:42,helper_pid:43,authorize:true};
+  assert!(commit.matches(&req,43));assert!(!commit.matches(&req,44));
+  commit.authorize=false;assert!(!commit.matches(&req,43));
+  commit.authorize=true;commit.parent_pid=99;assert!(!commit.matches(&req,43));
+  assert!(read_frame::<Commit>(&[][..]).is_err());
   let mut bad=req;bad.handle=0;assert!(bad.validate().is_err());
  }
 }

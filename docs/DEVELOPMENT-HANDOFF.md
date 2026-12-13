@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 explicit publication authorization (2026-12-12)
+Helper launch CI 49067456927 in progress at inspection. Private handshake now retains parent stdin after ready; PreparedHelper requires separate authorize call, Commit frame binds token and both PIDs, receiver rejects EOF/malformed/negative commit before returning transaction. Tests cover wrong PID, negative authorization and EOF. No CLI activation or IPC; commit acknowledgement, bounded receiver wait, abandoned stage cleanup, exclusive destination ownership, native shutdown and restart remain pending. No release/build. Native CI pending.
+
 ## RC1 — Phase 2 helper launch and receiver implementation (2026-12-12)
 Native CI 49066575671 and 49066704443 passed. Added internal Windows helper launch and receive: verified copy of running image in owned stage, fixed argument, piped stdin/stdout, terminate/reap exact child on negotiation failure, derive stage from own image, validate signed handoff, compare helper/original identities, prepare transaction before readiness. No CLI entrypoint or IPC activation yet. Private parent-channel authentication before raw handle adoption, explicit publication authorization, interprocess destination lock, stage lifetime and cleanup, restart/health acknowledgement remain necessary. No live execution tested; CI pending. No release/build.
 
