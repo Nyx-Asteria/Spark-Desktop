@@ -76,12 +76,13 @@ pub(crate) struct PortableTransaction{
 impl PortableTransaction{
  #[cfg(windows)]
  pub(crate) fn prepare_for_process(handoff:ValidatedHandoff,process:&crate::app_update_process::OriginalProcess)->Result<Self,String>{
+  if crate::app_update::distribution()!=crate::app_update::Distribution::Portable{return Err("Helper is not a portable distribution".into())}
   // Destination comes from the OS process handle, never a launch argument.
   Self::prepare(handoff,&process.image_path()?)
  }
  fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
-  if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")){
-   return Err("Expected absolute SPARK.exe location".into())
+  if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")||n.eq_ignore_ascii_case("SPARK-windows-x64.exe")){
+   return Err("Expected absolute portable SPARK executable location".into())
   }
   let destination=HeldDirectory::open(current.parent().ok_or("Missing executable parent")?)?;
   let current=destination.path().join(current.file_name().ok_or("Missing executable name")?);
@@ -167,7 +168,7 @@ impl PortableTransaction{
    if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected_token,self.receipt.version(),&new.sha256,pid);}
    match supervisor.observe(acknowledged){
     Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
-    Decision::Accept=>return Ok(()),
+    Decision::Accept=>return self.finalize_accepted(),
     Decision::RollbackAfterExit=>{
      self.rollback_after_exit()?;
      if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
@@ -177,6 +178,27 @@ impl PortableTransaction{
     Decision::ReviewRequired=>return Err("Startup not confirmed; previous executable retained for recovery".into()),
    }
   }
+ }
+ // Called only after the exact restarted child acknowledged readiness.
+ // Leave the signed stage and acceptance record for subsequent recovery
+ // inspection; remove only verified transaction siblings.
+ #[cfg(windows)]
+ fn finalize_accepted(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  if self.recovery_state()?!=replace::Recovery::NewPublished||replace::identity(&self.current)?!=*new||replace::identity(&self.backup)?!=*old{return Err("Accepted update requires cleanup review".into())}
+  replace::require_absent(&self.failed)?;
+  let path=self.handoff.directory.path().join("accepted.json");
+  self.receipt.save(&path)?;
+  self.check()?;
+  if replace::identity(&self.backup)?!=*old{return Err("Backup changed before cleanup".into())}
+  fs::remove_file(&self.backup).map_err(|e|format!("Update accepted; backup cleanup pending: {e}"))?;
+  self.destination.check()?;
+  // The reservation was created by this transaction and checked above.
+  // Recheck its contents immediately before removing it.
+  self.check()?;
+  fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Update accepted; reservation cleanup pending: {e}"))?;
+  Ok(())
  }
  pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))

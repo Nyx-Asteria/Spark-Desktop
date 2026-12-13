@@ -163,12 +163,32 @@ impl PreparationLease<'_>{
 impl Drop for PreparationLease<'_>{
  fn drop(&mut self){if !self.finished{if let Ok(mut state)=self.state.inner.lock(){if matches!(*state,Preparation::Preparing){*state=Preparation::Idle;}}}}
 }
+// Distribution is a compile-time packaging contract, not inferred from a
+// writable marker, filename, or frontend selection. Unmarked builds use
+// manual updates until release packaging explicitly sets the mode.
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize)]
+#[serde(rename_all="snake_case")]
+pub(crate) enum Distribution{Portable,Installed,Debian,Unknown}
+fn distribution_for(platform:&str,marker:Option<&str>)->Distribution{
+ match (platform,marker){
+  ("windows",Some("portable"))=>Distribution::Portable,
+  ("windows",Some("installed"))=>Distribution::Installed,
+  ("linux",Some("debian"))=>Distribution::Debian,
+  _=>Distribution::Unknown,
+ }
+}
+pub(crate) fn distribution()->Distribution{
+ distribution_for(std::env::consts::OS,option_env!("SPARK_DISTRIBUTION"))
+}
+#[tauri::command]
+pub(crate) fn app_update_distribution()->Distribution{distribution()}
 // Internal activation consumes the reviewed stage. Preserve it before any
 // helper spawn, including ambiguous failures; never let TempDir remove a
 // transaction that another process may still own.
 #[cfg(windows)]
 pub(crate) fn activate_portable(state:&UpdateState,session:&crate::media::InstallSession,version:&str)->Result<(),String>{
  use crate::app_update_replace as replace;
+ if distribution()!=Distribution::Portable{return Err("Automatic portable replacement is unavailable for this distribution".into())}
  let mut guard=state.inner.lock().map_err(|_|"Update state unavailable")?;
  let Preparation::Ready(update)=&*guard else{return Err("No verified update staged".into())};
  if update.version!=version||update.asset.name!="SPARK-windows-x64.exe"{return Err("Selected update is not the staged portable image".into())}
@@ -370,6 +390,14 @@ mod download {
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn distribution_is_explicit_and_platform_specific(){
+  assert_eq!(distribution_for("windows",Some("portable")),Distribution::Portable);
+  assert_eq!(distribution_for("windows",Some("installed")),Distribution::Installed);
+  assert_eq!(distribution_for("linux",Some("debian")),Distribution::Debian);
+  assert_eq!(distribution_for("windows",None),Distribution::Unknown);
+  assert_eq!(distribution_for("linux",Some("portable")),Distribution::Unknown);
+  assert_eq!(distribution_for("windows",Some("unknown")),Distribution::Unknown);
+ }
  fn r(tag:&str,pre:bool,draft:bool)->Release{Release{tag_name:tag.into(),draft,prerelease:pre,assets:vec![]}}
  fn check(current:&str,releases:&[Release])->Option<String>{discover(&Version::parse(current).unwrap(),releases).available}
  #[test]fn stable_channel_ignores_prereleases_and_drafts(){

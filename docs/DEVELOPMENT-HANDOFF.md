@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 distribution policy and accepted cleanup (2026-12-13)
+Native 49071716632 passed. Explicit compile-time SPARK_DISTRIBUTION portable/installed/debian policy, unknown default; native activation and helper transaction refuse nonportable; packaging must build distinct installed/portable images. Official portable release basename allowed. Healthy restart persists accepted.json receipt then verifies/removes old backup and reservation, keeps signed stage for inspection. No unknown/abandoned marker reclamation; rollback and interrupted cleanup, app-wide exclusion, helper dispatch and IPC activation remain open. No release/build. Native CI pending.
+
 ## RC1 — Phase 2 native parent activation and retained stage (2026-12-13)
 Native 49068236143 and frontend 49068236132 passed. Added internal activate_portable consuming only matching verified portable stage, OS RNG token, USB shutdown reservation, TempDir keep before helper launch, handoff write and authorization; error restores idle and releases shutdown reservation while preserving stage. Health stdin wait bounded five seconds. No IPC registration or app exit, helper main dispatch not active. Installed/portable detection, single-instance exclusion, authenticated helper entrypoint, cleanup and full signed lifecycle remain blockers. Native CI pending. No release/build.
 
