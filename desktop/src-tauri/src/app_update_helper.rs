@@ -41,6 +41,7 @@ pub(crate) fn read_frame<T:serde::de::DeserializeOwned>(mut input:impl Read)->Re
 pub(crate) struct PreparedHelper{
  child:std::process::Child,
  input:std::process::ChildStdin,
+ output:std::process::ChildStdout,
  request:Request,
 }
 #[cfg(windows)]
@@ -50,29 +51,38 @@ impl PreparedHelper{
  pub(crate) fn authorize(mut self)->Result<std::process::Child,String>{
   if self.child.try_wait().map_err(|e|e.to_string())?.is_some(){return Err("Helper exited before authorization".into())}
   let commit=Commit{schema:1,token:self.request.token.clone(),parent_pid:self.request.parent_pid,helper_pid:self.child.id(),authorize:true};
-  write_frame(&mut self.input,&commit)?;
-  drop(self.input);
+  use std::{sync::mpsc,time::Duration};
+  let (tx,rx)=mpsc::sync_channel(1);
+  let mut input=self.input;let mut output=self.output;
+  std::thread::spawn(move||{
+   let result=(||{write_frame(&mut input,&commit)?;drop(input);read_frame::<Ready>(&mut output)})();
+   let _=tx.send(result);
+  });
+  let result=rx.recv_timeout(Duration::from_secs(30)).map_err(|_|"Helper commit acknowledgement timed out".to_string()).and_then(|r|r).and_then(|ack|{
+   if !ack.matches(&self.request,self.child.id())||self.child.try_wait().map_err(|e|e.to_string())?.is_some(){return Err("Helper commit acknowledgement rejected".into())}Ok(())
+  });
+  if let Err(error)=result{let _=self.child.kill();let _=self.child.wait();return Err(error)}
   Ok(self.child)
  }
 }
 #[cfg(windows)]
-fn negotiate(child:&mut std::process::Child,token:String)->Result<(std::process::ChildStdin,Request),String>{
+fn negotiate(child:&mut std::process::Child,token:String)->Result<(std::process::ChildStdin,std::process::ChildStdout,Request),String>{
  use std::{sync::mpsc,time::Duration};
  let request=Request{schema:1,token,parent_pid:std::process::id(),handle:crate::app_update_process::transfer_to_child(child)?};
  request.validate()?;
  let mut input=child.stdin.take().ok_or("Missing private helper input")?;
- let output=child.stdout.take().ok_or("Missing private helper output")?;
+ let mut output=child.stdout.take().ok_or("Missing private helper output")?;
  // Both directions run off the calling thread. A stalled pipe cannot
  // indefinitely block the parent. Caller must terminate/reap the helper
  // on error, and must not exit or release staging until success.
  let (tx,rx)=mpsc::sync_channel(1);
  std::thread::spawn(move||{
-  let result=(||{write_frame(&mut input,&request)?;let ready:Ready=read_frame(output)?;Ok::<_,String>((request,ready,input))})();
+  let result=(||{write_frame(&mut input,&request)?;let ready:Ready=read_frame(&mut output)?;Ok::<_,String>((request,ready,input,output))})();
   let _=tx.send(result);
  });
- let (request,ready,input)=rx.recv_timeout(Duration::from_secs(30)).map_err(|_|"Helper readiness timed out")??;
+ let (request,ready,input,output)=rx.recv_timeout(Duration::from_secs(30)).map_err(|_|"Helper readiness timed out")??;
  if !ready.matches(&request,child.id())||child.try_wait().map_err(|e|e.to_string())?.is_some(){return Err("Helper readiness rejected".into())}
- Ok((input,request))
+ Ok((input,output,request))
 }
 // Prepare the helper by copying the currently running image to the owned
 // stage, never launching the downloaded image as the replacement helper.
@@ -91,7 +101,7 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
   .current_dir(held.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
   .spawn().map_err(|e|e.to_string())?;
  match negotiate(&mut child,token){
-  Ok((input,request))=>Ok(PreparedHelper{child,input,request}),
+  Ok((input,output,request))=>Ok(PreparedHelper{child,input,output,request}),
   Err(error)=>{
    // Do not kill the original application. Only reap our exact child.
    let cleanup=child.kill().and_then(|_|child.wait());
@@ -103,7 +113,7 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
 // A successful return has prepared a transaction but has not replaced
 // anything. The production entrypoint is deliberately not enabled yet.
 #[cfg(windows)]
-pub(crate) fn receive(mut input:impl Read,output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
+pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
  use std::os::windows::io::{OwnedHandle,FromRawHandle};
  let request:Request=read_frame(&mut input)?;
  request.validate()?;
@@ -118,9 +128,10 @@ pub(crate) fn receive(mut input:impl Read,output:impl Write)->Result<(crate::app
  if crate::app_update_replace::identity(&executable)?!=crate::app_update_replace::identity(&original.image_path()?)?{return Err("Helper image differs from original".into())}
  let transaction=crate::app_update_handoff::PortableTransaction::prepare_for_process(handoff,&original)?;
  let helper_pid=std::process::id();
- write_frame(output,&Ready{schema:1,token:request.token.clone(),helper_pid})?;
+ write_frame(&mut output,&Ready{schema:1,token:request.token.clone(),helper_pid})?;
  let commit:Commit=read_frame(&mut input)?;
  if !commit.matches(&request,helper_pid){return Err("Publication not authorized".into())}
+ write_frame(&mut output,&Ready{schema:1,token:request.token,helper_pid})?;
  Ok((original,transaction))
 }
 #[cfg(test)]

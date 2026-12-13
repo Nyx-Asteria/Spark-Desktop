@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 destination reservation and commit acknowledgement (2026-12-12)
+Native launch CI 49067456927 passed; authorization 49067543265 pending at inspection. Added persistent exclusive create-new destination reservation, token readback on transaction checks, held file; second matching commit acknowledgement over retained pipes, bounded parent wait and exact-child cleanup on failure. No automatic marker reclamation, no app-wide single-instance exclusion, no production activation. Failed prepare may leave marker requiring review. Next native readiness/restart and parent activation, packaging/signing integration. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 explicit publication authorization (2026-12-12)
 Helper launch CI 49067456927 in progress at inspection. Private handshake now retains parent stdin after ready; PreparedHelper requires separate authorize call, Commit frame binds token and both PIDs, receiver rejects EOF/malformed/negative commit before returning transaction. Tests cover wrong PID, negative authorization and EOF. No CLI activation or IPC; commit acknowledgement, bounded receiver wait, abandoned stage cleanup, exclusive destination ownership, native shutdown and restart remain pending. No release/build. Native CI pending.
 

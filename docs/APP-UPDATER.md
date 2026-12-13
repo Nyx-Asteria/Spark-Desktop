@@ -95,3 +95,7 @@ Added internal Windows launch/receive functions. Launch copies the running SPARK
 ## Explicit publication authorization
 
 The private helper protocol now keeps the parent input pipe open after readiness. Launch returns a PreparedHelper, which must receive explicit authorization from the native parent before sending a separate Commit frame bound to both PIDs and the token. Receiver does not return a prepared transaction for publication unless the Commit frame validates; EOF or invalid authorization prevents publication. Production entry point remains disabled. Abandoned prepared-stage cleanup, interprocess destination ownership, bounded receiver wait and commit acknowledgement, parent shutdown wiring and restart are still required.
+
+## Destination reservation and commit acknowledgement
+
+Portable preparation exclusively creates a persistent destination reservation marker before staging sibling files, holds the file and checks its token before mutation. Existing reservations block another helper; automatic reclamation is not enabled. The parent retains both pipes and requires a matching second acknowledgement after commit within 30 seconds, otherwise attempts to terminate/reap the helper. This is cooperative exclusion between updater helpers, not an application-wide single-instance lock or protection from arbitrary same-user filesystem changes. Failed preparation can leave a marker requiring review. Production activation remains disabled pending lifecycle and cleanup integration.
