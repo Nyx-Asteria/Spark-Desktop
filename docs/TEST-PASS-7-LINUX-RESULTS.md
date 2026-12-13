@@ -28,3 +28,12 @@ USB removal did not immediately disable Install, but clicking Install revalidate
 Preview images and back navigation; cancel package deletion; test-signed package; unsigned warning, cancel and proceed; Debian-specific log export (general Contents/log export reported passed). Live signed updater and rollback, controlled interrupted transaction recovery, remaining Windows-specific acceptance not yet established. Owner reported all four themes, animations, scroll return from logs, direct log navigation, short/long grouping, log copy/export, USB transfer responsiveness, reconnect, lock/unlock/delete, unlocked updates, historical locking, unrelated-file preservation, source imports/linking/refresh/edit/remove, package details and changelog, collection creation/edit, non-root Linux launch and file picker passed.
 
 No history rewrite, 1.0 branch creation or stable release until acceptance. Target RC2 fixes, not 1.1 feature expansion.
+
+## RC1-005 — exact owner reproduction
+1. Install older package version.
+2. Install newer version.
+3. Delete newer version.
+4. Attempt to reinstall newer version through Collections: fails.
+5. Attempt to reinstall newer version through Package Hub: fails.
+
+Control: skipping step 4 appears to allow step 5 to succeed. Screenshot error: "Transaction already completed; prepare a new installation. No USB files were written." The collection path may reuse a completed transaction or leave shared installation state after failure; root cause not yet confirmed. Regression must cover both branches, repeated legitimate installs after deletion, failed collection attempts followed by Hub retry, and protection against actual completed-transaction replay. Do not weaken transaction validation or blindly delete journal records.
