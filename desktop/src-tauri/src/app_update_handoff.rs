@@ -270,7 +270,65 @@ impl PortableTransaction{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))
  }
 }
-// The native caller must already own a verified portable download and
+// Recover only a transaction uniquely tied to the current directory marker.
+ // The running executable is never replaced by this path. Caller holds the
+ // Windows update gate and normal GUI instance lease.
+ #[cfg(windows)]
+ pub(crate) fn repair_running(base:&Path,current:&Path)->Result<(),String>{
+  let destination=HeldDirectory::open(current.parent().ok_or("Missing executable directory")?)?;
+  let marker=destination.path().join("SPARK.update-reservation");
+  let meta=fs::symlink_metadata(&marker).map_err(|e|e.to_string())?;
+  use std::os::windows::fs::MetadataExt;
+  if !meta.is_file()||meta.file_attributes()&0x400!=0||meta.len()!=64{return Err("Invalid recovery reservation".into())}
+  let mut token=String::new();
+  fs::File::open(&marker).map_err(|e|e.to_string())?.take(65).read_to_string(&mut token).map_err(|e|e.to_string())?;
+  if token.len()!=64||!token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid recovery token".into())}
+  let root=HeldDirectory::open(base)?;
+  let mut found=None;
+  for (index,entry) in fs::read_dir(root.path()).map_err(|e|e.to_string())?.enumerate(){
+   if index>=1024{return Err("Too many retained update entries; manual review required".into())}
+   let entry=entry.map_err(|e|e.to_string())?;
+   if !entry.file_name().to_string_lossy().starts_with("spark-app-update-"){continue}
+   let Ok(held)=HeldDirectory::open(&entry.path())else{continue};
+   let Ok(record)=HandoffRecord::load(&held.path().join("handoff.json"))else{continue};
+   if record.token!=token{continue}
+   if found.is_some(){return Err("Ambiguous recovery transaction".into())}
+   found=Some(ValidatedHandoff::open(held.path(),&token)?);
+  }
+  root.check()?;
+  let handoff=found.ok_or("No matching signed update stage; preserve recovery files")?;
+  let receipt=handoff.receipt()?;
+  let reservation=fs::File::open(&marker).map_err(|e|e.to_string())?;
+  let transaction=PortableTransaction{handoff,destination,current:current.to_owned(),
+   candidate:current.with_file_name("SPARK.next"),backup:current.with_file_name("SPARK.previous"),failed:current.with_file_name("SPARK.failed"),receipt,_reservation:reservation};
+  transaction.check()?;
+  let (old,new)=transaction.receipt.identities();
+  let actual=replace::identity(current)?;
+  let stage=transaction.handoff.directory.path();
+  let accepted=stage.join("accepted.json");
+  let rolled=stage.join("rolled-back.json");
+  let accepted_exists=replace::require_absent(&accepted).is_err();
+  let rolled_exists=replace::require_absent(&rolled).is_err();
+  if accepted_exists&&rolled_exists{return Err("Conflicting recovery receipts".into())}
+  if accepted_exists{
+   if Receipt::load(&accepted)?!=transaction.receipt||actual!=*new{return Err("Acceptance receipt or running image mismatch".into())}
+   replace::require_absent(&transaction.candidate)?;replace::require_absent(&transaction.failed)?;
+   if replace::require_absent(&transaction.backup).is_err(){
+    if replace::identity(&transaction.backup)?!=*old{return Err("Backup identity mismatch".into())}
+    fs::remove_file(&transaction.backup).map_err(|e|e.to_string())?;
+   }
+  }else if rolled_exists{
+   if Receipt::load(&rolled)?!=transaction.receipt||actual!=*old{return Err("Rollback receipt or running image mismatch".into())}
+   replace::cleanup_restored(current,&transaction.candidate,&transaction.backup,&transaction.failed,old,new)?;
+  }else{
+   // Without a terminal receipt, cancel only an intact original with
+   // no backup or failed image. Never infer acceptance from mere launch.
+   return transaction.cancel_before_publication()
+  }
+  transaction.check()?;
+  fs::remove_file(marker).map_err(|e|e.to_string())
+ }
+ // The native caller must already own a verified portable download and
 // supply a cryptographically generated token. This does not create a token,
 // establish interprocess ownership, or establish process exit.
 pub(crate) fn write_handoff(directory:&Path,token:String,version:String,old:Identity,new:Identity,signature:String)->Result<(),String>{

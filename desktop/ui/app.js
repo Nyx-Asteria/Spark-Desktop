@@ -1700,4 +1700,18 @@ async function checkAppUpdate(manual=false){
  finally{appUpdateChecking=false;$("check-app-update").disabled=false;}
 }
 $("check-app-update").onclick=()=>checkAppUpdate(true);
+const repairUpdateButton=el("button","Review update recovery");
+repairUpdateButton.type="button";
+repairUpdateButton.onclick=async()=>{
+ if(!await confirmAction("Recover interrupted application update","SPARK will verify the signed transaction and remove only matching, safe-to-clear recovery files. The running executable will not be replaced.","Recover"))return;
+ repairUpdateButton.disabled=true;
+ try{
+  const result=await invoke("repair_app_update",{confirmed:true});
+  $("app-update-status").textContent=result.needs_review?"Recovery still needs review. Preserve transaction files.":"Update recovery completed.";
+ }catch(e){$("app-update-status").textContent="Recovery could not complete: "+String(e);}
+ finally{repairUpdateButton.disabled=false;}
+};
+void invoke?.("app_update_distribution").then(mode=>{
+ if(mode==="portable")$("check-app-update").insertAdjacentElement("afterend",repairUpdateButton);
+}).catch(()=>{});
 void checkAppUpdate();

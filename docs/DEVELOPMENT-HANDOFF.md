@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 explicit interrupted transaction repair (2026-12-13)
+Native 49073257648 and frontend 49073365931 passed; native 49073365898 pending at inspection. Added explicit portable Settings recovery command, update gate, bounded stage discovery by exact marker token, publisher and receipt validation, safe cancellation or terminal cleanup of verified siblings only. No running image replacement; missing executable/nonterminal publication/ambiguous records remain manual review. Native/frontend CI pending; signed real-process tests remain. No release/build.
+
 ## RC1 — Phase 2 recovery preflight and regression repair (2026-12-13)
 Frontend 49073257624 failed stale app-update.test.js regex after recovery precedence changed; corrected assertion and added behavioral offline recovery warning regression. Native 49073257648 pending at inspection. Move reservation creation after identity/sibling/payload preflight, reject marker reparse points, make verified restored sibling cleanup idempotent across partial cleanup. Recovery stage discovery/GUI authorization and signed full process testing still outstanding. Native/frontend CI pending. No release/build.
 

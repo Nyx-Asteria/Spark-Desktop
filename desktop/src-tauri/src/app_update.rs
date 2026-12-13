@@ -195,6 +195,22 @@ pub(crate) fn app_update_recovery_status()->Result<RecoveryStatus,String>{
  let exe=std::env::current_exe().map_err(|e|e.to_string())?;
  Ok(recovery_status_at(exe.parent().ok_or("Missing executable directory")?))
 }
+#[tauri::command]
+pub(crate) async fn repair_app_update(app:tauri::AppHandle,confirmed:bool)->Result<RecoveryStatus,String>{
+ if !confirmed{return Err("Explicit recovery confirmation required".into())}
+ #[cfg(windows)]{
+  use tauri::Manager;
+  if distribution()!=Distribution::Portable{return Err("Portable recovery unavailable".into())}
+  let base=app.path().app_local_data_dir().map_err(|e|e.to_string())?.join("ApplicationUpdates");
+  tauri::async_runtime::spawn_blocking(move||{
+   let _gate=crate::app_update_process::InstanceLease::update_gate()?;
+   let current=std::env::current_exe().map_err(|e|e.to_string())?;
+   crate::app_update_handoff::repair_running(&base,&current)?;
+   app_update_recovery_status()
+  }).await.map_err(|e|e.to_string())?
+ }
+ #[cfg(not(windows))]{let _=app;Err("Portable recovery unavailable".into())}
+}
 // Eligibility is deliberately explicit. Other distributions remain manual
 // until their installer/package-manager flows are connected.
 #[tauri::command]
