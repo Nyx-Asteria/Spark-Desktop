@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 user-visible interrupted-update status (2026-12-13)
+Native 49072860097 and 49073014182 passed. Added read-only fixed-sibling recovery status shared with portable install eligibility; settings reports before network check, update dialog distinguishes recovery from unsupported distribution, preserves files, no arbitrary paths. Regression covers unrelated file and unexpected directory. Automatic interrupted recovery and full signed process lifecycle remain outstanding. Native/frontend CI pending. No release/build.
+
 ## RC1 — Phase 2 persistent helper outcome diagnostics (2026-12-13)
 Native cancellation 49072726923 passed; rollback 49072860097 pending at inspection. Authorized helper writes bounded exclusive outcome.json in validated stage after publication failure or restart completion, target version/phase/success only; no tokens/paths/raw errors. Best effort, never substitutes for receipt validation. Preauthorization failure/abrupt death can lack outcome; UI recovery reporting and signed real-process regression remain. Native CI pending. No release/build.
 

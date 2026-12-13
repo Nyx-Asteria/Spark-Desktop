@@ -182,6 +182,19 @@ pub(crate) fn distribution()->Distribution{
 }
 #[tauri::command]
 pub(crate) fn app_update_distribution()->Distribution{distribution()}
+const UPDATE_SIBLINGS:[&str;4]=["SPARK.update-reservation","SPARK.next","SPARK.previous","SPARK.failed"];
+#[derive(Serialize)]
+pub(crate) struct RecoveryStatus{needs_review:bool,files:Vec<String>}
+fn recovery_status_at(parent:&std::path::Path)->RecoveryStatus{
+ let files:Vec<String>=UPDATE_SIBLINGS.iter().filter(|name|crate::app_update_replace::require_absent(&parent.join(name)).is_err()).map(|name|(*name).to_owned()).collect();
+ RecoveryStatus{needs_review:!files.is_empty(),files}
+}
+#[tauri::command]
+pub(crate) fn app_update_recovery_status()->Result<RecoveryStatus,String>{
+ if distribution()!=Distribution::Portable{return Ok(RecoveryStatus{needs_review:false,files:vec![]})}
+ let exe=std::env::current_exe().map_err(|e|e.to_string())?;
+ Ok(recovery_status_at(exe.parent().ok_or("Missing executable directory")?))
+}
 // Eligibility is deliberately explicit. Other distributions remain manual
 // until their installer/package-manager flows are connected.
 #[tauri::command]
@@ -190,7 +203,7 @@ pub(crate) fn app_update_can_install()->bool{
  let Ok(exe)=std::env::current_exe()else{return false};
  let Some(parent)=exe.parent()else{return false};
  if !exe.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")||n.eq_ignore_ascii_case("SPARK-windows-x64.exe")){return false}
- ["SPARK.update-reservation","SPARK.next","SPARK.previous","SPARK.failed"].iter().all(|name|crate::app_update_replace::require_absent(&parent.join(name)).is_ok())
+ !recovery_status_at(parent).needs_review
 }
 // Internal activation consumes the reviewed stage. Preserve it before any
 // helper spawn, including ambiguous failures; never let TempDir remove a
@@ -420,6 +433,17 @@ mod download {
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn recovery_status_detects_only_fixed_transaction_siblings(){
+  let dir=tempfile::tempdir().unwrap();
+  std::fs::write(dir.path().join("unrelated.txt"),b"keep").unwrap();
+  assert!(!recovery_status_at(dir.path()).needs_review);
+  std::fs::write(dir.path().join("SPARK.next"),b"candidate").unwrap();
+  std::fs::create_dir(dir.path().join("SPARK.previous")).unwrap();
+  let status=recovery_status_at(dir.path());
+  assert!(status.needs_review);
+  assert_eq!(status.files,vec!["SPARK.next".to_owned(),"SPARK.previous".to_owned()]);
+  assert!(dir.path().join("SPARK.next").exists());
+ }
  #[test]fn distribution_is_explicit_and_platform_specific(){
   assert_eq!(distribution_for("windows",Some("portable")),Distribution::Portable);
   assert_eq!(distribution_for("windows",Some("installed")),Distribution::Installed);

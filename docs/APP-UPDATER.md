@@ -139,3 +139,7 @@ Restored previous SPARK now receives the private restart token and is supervised
 ## Persistent helper outcome diagnostics
 
 Authorized helper records a bounded schema-1 outcome.json in its validated retained stage after publication failure or completion of restart supervision. Contains target version, terminal phase and success flag, not token, filesystem paths or raw OS errors. Exclusive create prevents overwriting an earlier outcome. Acceptance/rollback receipts remain the authoritative transaction evidence; diagnostics are best effort and cannot change update result. Errors before authorized transaction acquisition and abrupt process death may lack an outcome. UI recovery reporting and signed process-level validation remain outstanding.
+
+## User-visible interrupted-update status
+
+Added read-only native recovery status for the four fixed executable sibling names. Portable update eligibility shares the same check, including inaccessible or unexpected file types. Settings reports recovery before the network release check, and the update dialog distinguishes recovery from distribution restrictions. Unknown files are never deleted or opened; status lists fixed names only, not paths. A regression covers unrelated files, candidate and unexpected directory. This is conservative detection, not automatic interrupted-transaction repair. Native/frontend validation pending.

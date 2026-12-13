@@ -1631,7 +1631,7 @@ function presentAppUpdate(){
  const later=el("button","Later"),copy=el("button","Copy release link"),download=el("button","Download");later.type=copy.type=download.type="button";download.className="primary-action";
  const Channel=window.__TAURI__?.core?.Channel;
  let working=false,staged=false;
- if(!automatic)note.textContent="Automatic installation is unavailable for this build or pending recovery state. Review the release manually.";
+ if(!automatic)note.textContent=info.recovery?.needs_review?"An interrupted update needs review. Preserve the transaction files; automatic replacement is disabled.":"Automatic installation is unavailable for this build. Review the release manually.";
  const install=el("button","Update and restart");install.type="button";install.className="primary-action";install.hidden=true;
  download.hidden=!automatic||!picker.options.length||typeof Channel!=="function";
  if(automatic&&download.hidden)note.textContent="No eligible signed update download is available. You can review the release manually.";
@@ -1675,18 +1675,28 @@ function presentAppUpdate(){
  d.addEventListener("close",()=>{d.remove();appUpdatePromptOpen=false;},{once:true});
  d.showModal();later.focus();
 }
+async function appUpdateRecovery(){
+ const recovery=await invoke("app_update_recovery_status");
+ if(recovery.needs_review){
+  $("app-update-status").textContent="Application update recovery needs review. Preserve: "+recovery.files.join(", ")+".";
+ }
+ return recovery;
+}
 async function checkAppUpdate(manual=false){
  if(!invoke||appUpdateChecking||appUpdatePromptOpen)return;
  appUpdateChecking=true;
  $("check-app-update").disabled=true;
  if(manual)$("app-update-status").textContent="Checking for updates…";
+ let recovery=null;
  try{
+  recovery=await appUpdateRecovery();
   const info=await invoke("check_app_update");
+  info.recovery=recovery;
   info.canInstall=await invoke("app_update_can_install").catch(()=>false);
   $("app-version").textContent=info.current;
-  if(info.available&&info.release_url){appUpdatePending=info;queueAppUpdatePrompt();$("app-update-status").textContent="Version "+info.available+" is available.";}
-  else if(manual)$("app-update-status").textContent="SPARK is up to date.";
- }catch(e){if(manual)$("app-update-status").textContent="Update check unavailable. Try again later.";}
+  if(info.available&&info.release_url){appUpdatePending=info;queueAppUpdatePrompt();if(!recovery.needs_review)$("app-update-status").textContent="Version "+info.available+" is available.";}
+  else if(manual&&!recovery.needs_review)$("app-update-status").textContent="SPARK is up to date.";
+ }catch(e){if(manual&&!recovery?.needs_review)$("app-update-status").textContent="Update check unavailable. Try again later.";}
  finally{appUpdateChecking=false;$("check-app-update").disabled=false;}
 }
 $("check-app-update").onclick=()=>checkAppUpdate(true);
