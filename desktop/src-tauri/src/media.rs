@@ -1071,14 +1071,17 @@ pub(crate) struct InstallReview{
  packages_missing_signature_material:Vec<String>,
  retirements:Vec<crate::transaction_journal::FileIntent>
 }
-fn packages_missing_signature_material(stored:&crate::recovery_store::StoredTransaction)->Result<Vec<String>,String>{
+fn missing_signature_material(entries:&[crate::transaction_journal::FileIntent],mut read:impl FnMut(usize)->Result<Vec<u8>,String>)->Result<Vec<String>,String>{
  let mut missing=Vec::new();
- for (i,entry) in stored.intent.entries.iter().enumerate(){
-  if !crate::archive::signature_present(&stored.read_package(i)?)?{
+ for (i,entry) in entries.iter().enumerate(){
+  if !crate::archive::signature_present(&read(i)?)?{
    missing.push(format!("{} · {}",entry.package_id,entry.version));
   }
  }
  Ok(missing)
+}
+fn packages_missing_signature_material(stored:&crate::recovery_store::StoredTransaction)->Result<Vec<String>,String>{
+ missing_signature_material(&stored.intent.entries,|i|stored.read_package(i))
 }
 // Read-only review of persisted exact bytes. No destination paths from
 // the intent are used for selection. A review is not an execution permit.
@@ -1353,6 +1356,28 @@ fn execute_resume(recovery:&crate::recovery_store::AppRecovery,id:&str,root:&str
 #[cfg(test)]
 mod shutdown_tests{
  use super::*;
+ #[test]fn mixed_signature_material_lists_only_affected_packages(){
+  use std::io::{Cursor,Write};
+  fn fixture(signature:Option<&[u8]>)->Vec<u8>{
+   let mut writer=zip::ZipWriter::new(Cursor::new(Vec::new()));
+   writer.start_file("mod.json",zip::write::SimpleFileOptions::default()).unwrap();
+   writer.write_all(br#"{"id":"fixture","name":"Fixture","version":"1.0","hmgapi":"*"}"#).unwrap();
+   if let Some(sig)=signature{
+    writer.start_file("META-HMGAPI/manifest.json",zip::write::SimpleFileOptions::default()).unwrap();
+    writer.write_all(b"{}").unwrap();
+    writer.start_file("META-HMGAPI/signature",zip::write::SimpleFileOptions::default()).unwrap();
+    writer.write_all(sig).unwrap();
+   }
+   writer.finish().unwrap().into_inner()
+  }
+  let bytes=[fixture(Some(b"test-key fixture")),fixture(None),fixture(Some(b"release-key fixture")),fixture(Some(b""))];
+  let entries:Vec<_>=["test","unsigned","release","incomplete"].iter().enumerate().map(|(i,id)|crate::transaction_journal::FileIntent{
+   filename:format!("{id}.zip"),sha256:String::new(),bytes:bytes[i].len() as u64,package_id:(*id).into(),version:"1.0".into(),locked:false
+  }).collect();
+  assert_eq!(missing_signature_material(&entries,|i|Ok(bytes[i].clone())).unwrap(),vec!["unsigned · 1.0".to_owned(),"incomplete · 1.0".to_owned()]);
+  assert!(missing_signature_material(&entries,|i|if i==1{Err("Integrity mismatch".into())}else{Ok(bytes[i].clone())}).is_err());
+  assert!(missing_signature_material(&entries,|i|if i==1{Ok(b"not a ZIP".to_vec())}else{Ok(bytes[i].clone())}).is_err());
+ }
  #[test]fn trust_acknowledgement_is_required_for_exact_review(){
   let session=InstallSession::default();
   let volume=Volume{id:"id".into(),root:"root".into(),label:"fixture".into(),filesystem:"exFAT".into(),capacity:1000,free:1000};
