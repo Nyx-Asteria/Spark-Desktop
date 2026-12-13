@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 portable Update action integration (2026-12-13)
+Native instance CI 49072152168 passed; restart gate CI 49072256650 pending at inspection. Registered native distribution/eligibility/install commands, explicit confirmation, exact staged version, blocking worker, separate update shutdown reservation blocks normal close, app.exit only after helper commit acknowledgement. Frontend Download -> Update and restart only for native-eligible portable; manual link otherwise. Existing reservation/candidate/backup/failed siblings block activation. No release build, no physical validation. Interrupted recovery manual, installed/Debian package handling, marked packaging and signed full lifecycle regression outstanding. Native/frontend CI pending.
+
 ## RC1 — Phase 2 restart gate and helper dispatch (2026-12-13)
 Distribution CI 49072023255 passed; instance CI 49072152168 pending at inspection. Separate session-local update gate held through helper lifecycle; normal startup takes gate then GUI lease, health restart bypass requires local reservation token and pipes. Rollback reacquires instance lease and uses private restart mode. Helper CLI dispatch wired before Tauri, portable-only and pipes required, transferred raw handle checked before adoption. No public execution IPC; recovery/rollback cleanup, diagnostics, packaging and signed E2E remain. Native CI pending. No release/build.
 

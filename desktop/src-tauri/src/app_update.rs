@@ -182,13 +182,23 @@ pub(crate) fn distribution()->Distribution{
 }
 #[tauri::command]
 pub(crate) fn app_update_distribution()->Distribution{distribution()}
+// Eligibility is deliberately explicit. Other distributions remain manual
+// until their installer/package-manager flows are connected.
+#[tauri::command]
+pub(crate) fn app_update_can_install()->bool{
+ if distribution()!=Distribution::Portable{return false}
+ let Ok(exe)=std::env::current_exe()else{return false};
+ let Some(parent)=exe.parent()else{return false};
+ if !exe.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")||n.eq_ignore_ascii_case("SPARK-windows-x64.exe")){return false}
+ ["SPARK.update-reservation","SPARK.next","SPARK.previous","SPARK.failed"].iter().all(|name|crate::app_update_replace::require_absent(&parent.join(name)).is_ok())
+}
 // Internal activation consumes the reviewed stage. Preserve it before any
 // helper spawn, including ambiguous failures; never let TempDir remove a
 // transaction that another process may still own.
 #[cfg(windows)]
 pub(crate) fn activate_portable(state:&UpdateState,session:&crate::media::InstallSession,version:&str)->Result<(),String>{
  use crate::app_update_replace as replace;
- if distribution()!=Distribution::Portable{return Err("Automatic portable replacement is unavailable for this distribution".into())}
+ if !app_update_can_install(){return Err("Automatic portable replacement unavailable; check distribution and pending recovery files".into())}
  let mut guard=state.inner.lock().map_err(|_|"Update state unavailable")?;
  let Preparation::Ready(update)=&*guard else{return Err("No verified update staged".into())};
  if update.version!=version||update.asset.name!="SPARK-windows-x64.exe"{return Err("Selected update is not the staged portable image".into())}
@@ -197,7 +207,7 @@ pub(crate) fn activate_portable(state:&UpdateState,session:&crate::media::Instal
  let old=replace::identity(&original)?;
  let new=replace::Identity{bytes:update.asset.size,sha256:update.asset.sha256.clone()};
  let token=crate::app_update_helper::fresh_token()?;
- session.reserve_shutdown()?;
+ session.reserve_update_shutdown()?;
  let result=(||{
   let Preparation::Ready(update)=std::mem::replace(&mut *guard,Preparation::Preparing) else{return Err("Staged update changed".into())};
   let stage=update.staged.preserve();
@@ -208,6 +218,26 @@ pub(crate) fn activate_portable(state:&UpdateState,session:&crate::media::Instal
  })();
  if result.is_err(){*guard=Preparation::Idle;session.release_shutdown();}
  result
+}
+#[tauri::command]
+pub(crate) async fn install_app_update(app:tauri::AppHandle,version:String,confirmed:bool)->Result<(),String>{
+ if !confirmed{return Err("Explicit application update confirmation required".into())}
+ #[cfg(windows)]
+ {
+  use tauri::Manager;
+  let worker=app.clone();
+  tauri::async_runtime::spawn_blocking(move||{
+   let state=worker.state::<UpdateState>();
+   let session=worker.state::<std::sync::Arc<crate::media::InstallSession>>();
+   activate_portable(&state,&session,&version)
+  }).await.map_err(|e|e.to_string())??;
+  // The exact helper has acknowledged authorization and is waiting on
+  // this process. Exit only now, with USB writes reserved against entry.
+  app.exit(0);
+  Ok(())
+ }
+ #[cfg(not(windows))]
+ {let _=(app,version);Err("Use the native package manager to update this distribution".into())}
 }
 #[derive(Clone,Serialize)]
 pub(crate) struct UpdateProgress{received:u64,total:u64}

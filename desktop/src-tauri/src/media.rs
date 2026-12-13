@@ -1111,7 +1111,7 @@ impl Default for InstallStatus{
  fn default()->Self{Self{running:false,phase:"Idle".into(),completed:None,total:None,recovery_id:None,cancel_requested:false}}
 }
 #[derive(Default)]
-struct SessionState{review:Option<InstallReview>,status:InstallStatus,cancel:Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,closing:bool}
+struct SessionState{review:Option<InstallReview>,status:InstallStatus,cancel:Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,closing:bool,updating:bool}
 #[derive(Default)]
 pub(crate) struct InstallSession(std::sync::Mutex<SessionState>);
 impl InstallSession{
@@ -1119,12 +1119,18 @@ impl InstallSession{
  // Reserve before handing control to an updater or accepting a window close.
  pub(crate) fn reserve_shutdown(&self)->Result<(),String>{
   let mut state=self.0.try_lock().map_err(|_|"A USB operation is active; finish it before closing SPARK")?;
+  if state.updating{return Err("Application update handoff is in progress".into())}
   if state.status.running{return Err("Installation in progress; finish or pause before closing SPARK".into())}
   state.closing=true;Ok(())
  }
+ pub(crate) fn reserve_update_shutdown(&self)->Result<(),String>{
+  let mut state=self.0.try_lock().map_err(|_|"A USB operation is active")?;
+  if state.closing||state.status.running{return Err("SPARK is closing or a USB operation is active".into())}
+  state.closing=true;state.updating=true;Ok(())
+ }
  #[allow(dead_code)]
  pub(crate) fn release_shutdown(&self){
-  if let Ok(mut state)=self.0.lock(){state.closing=false;}
+  if let Ok(mut state)=self.0.lock(){state.closing=false;state.updating=false;}
  }
  fn remember(&self,review:InstallReview)->Result<(),String>{
   let mut s=self.0.lock().map_err(|_|"Installation session unavailable")?;

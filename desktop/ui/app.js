@@ -1619,8 +1619,9 @@ function presentAppUpdate(){
  const title=el("h2","SPARK update available");title.id="app-update-title";d.setAttribute("aria-labelledby",title.id);
  const versions=el("div");versions.className="app-update-versions";
  versions.append(el("span","Installed · "+info.current),el("strong","Available · "+info.available));
- const note=el("p","Prepare a verified update. Installation is not enabled in this development build.");note.setAttribute("role","status");
- const artifacts=Array.isArray(info.artifacts)?info.artifacts:[];
+ const note=el("p","Prepare a verified update.");note.setAttribute("role","status");
+ const automatic=info.canInstall===true;
+ const artifacts=(Array.isArray(info.artifacts)?info.artifacts:[]).filter(asset=>!automatic||asset.name==="SPARK-windows-x64.exe");
  const picker=el("select");picker.setAttribute("aria-label","Update distribution");
  const labels={"SPARK-windows-x64.exe":"Windows portable","SPARK-windows-x64-setup.exe":"Windows installer","SPARK-linux-amd64.deb":"Debian package"};
  for(const asset of artifacts){if(!Object.hasOwn(labels,asset.name))continue;const option=el("option",labels[asset.name]);option.value=asset.name;picker.append(option);}
@@ -1630,9 +1631,11 @@ function presentAppUpdate(){
  const later=el("button","Later"),copy=el("button","Copy release link"),download=el("button","Download");later.type=copy.type=download.type="button";download.className="primary-action";
  const Channel=window.__TAURI__?.core?.Channel;
  let working=false,staged=false;
- download.hidden=!picker.options.length||typeof Channel!=="function";
- if(download.hidden)note.textContent="No eligible signed update download is available. You can review the release manually.";
- function controls(){later.disabled=copy.disabled=picker.disabled=working;download.disabled=working;later.textContent=staged?"Discard":"Later";download.hidden=staged||!picker.options.length||typeof Channel!=="function";}
+ if(!automatic)note.textContent="Automatic installation is unavailable for this build or pending recovery state. Review the release manually.";
+ const install=el("button","Update and restart");install.type="button";install.className="primary-action";install.hidden=true;
+ download.hidden=!automatic||!picker.options.length||typeof Channel!=="function";
+ if(automatic&&download.hidden)note.textContent="No eligible signed update download is available. You can review the release manually.";
+ function controls(){later.disabled=copy.disabled=picker.disabled=working;download.disabled=install.disabled=working;later.textContent=staged?"Discard":"Later";download.hidden=!automatic||staged||!picker.options.length||typeof Channel!=="function";install.hidden=!automatic||!staged;}
  later.onclick=async()=>{
   if(working)return;
   if(!staged){d.close("later");return;}
@@ -1643,7 +1646,7 @@ function presentAppUpdate(){
  };
  copy.onclick=async()=>{if(working)return;copy.disabled=true;try{await invoke("copy_log_text",{text:info.release_url});note.textContent="Release link copied.";}catch(e){note.textContent="Could not copy the release link. "+String(e);}finally{copy.disabled=false;}};
  download.onclick=async()=>{
-  if(working||staged||!picker.value)return;
+  if(!automatic||working||staged||!picker.value)return;
   // The dialog itself is open; check operation state without the modal gate.
   if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
   working=true;controls();progress.hidden=false;progress.removeAttribute("value");note.textContent="Verifying publisher signature…";
@@ -1652,12 +1655,23 @@ function presentAppUpdate(){
    channel.onmessage=event=>{if(!working||!d.isConnected)return;const p=appUpdateProgress(event);if(!p)return;progress.max=p.total;progress.value=p.received;note.textContent=p.received===p.total?"Verifying downloaded bytes…":"Downloading · "+p.percent+"%";};
    const result=await invoke("prepare_app_update",{version:info.available,name:picker.value,progress:channel});
    if(result.phase!=="ready"||result.version!==info.available)throw Error("Unexpected preparation result");
-   staged=true;progress.hidden=true;note.textContent="Update downloaded and verified. Installation is not enabled yet. Discard to remove the temporary download.";
+   staged=true;progress.hidden=true;note.textContent="Update downloaded and verified. Update and restart will close SPARK and install the new version.";
   }catch(e){progress.hidden=true;note.textContent="Update preparation failed: "+String(e);}
   finally{working=false;controls();}
  };
+ install.onclick=async()=>{
+  if(!automatic||working||!staged)return;
+  if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
+  working=true;controls();note.textContent="Preparing verified replacement and restart…";
+  try{await invoke("install_app_update",{version:info.available,confirmed:true});note.textContent="Restarting SPARK…";}
+  catch(e){
+   note.textContent="Update could not start: "+String(e);
+   try{const status=await invoke("app_update_status");staged=status.phase==="ready";}catch{staged=false;}
+   working=false;controls();
+  }
+ };
  d.addEventListener("cancel",event=>{if(working||staged){event.preventDefault();if(!working)void later.onclick();}});
- actions.append(later,copy,download);d.append(title,versions,note,picker,progress,actions);document.body.append(d);
+ actions.append(later,copy,download,install);d.append(title,versions,note,picker,progress,actions);document.body.append(d);
  d.addEventListener("close",()=>{d.remove();appUpdatePromptOpen=false;},{once:true});
  d.showModal();later.focus();
 }
@@ -1668,6 +1682,7 @@ async function checkAppUpdate(manual=false){
  if(manual)$("app-update-status").textContent="Checking for updates…";
  try{
   const info=await invoke("check_app_update");
+  info.canInstall=await invoke("app_update_can_install").catch(()=>false);
   $("app-version").textContent=info.current;
   if(info.available&&info.release_url){appUpdatePending=info;queueAppUpdatePrompt();$("app-update-status").textContent="Version "+info.available+" is available.";}
   else if(manual)$("app-update-status").textContent="SPARK is up to date.";
