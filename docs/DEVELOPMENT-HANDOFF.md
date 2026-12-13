@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 3 Windows distribution foundation (2026-12-13)
+Native 49113724379 passed; Phase 2 portable implementation complete, production GUI/signing acceptance still pending. Phase 3 adds target-validated compile-time distribution marker enforcement in build.rs, separate NSIS overlay (per-user, publisher Nyx-Asteria, canonical icon), Windows distribution design and updated roadmap. Base bundle remains disabled; no installer built. Next isolated packaging workflow, installed update handoff, metadata/shortcuts/uninstall and data retention tests. No RC release/build.
+
 ## RC1 — Phase 2 helper authorization hardening (2026-12-13)
 Native 49111755739 passed, including signed isolated Windows success and rollback lifecycle. Added OS parent PID verification, restricted duplicate handle (do not close untrusted raw handle), canonical direct-child fixed local-data stage scope, bounded 75s private helper preauthorization watchdog, stable channel enforcement. Watchdog may leave evidence; no GUI termination. Cooperative same-user checks, not security sandbox. Native CI pending. Production-marked GUI dispatch and secret-backed signing deferred to packaging/physical acceptance, no release/build.
 

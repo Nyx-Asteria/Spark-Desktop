@@ -12,10 +12,10 @@ Owner approved: Test Pass 7 is the first release candidate, not another incremen
 - Remaining physical results not assumed; continue test pass matrix.
 
 ## 2. Self-updater
-Portable implementation and isolated signed Windows success/rollback regression are implemented; native run 69 passed. Silent release check, themed dialog, strict channels, publisher-signed download, explicit restart, USB shutdown reservation, helper transaction, health acknowledgement, rollback and bounded recovery/diagnostics are connected. Final helper authorization hardening is pending native validation. Installed Windows/Debian execution and distribution markers belong to phases 3/5; production signing, real GUI restart and user-data preservation acceptance remain release gates. Ambiguous/missing-executable recovery is manual.
+Portable implementation and isolated signed Windows success/rollback regression are implemented; native run 69 passed. Silent release check, themed dialog, strict channels, publisher-signed download, explicit restart, USB shutdown reservation, helper transaction, health acknowledgement, rollback and bounded recovery/diagnostics are connected. Final helper authorization hardening passed native run 70. Phase 2 portable implementation complete; production acceptance remains pending. Installed Windows/Debian execution and distribution markers belong to phases 3/5; production signing, real GUI restart and user-data preservation acceptance remain release gates. Ambiguous/missing-executable recovery is manual.
 
 ## 3. Windows distribution
-Installer plus portable, shortcuts/uninstall, metadata and icon. Define installer/updater interaction.
+In progress: explicit target-validated distribution build markers and separate NSIS installer configuration overlay. Per-user install baseline, Nyx-Asteria publisher and existing SPARK icon. Next: isolated packaging workflow, installer/updater handoff, shortcuts/uninstall and preservation validation. See WINDOWS-DISTRIBUTION.md.
 
 ## 4. Package signature and trust
 Agree verification scope, warnings vs hard integrity blockers, explicit trust override. Do not conflate checksum with signature authenticity. No silent trust bypass.

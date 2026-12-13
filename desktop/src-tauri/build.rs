@@ -1,4 +1,16 @@
 fn main() {
+    // A distribution is a compile-time property, never inferred from an
+    // executable's filename or installation directory. Keep unmarked dev
+    // builds ineligible for automatic application replacement.
+    println!("cargo:rerun-if-env-changed=SPARK_DISTRIBUTION");
+    if let Some(marker) = std::env::var_os("SPARK_DISTRIBUTION") {
+        let target = std::env::var("CARGO_CFG_TARGET_OS").expect("target OS");
+        let marker = marker.to_str().expect("ASCII distribution marker");
+        assert!(matches!((target.as_str(), marker),
+            ("windows", "portable") | ("windows", "installed") | ("linux", "debian")),
+            "SPARK_DISTRIBUTION is invalid for the target OS");
+        println!("cargo:rustc-env=SPARK_DISTRIBUTION={marker}");
+    }
     // One canonical SVG, rasterized deterministically for native OS resources.
     const SOURCE: &str = "../ui/spark.svg";
     println!("cargo:rerun-if-changed={SOURCE}");
