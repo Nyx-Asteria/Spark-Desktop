@@ -113,7 +113,7 @@ Keep release-specific requirements consistent with `mod.json`. SPARK reviews the
 
 The [official Core update example](examples/Open-HMG.update.manifest.json) shows the special fourth format separately because it isn’t valid in a third-party publisher manifest.
 
-Matching a filename isn’t the same as verifying the ZIP. SPARK still inspects the archive and checks its identity before transferring it.
+Matching a filename isn’t the same as verifying the ZIP. SPARK still inspects the archive and checks its identity before transferring it. A manifest cannot authenticate a package, supply trusted author keys, or bypass integrity checks. SPARK RC1 checks for signature material and warns if it is missing; HMG-API validates signatures and author trust. Test-key and release-key signature material receive the same transfer treatment. No manifest schema change is needed.
 
 ## Catalogs with more than one repository
 
