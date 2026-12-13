@@ -283,6 +283,23 @@ pub async fn prepare_app_update(app:tauri::AppHandle,state:tauri::State<'_,Updat
  }).await?;
  lease.finish(update)?;state.status()
 }
+// Export only the verified Debian artifact. No privilege escalation, shell
+// execution, or modification of package-manager-owned files.
+#[tauri::command]
+pub(crate) async fn export_debian_update(app:tauri::AppHandle,version:String)->Result<bool,String>{
+ if distribution()!=Distribution::Debian{return Err("Debian package export unavailable for this distribution".into())}
+ use tauri::Manager;
+ tauri::async_runtime::spawn_blocking(move||{
+  let state=app.state::<UpdateState>();
+  let guard=state.inner.lock().map_err(|_|"Update state unavailable")?;
+  let Preparation::Ready(update)=&*guard else{return Err("No verified update staged".into())};
+  if update.version!=version||update.asset.name!="SPARK-linux-amd64.deb"{return Err("Selected update is not the staged Debian package".into())}
+  update.verify()?;
+  let Some(folder)=rfd::FileDialog::new().set_title("Save verified Debian package to folder").pick_folder()else{return Ok(false)};
+  update.staged.export_debian(&folder)?;
+  Ok(true)
+ }).await.map_err(|e|e.to_string())?
+}
 #[tauri::command]
 pub fn app_update_status(state:tauri::State<'_,UpdateState>)->Result<PreparationStatus,String>{state.status()}
 #[tauri::command]
@@ -417,6 +434,26 @@ mod download {
  #[allow(dead_code)]
  impl StagedUpdate{
   pub(super) fn verify(&self)->Result<(),String>{verify(&self.directory.path().join("payload.part"),&self.asset)}
+  pub(super) fn export_debian(&self,folder:&Path)->Result<(),String>{
+   if self.asset.name!="SPARK-linux-amd64.deb"{return Err("Not a Debian package".into())}
+   let held=crate::destination::HeldDirectory::open(folder)?;
+   let target=held.path().join("SPARK-linux-amd64.deb");
+   let mut source=std::fs::File::open(self.directory.path().join("payload.part")).map_err(|e|e.to_string())?;
+   let mut temp=tempfile::NamedTempFile::new_in(held.path()).map_err(|e|e.to_string())?;
+   {
+    let mut writer=ExactWriter::new(temp.as_file_mut(),self.asset.size)?;
+    let mut buf=[0u8;65536];
+    loop{let n=source.read(&mut buf).map_err(|e|e.to_string())?;if n==0{break}writer.push(&buf[..n])?;}
+    writer.finish(&self.asset.sha256)?.sync_all().map_err(|e|e.to_string())?;
+   }
+   verify(temp.path(),&self.asset)?;
+   held.check()?;
+   temp.persist_noclobber(&target).map_err(|e|format!("Could not save package (existing files are preserved): {}",e.error))?;
+   held.check()?;
+   verify(&target,&self.asset)?;
+   #[cfg(unix)]held.file().sync_all().map_err(|e|e.to_string())?;
+   Ok(())
+  }
   #[cfg(windows)]
   pub(super) fn preserve(self)->std::path::PathBuf{self.directory.keep()}
  }
