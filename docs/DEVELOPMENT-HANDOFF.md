@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 confirmed rollback cleanup (2026-12-13)
+Native cancellation CI 49072726923 in progress at inspection. Restored old process now receives private token and is supervised for exact PID/version/hash UI ack before rollback receipt and verified sibling/reservation cleanup. Stage retained for diagnostics. Tests reject unknown candidate and modified failed file; successful cleanup preserves original. Abrupt cleanup interruption and signed real-process lifecycle tests pending. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 prepublication cancellation cleanup (2026-12-13)
 Native 49072256650, 49072397688 and frontend 49072397723 passed. Helper now cleans up exact unpublished candidate/reservation on invalid or broken handshake and original-process exit timeout, after validating signed stage, receipt, exact old/new identities and absent backup/failed siblings. Regression covers occupied backup, tampered candidate and successful cancellation. Abrupt termination/preparation failure/postpublication interruption still require recovery; signed real-process lifecycle remains untested. Native CI pending. No release/build.
 

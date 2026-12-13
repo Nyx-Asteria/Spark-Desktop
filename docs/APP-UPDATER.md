@@ -131,3 +131,7 @@ Registered distribution, automatic-install eligibility and explicit install IPC.
 ## Aborted prepublication transaction cleanup
 
 When the helper receives EOF, rejected authorization, a readiness/commit pipe error, or observes the original process exit timeout, it now attempts cancellation of an unpublished transaction. Cleanup requires the signed stage, matching receipt and reservation, exact old executable, no backup/failed sibling, and an absent or exact new candidate. Only the verified candidate and reservation are removed; unexpected files remain untouched. The stage remains retained. Abrupt helper termination, failures before transaction preparation completes, and postpublication interrupted states still require explicit recovery. Native CI pending; previous native 59/60 and frontend 94 passed. No release build.
+
+## Confirmed rollback cleanup
+
+Restored previous SPARK now receives the private restart token and is supervised for up to 60 seconds with exact PID, original executable hash and helper build version. After its actual UI acknowledgement, a rolled-back receipt is persisted and verified backup/failed siblings and reservation are removed. Signed staged payload and receipts remain for inspection. Missing/tampered siblings or failed restart retain evidence and block another automatic update. Tests exercise exact cleanup and rejection of unexpected candidate and modified failed image. Abrupt interruption during cleanup remains review-required; real Windows signed lifecycle testing pending.

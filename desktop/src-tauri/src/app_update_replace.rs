@@ -148,9 +148,26 @@ pub(crate) fn rollback_published(current:&Path,backup:&Path,failed:&Path,old:&Id
  restore_missing(current,backup,old)?;
  Ok(())
 }
+pub(crate) fn cleanup_restored(current:&Path,candidate:&Path,backup:&Path,failed:&Path,old:&Identity,new:&Identity)->Result<(),String>{
+ if current.parent()!=candidate.parent()||current.parent()!=backup.parent()||current.parent()!=failed.parent()||current==candidate||current==backup||current==failed||candidate==backup||candidate==failed||backup==failed||old==new{return Err("Invalid rollback cleanup layout".into())}
+ require(current,old)?;require_absent(candidate)?;require(backup,old)?;require(failed,new)?;
+ fs::remove_file(failed).map_err(|e|e.to_string())?;
+ require(current,old)?;require(backup,old)?;
+ fs::remove_file(backup).map_err(|e|e.to_string())?;
+ require(current,old)
+}
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn restored_cleanup_requires_exact_rollback_files(){
+  let d=tempfile::tempdir().unwrap();let current=d.path().join("SPARK.exe");let candidate=d.path().join("SPARK.next");let backup=d.path().join("SPARK.previous");let failed=d.path().join("SPARK.failed");
+  fs::write(&current,b"old").unwrap();fs::write(&backup,b"old").unwrap();fs::write(&failed,b"new").unwrap();
+  let old=identity(&current).unwrap();let new=identity(&failed).unwrap();
+  fs::write(&candidate,b"unknown").unwrap();assert!(cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).is_err());assert!(backup.exists()&&failed.exists());
+  fs::remove_file(&candidate).unwrap();fs::write(&failed,b"tampered").unwrap();assert!(cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).is_err());assert!(backup.exists());
+  fs::write(&failed,b"new").unwrap();cleanup_restored(&current,&candidate,&backup,&failed,&old,&new).unwrap();
+  assert_eq!(identity(&current).unwrap(),old);assert!(!backup.exists()&&!failed.exists());
+ }
  #[test]fn publication_preserves_exact_old_bytes(){
   let d=tempfile::tempdir().unwrap();let current=d.path().join("SPARK.exe");let candidate=d.path().join("SPARK.next");let backup=d.path().join("SPARK.previous");
   fs::write(&current,b"old executable").unwrap();fs::write(&candidate,b"new executable").unwrap();

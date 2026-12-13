@@ -191,9 +191,37 @@ impl PortableTransaction{
  fn restart_previous(&self)->Result<(),String>{
   use std::process::{Command,Stdio};
   let mut child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+  use crate::app_update_health::{Acknowledgement,Decision,Supervision};
+  use std::{sync::mpsc,time::Duration};
+  let pid=child.id();
   let mut input=child.stdin.take().ok_or("Missing rollback restart pipe")?;
-  crate::app_update_helper::write_frame(&mut input,&self.handoff.record.token)?;
-  Ok(())
+  let output=child.stdout.take().ok_or("Missing rollback health pipe")?;
+  let token=self.handoff.record.token.clone();
+  let expected=token.clone();
+  let (tx,rx)=mpsc::sync_channel(1);
+  std::thread::spawn(move||{
+   let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
+   let _=tx.send(result);
+  });
+  let mut supervisor=Supervision::new(child,Duration::from_secs(60))?;
+  let mut acknowledged=false;
+  loop{
+   if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected,env!("CARGO_PKG_VERSION"),&self.handoff.record.old.sha256,pid);}
+   match supervisor.observe(acknowledged){
+    Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
+    Decision::Accept=>return self.finalize_rollback(),
+    _=>return Err("Previous executable restored but restart not confirmed; recovery files retained".into()),
+   }
+  }
+ }
+ #[cfg(windows)]
+ fn finalize_rollback(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  self.receipt.save(&self.handoff.directory.path().join("rolled-back.json"))?;
+  replace::cleanup_restored(&self.current,&self.candidate,&self.backup,&self.failed,old,new)?;
+  self.check()?;
+  fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|e.to_string())
  }
  // Called only after the exact restarted child acknowledged readiness.
  // Leave the signed stage and acceptance record for subsequent recovery
