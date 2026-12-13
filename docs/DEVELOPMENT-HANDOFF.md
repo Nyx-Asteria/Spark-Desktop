@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 helper launch and receiver implementation (2026-12-12)
+Native CI 49066575671 and 49066704443 passed. Added internal Windows helper launch and receive: verified copy of running image in owned stage, fixed argument, piped stdin/stdout, terminate/reap exact child on negotiation failure, derive stage from own image, validate signed handoff, compare helper/original identities, prepare transaction before readiness. No CLI entrypoint or IPC activation yet. Private parent-channel authentication before raw handle adoption, explicit publication authorization, interprocess destination lock, stage lifetime and cleanup, restart/health acknowledgement remain necessary. No live execution tested; CI pending. No release/build.
+
 ## RC1 — Phase 2 private helper handshake transport (2026-12-12)
 Native CI 49066482329 passed; handle-transfer CI 49066575671 pending at inspection. Added app_update_helper.rs bounded framed request/ready protocol and Windows parent-side negotiation through child stdin/stdout with restricted handle transfer and 30-second readiness timeout. Tests for malformed/truncated frames and mismatched response. Actual helper spawn, receiver, error cleanup and readiness-to-exit wiring not implemented; no production execution. Native CI pending. No release/build.
 

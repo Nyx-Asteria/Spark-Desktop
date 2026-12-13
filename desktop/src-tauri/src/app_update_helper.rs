@@ -48,6 +48,50 @@ pub(crate) fn negotiate(child:&mut std::process::Child,token:String)->Result<(),
  if !ready.matches(&request,child.id())||child.try_wait().map_err(|e|e.to_string())?.is_some(){return Err("Helper readiness rejected".into())}
  Ok(())
 }
+// Prepare the helper by copying the currently running image to the owned
+// stage, never launching the downloaded image as the replacement helper.
+#[cfg(windows)]
+pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<std::process::Child,String>{
+ use std::process::{Command,Stdio};
+ use crate::app_update_replace as replace;
+ let held=crate::destination::HeldDirectory::open(stage)?;
+ let original=std::env::current_exe().map_err(|e|e.to_string())?;
+ let identity=replace::identity(&original)?;
+ let helper=held.path().join("spark-update-helper.exe");
+ replace::copy_candidate(&original,&helper,&identity)?;
+ held.check()?;
+ if replace::identity(&helper)?!=identity{return Err("Helper image changed".into())}
+ let mut child=Command::new(&helper).arg("--spark-update-helper")
+  .current_dir(held.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+  .spawn().map_err(|e|e.to_string())?;
+ if let Err(error)=negotiate(&mut child,token){
+  // Do not kill the original application. Only reap our exact child.
+  let cleanup=child.kill().and_then(|_|child.wait());
+  return Err(match cleanup{Ok(_)=>error,Err(e)=>format!("{error}; helper cleanup unconfirmed: {e}")});
+ }
+ Ok(child)
+}
+// Receiver uses the copied helper's own directory, never a request path.
+// A successful return has prepared a transaction but has not replaced
+// anything. The production entrypoint is deliberately not enabled yet.
+#[cfg(windows)]
+pub(crate) fn receive(input:impl Read,output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
+ use std::os::windows::io::{OwnedHandle,FromRawHandle};
+ let request:Request=read_frame(input)?;
+ request.validate()?;
+ let executable=std::env::current_exe().map_err(|e|e.to_string())?;
+ if executable.file_name().and_then(|n|n.to_str())!=Some("spark-update-helper.exe"){return Err("Unexpected helper image name".into())}
+ let stage=executable.parent().ok_or("Missing helper stage")?;
+ let handoff=crate::app_update_handoff::ValidatedHandoff::open(stage,&request.token)?;
+ // This numeric value is valid only in this process's handle table.
+ // The private parent pipe is the intended source of the duplicated handle.
+ let handle=unsafe{OwnedHandle::from_raw_handle(request.handle as *mut std::ffi::c_void)};
+ let original=crate::app_update_process::OriginalProcess::new(handle,request.parent_pid)?;
+ if crate::app_update_replace::identity(&executable)?!=crate::app_update_replace::identity(&original.image_path()?)?{return Err("Helper image differs from original".into())}
+ let transaction=crate::app_update_handoff::PortableTransaction::prepare_for_process(handoff,&original)?;
+ write_frame(output,&Ready{schema:1,token:request.token,helper_pid:std::process::id()})?;
+ Ok((original,transaction))
+}
 #[cfg(test)]
 mod tests{
  use super::*;
