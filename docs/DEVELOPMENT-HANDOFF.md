@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 integrated helper restart and supervision (2026-12-12)
+Authorization CI 49067543265 passed; reservation CI 49067697503 pending at inspection. Connected internal run_authorized -> receive -> bounded process wait/publication -> restart_and_supervise. New image launched via verified destination with private health pipes, exact child supervision, rollback and previous image restart on spawn failure/observed early exit, preserve backup on live timeout. Added locally derived health acknowledgement constructor. No main dispatch or parent IPC yet; native/UI readiness, stage lifetime, cleanup and single-instance coordination remain required. No live update or release/build. Native CI pending.
+
 ## RC1 — Phase 2 destination reservation and commit acknowledgement (2026-12-12)
 Native launch CI 49067456927 passed; authorization 49067543265 pending at inspection. Added persistent exclusive create-new destination reservation, token readback on transaction checks, held file; second matching commit acknowledgement over retained pipes, bounded parent wait and exact-child cleanup on failure. No automatic marker reclamation, no app-wide single-instance exclusion, no production activation. Failed prepare may leave marker requiring review. Next native readiness/restart and parent activation, packaging/signing integration. Native CI pending. No release/build.
 

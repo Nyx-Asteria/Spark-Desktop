@@ -134,6 +134,14 @@ pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate:
  write_frame(&mut output,&Ready{schema:1,token:request.token,helper_pid})?;
  Ok((original,transaction))
 }
+// Internal helper lifecycle. Deliberately not dispatched from main until
+// the parent stage lifetime and native/UI readiness integration are ready.
+#[cfg(windows)]
+pub(crate) fn run_authorized()->Result<(),String>{
+ let (original,transaction)=receive(std::io::stdin().lock(),std::io::stdout().lock())?;
+ transaction.wait_and_publish(&original,std::time::Duration::from_secs(60))?;
+ transaction.restart_and_supervise()
+}
 #[cfg(test)]
 mod tests{
  use super::*;

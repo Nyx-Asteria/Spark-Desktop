@@ -36,6 +36,11 @@ impl Supervision{
 #[serde(deny_unknown_fields)]
 pub(crate) struct Acknowledgement{schema:u32,token:String,version:String,sha256:String,pid:u32}
 impl Acknowledgement{
+ pub(crate) fn current(token:String)->Result<Self,String>{
+  let path=std::env::current_exe().map_err(|e|e.to_string())?;
+  let identity=crate::app_update_replace::identity(&path)?;
+  Ok(Self{schema:1,token,version:env!("CARGO_PKG_VERSION").into(),sha256:identity.sha256,pid:std::process::id()})
+ }
  pub(crate) fn matches(&self,token:&str,version:&str,sha256:&str,pid:u32)->bool{
   self.schema==1&&token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))&&self.token==token&&self.version==version&&self.sha256==sha256&&self.pid==pid&&pid!=0
  }

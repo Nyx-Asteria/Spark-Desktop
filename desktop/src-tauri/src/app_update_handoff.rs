@@ -133,6 +133,51 @@ impl PortableTransaction{
   replace::rollback_published(&self.current,&self.backup,&self.failed,old,new)?;
   self.destination.check()
  }
+ // Restart only the verified published image, never a path from IPC.
+ #[cfg(windows)]
+ pub(crate) fn restart_and_supervise(&self)->Result<(),String>{
+  use crate::app_update_health::{Acknowledgement,Decision,Supervision};
+  use std::{process::{Command,Stdio},sync::mpsc,time::Duration};
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  if self.recovery_state()?!=replace::Recovery::NewPublished{return Err("Replacement is not fully published".into())}
+  let token=self.handoff.record.token.clone();
+  let mut child=match Command::new(&self.current).arg("--spark-update-health")
+   .current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn(){
+    Ok(child)=>child,
+    Err(error)=>{
+     self.rollback_after_exit()?;
+     if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
+     Command::new(&self.current).current_dir(self.destination.path()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+     return Err(format!("Updated executable failed to launch; previous version restarted: {error}"))
+    }
+   };
+  let pid=child.id();
+  let mut input=child.stdin.take().ok_or("Missing health input")?;
+  let output=child.stdout.take().ok_or("Missing health output")?;
+  let (tx,rx)=mpsc::sync_channel(1);
+  let expected_token=token.clone();
+  std::thread::spawn(move||{
+   let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
+   let _=tx.send(result);
+  });
+  let mut supervisor=Supervision::new(child,Duration::from_secs(60))?;
+  let mut acknowledged=false;
+  loop{
+   if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected_token,self.receipt.version(),&new.sha256,pid);}
+   match supervisor.observe(acknowledged){
+    Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
+    Decision::Accept=>return Ok(()),
+    Decision::RollbackAfterExit=>{
+     self.rollback_after_exit()?;
+     if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
+     Command::new(&self.current).current_dir(self.destination.path()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+     return Err("Updated SPARK exited before startup confirmation; previous version restarted".into())
+    }
+    Decision::ReviewRequired=>return Err("Startup not confirmed; previous executable retained for recovery".into()),
+   }
+  }
+ }
  pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))
  }
