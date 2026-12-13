@@ -135,3 +135,7 @@ When the helper receives EOF, rejected authorization, a readiness/commit pipe er
 ## Confirmed rollback cleanup
 
 Restored previous SPARK now receives the private restart token and is supervised for up to 60 seconds with exact PID, original executable hash and helper build version. After its actual UI acknowledgement, a rolled-back receipt is persisted and verified backup/failed siblings and reservation are removed. Signed staged payload and receipts remain for inspection. Missing/tampered siblings or failed restart retain evidence and block another automatic update. Tests exercise exact cleanup and rejection of unexpected candidate and modified failed image. Abrupt interruption during cleanup remains review-required; real Windows signed lifecycle testing pending.
+
+## Persistent helper outcome diagnostics
+
+Authorized helper records a bounded schema-1 outcome.json in its validated retained stage after publication failure or completion of restart supervision. Contains target version, terminal phase and success flag, not token, filesystem paths or raw OS errors. Exclusive create prevents overwriting an earlier outcome. Acceptance/rollback receipts remain the authoritative transaction evidence; diagnostics are best effort and cannot change update result. Errors before authorized transaction acquisition and abrupt process death may lack an outcome. UI recovery reporting and signed process-level validation remain outstanding.

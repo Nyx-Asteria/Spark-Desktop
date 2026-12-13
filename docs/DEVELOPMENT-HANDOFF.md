@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 persistent helper outcome diagnostics (2026-12-13)
+Native cancellation 49072726923 passed; rollback 49072860097 pending at inspection. Authorized helper writes bounded exclusive outcome.json in validated stage after publication failure or restart completion, target version/phase/success only; no tokens/paths/raw errors. Best effort, never substitutes for receipt validation. Preauthorization failure/abrupt death can lack outcome; UI recovery reporting and signed real-process regression remain. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 confirmed rollback cleanup (2026-12-13)
 Native cancellation CI 49072726923 in progress at inspection. Restored old process now receives private token and is supervised for exact PID/version/hash UI ack before rollback receipt and verified sibling/reservation cleanup. Stage retained for diagnostics. Tests reject unknown candidate and modified failed file; successful cleanup preserves original. Abrupt cleanup interruption and signed real-process lifecycle tests pending. Native CI pending. No release/build.
 

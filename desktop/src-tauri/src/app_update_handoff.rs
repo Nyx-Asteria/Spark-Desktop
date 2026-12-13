@@ -251,6 +251,15 @@ impl PortableTransaction{
   self.check()?;
   fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|e.to_string())
  }
+ // Persist a bounded, non-secret terminal outcome in the validated stage.
+ // Never serialize tokens, arbitrary paths or raw OS error strings.
+ pub(crate) fn record_outcome(&self,phase:&str,success:bool)->Result<(),String>{
+  self.handoff.directory.check()?;
+  let path=self.handoff.directory.path().join("outcome.json");
+  let mut file=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
+  serde_json::to_writer(&mut file,&serde_json::json!({"schema":1,"version":self.receipt.version(),"phase":phase,"success":success})).map_err(|e|e.to_string())?;
+  file.flush().and_then(|_|file.sync_all()).map_err(|e|e.to_string())
+ }
  pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))
  }

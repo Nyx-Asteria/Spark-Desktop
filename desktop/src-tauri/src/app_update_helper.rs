@@ -162,8 +162,13 @@ pub(crate) fn run_authorized()->Result<(),String>{
  // Hold the gate through publication, restart, and rollback.
  let _gate=crate::app_update_process::InstanceLease::update_gate()?;
  let (original,transaction)=receive(std::io::stdin().lock(),std::io::stdout().lock())?;
- transaction.wait_and_publish(&original,std::time::Duration::from_secs(60))?;
- transaction.restart_and_supervise()
+ if let Err(error)=transaction.wait_and_publish(&original,std::time::Duration::from_secs(60)){
+  let _=transaction.record_outcome("publication",false);
+  return Err(error)
+ }
+ let result=transaction.restart_and_supervise();
+ let _=transaction.record_outcome("restart",result.is_ok());
+ result
 }
 #[cfg(test)]
 mod tests{
