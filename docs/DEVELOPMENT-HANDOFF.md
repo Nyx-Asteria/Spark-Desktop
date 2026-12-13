@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 local staging and preparation IPC (2026-12-12)
+Signed pipeline native CI 49032133915 passed. Added app-local ApplicationUpdates unique temp stages, held directory identity checks, native single-preparation lease, status/discard IPC, throttled Tauri byte progress channel. No arbitrary URL/path input, no executable replacement. Tests for scoped unique stages and failure/overlap lease. Native CI pending. Frontend not wired yet; preparation only, no claim of USB mutual exclusion for replacement. Crash leftovers intentionally preserved pending recovery policy. Next themed progress UI and native execution exclusion, then platform packaging/replacement. 1.1 feature requests deferred by owner; keep RC scope. No release/build.
+
 ## RC1 — Phase 2 native signed download pipeline (2026-12-12)
 Native provisioning CI 49031103075 passed. Added same-release .sig selection with exact 88/89-byte bounds, digest verification, shared HTTPS redirect policy, fresh native version/asset review, publisher authentication before payload transfer, owned AuthorizedUpdate with signature and staged byte re-verification. Tests for absent/duplicate/malformed sidecars, wrong displayed version and unsupported platform asset. Native CI pending. No IPC or execution yet; next app-local staging and UI progress, then native update/USB mutual exclusion and platform replacement. Actual secret-backed signing remains untested; release workflow integration in packaging phase. No release/build.
 

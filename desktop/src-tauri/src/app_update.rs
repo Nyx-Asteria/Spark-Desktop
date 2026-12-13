@@ -115,15 +115,73 @@ impl AuthorizedUpdate{
  }
 }
 #[allow(dead_code)]
-async fn prepare_authorized_update(version:&str,name:&str,progress:impl FnMut(u64,u64)+Send)->Result<AuthorizedUpdate,String>{
+async fn prepare_authorized_update(base:&std::path::Path,version:&str,name:&str,progress:impl FnMut(u64,u64)+Send)->Result<AuthorizedUpdate,String>{
  let current=Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e|e.to_string())?;
  let (asset,sig)=reviewed_assets(&current,&fetch_releases().await?,version,name)?;
  let encoded=fetch_signature(&sig).await?;
  signature::verify_publisher(version,&asset,&encoded)?;
- let staged=download::stage(asset.clone(),progress).await?;
+ let staged=download::stage(base,asset.clone(),progress).await?;
  let authorized=AuthorizedUpdate{version:version.into(),asset,signature:encoded,staged};
  authorized.verify()?;Ok(authorized)
 }
+// One owned preparation at a time. The state contains no execution command.
+#[derive(Default)]
+pub(crate) struct UpdateState{
+ inner:std::sync::Mutex<Preparation>,
+}
+#[derive(Default)]
+enum Preparation{#[default] Idle,Preparing,Ready(AuthorizedUpdate)}
+#[derive(Serialize)]
+pub(crate) struct PreparationStatus{phase:&'static str,version:Option<String>}
+impl UpdateState{
+ fn begin(&self)->Result<PreparationLease<'_>,String>{
+  let mut state=self.inner.lock().map_err(|_|"Update state unavailable")?;
+  if !matches!(*state,Preparation::Idle){return Err("An update is already being prepared or staged".into())}
+  *state=Preparation::Preparing;Ok(PreparationLease{state:self,finished:false})
+ }
+ fn status(&self)->Result<PreparationStatus,String>{
+  let state=self.inner.lock().map_err(|_|"Update state unavailable")?;
+  Ok(match &*state{
+   Preparation::Idle=>PreparationStatus{phase:"idle",version:None},
+   Preparation::Preparing=>PreparationStatus{phase:"preparing",version:None},
+   Preparation::Ready(update)=>PreparationStatus{phase:"ready",version:Some(update.version.clone())},
+  })
+ }
+ fn discard(&self)->Result<(),String>{
+  let mut state=self.inner.lock().map_err(|_|"Update state unavailable")?;
+  if matches!(*state,Preparation::Preparing){return Err("Update preparation is still running".into())}
+  *state=Preparation::Idle;Ok(())
+ }
+}
+struct PreparationLease<'a>{state:&'a UpdateState,finished:bool}
+impl PreparationLease<'_>{
+ fn finish(mut self,update:AuthorizedUpdate)->Result<(),String>{
+  let mut state=self.state.inner.lock().map_err(|_|"Update state unavailable")?;
+  *state=Preparation::Ready(update);self.finished=true;Ok(())
+ }
+}
+impl Drop for PreparationLease<'_>{
+ fn drop(&mut self){if !self.finished{if let Ok(mut state)=self.state.inner.lock(){if matches!(*state,Preparation::Preparing){*state=Preparation::Idle;}}}}
+}
+#[derive(Clone,Serialize)]
+pub(crate) struct UpdateProgress{received:u64,total:u64}
+#[tauri::command]
+pub async fn prepare_app_update(app:tauri::AppHandle,state:tauri::State<'_,UpdateState>,version:String,name:String,progress:tauri::ipc::Channel<UpdateProgress>)->Result<PreparationStatus,String>{
+ use tauri::Manager;
+ let lease=state.begin()?;
+ let base=app.path().app_local_data_dir().map_err(|e|e.to_string())?.join("ApplicationUpdates");
+ let mut last=std::time::Instant::now();
+ let update=prepare_authorized_update(&base,&version,&name,move |received,total|{
+  if received==0||received==total||last.elapsed()>=std::time::Duration::from_millis(100){
+   let _=progress.send(UpdateProgress{received,total});last=std::time::Instant::now();
+  }
+ }).await?;
+ lease.finish(update)?;state.status()
+}
+#[tauri::command]
+pub fn app_update_status(state:tauri::State<'_,UpdateState>)->Result<PreparationStatus,String>{state.status()}
+#[tauri::command]
+pub fn discard_app_update(state:tauri::State<'_,UpdateState>)->Result<(),String>{state.discard()}
 // Publisher authorization binds the exact release version, platform artifact,
 // byte count and SHA-256, independently of GitHub's metadata. Production
 // trust is anchored to the owner-provisioned public key.
@@ -201,6 +259,16 @@ mod download {
    self.writer.flush().map_err(|e|e.to_string())?;Ok(self.writer)
   }
  }
+ fn local_stage(base:&Path)->Result<tempfile::TempDir,String>{
+  // Base comes only from Tauri's app-local data directory, not frontend,
+  // TEMP environment selection, executable location or USB destination.
+  std::fs::create_dir_all(base).map_err(|e|e.to_string())?;
+  let parent=crate::destination::HeldDirectory::open(base)?;
+  let dir=tempfile::Builder::new().prefix("spark-app-update-").tempdir_in(parent.path()).map_err(|e|e.to_string())?;
+  let child=crate::destination::HeldDirectory::open(dir.path())?;
+  if !parent.same_volume(&child){return Err("Update stage crosses filesystem boundary".into())}
+  parent.check()?;child.check()?;Ok(dir)
+ }
  fn verify(path:&Path,asset:&UpdateArtifact)->Result<(),String>{
   let meta=std::fs::symlink_metadata(path).map_err(|e|e.to_string())?;
   if !meta.is_file()||meta.file_type().is_symlink()||meta.len()!=asset.size{return Err("Staged update file type or size mismatch".into())}
@@ -219,8 +287,9 @@ mod download {
  // Only called with an asset obtained from native official release discovery.
  // No user-provided URLs, destinations or executable filenames are accepted.
  #[allow(dead_code)]
- pub(super) async fn stage(asset:UpdateArtifact,mut progress:impl FnMut(u64,u64)+Send)->Result<StagedUpdate,String>{
-  let dir=tempfile::Builder::new().prefix("spark-app-update-").tempdir().map_err(|e|e.to_string())?;
+ pub(super) async fn stage(base:&Path,asset:UpdateArtifact,mut progress:impl FnMut(u64,u64)+Send)->Result<StagedUpdate,String>{
+  let dir=local_stage(base)?;
+  let held=crate::destination::HeldDirectory::open(dir.path())?;
   let client=super::asset_client()?;
   let mut response=client.get(&asset.url).send().await.map_err(|e|e.to_string())?;
   if !response.status().is_success(){return Err(format!("Update asset HTTP {}",response.status()))}
@@ -230,10 +299,10 @@ mod download {
   let mut writer=ExactWriter::new(file,asset.size)?;
   progress(0,asset.size);
   while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())?{
-   let done=writer.push(&chunk)?;progress(done,asset.size);
+   held.check()?;let done=writer.push(&chunk)?;progress(done,asset.size);
   }
   let file=writer.finish(&asset.sha256)?;file.sync_all().map_err(|e|e.to_string())?;drop(file);
-  let staged=StagedUpdate{directory:dir,asset};staged.verify()?;Ok(staged)
+  held.check()?;drop(held);let staged=StagedUpdate{directory:dir,asset};staged.verify()?;Ok(staged)
  }
  #[cfg(test)]
  mod tests{
@@ -247,6 +316,14 @@ mod download {
   #[test]fn oversize_rejected_before_write(){
    assert!(ExactWriter::new(Vec::new(),0).is_err());assert!(ExactWriter::new(Vec::new(),MAX_ARTIFACT+1).is_err());
    let mut w=ExactWriter::new(Vec::new(),3).unwrap();w.push(b"ab").unwrap();assert!(w.push(b"cd").is_err());assert_eq!(w.writer,b"ab");
+  }
+  #[test]fn local_stage_is_unique_and_scoped(){
+   let root=tempfile::tempdir().unwrap();let base=root.path().join("app-data");
+   let a=local_stage(&base).unwrap();let b=local_stage(&base).unwrap();
+   assert_eq!(a.path().parent(),Some(base.as_path()));assert_ne!(a.path(),b.path());
+   let path=a.path().to_owned();drop(a);assert!(!path.exists());assert!(b.path().exists());
+   let file=root.path().join("not-directory");std::fs::write(&file,b"keep").unwrap();
+   assert!(local_stage(&file).is_err());assert_eq!(std::fs::read(file).unwrap(),b"keep");
   }
   #[test]fn readback_detects_tampering_and_drop_cleans_stage(){
    let dir=tempfile::tempdir().unwrap();let path=dir.path().join("payload.part");std::fs::write(&path,b"hello").unwrap();
@@ -293,6 +370,14 @@ mod tests{
   release.assets[1].size=90;assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1",name).is_err());
   release.assets[1]=make(&sig,89);release.assets.push(make(&sig,89));
   assert!(reviewed_assets(&current,std::slice::from_ref(&release),"1.0.1",name).is_err());
+ }
+ #[test]fn preparation_lease_resets_after_failure_and_excludes_overlap(){
+  let state=UpdateState::default();
+  assert_eq!(state.status().unwrap().phase,"idle");
+  let lease=state.begin().unwrap();assert_eq!(state.status().unwrap().phase,"preparing");
+  assert!(state.begin().is_err());assert!(state.discard().is_err());
+  drop(lease);assert_eq!(state.status().unwrap().phase,"idle");
+  assert!(state.begin().is_ok());assert!(state.discard().is_ok());
  }
  #[test]fn empty_catalog_is_not_an_update(){assert_eq!(check("1.0.0",&[]),None);}
 }
