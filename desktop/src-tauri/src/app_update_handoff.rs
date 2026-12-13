@@ -73,7 +73,12 @@ pub(crate) struct PortableTransaction{
  receipt:Receipt,
 }
 impl PortableTransaction{
- pub(crate) fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
+ #[cfg(windows)]
+ pub(crate) fn prepare_for_process(handoff:ValidatedHandoff,process:&crate::app_update_process::OriginalProcess)->Result<Self,String>{
+  // Destination comes from the OS process handle, never a launch argument.
+  Self::prepare(handoff,&process.image_path()?)
+ }
+ fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
   if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")){
    return Err("Expected absolute SPARK.exe location".into())
   }
@@ -101,7 +106,12 @@ impl PortableTransaction{
  }
  // Call only after the exact old process is observed exited, with exclusive
  // ownership of the destination. No caller-controlled boolean is exposed.
- pub(crate) fn publish_after_exit(&self)->Result<(),String>{
+ #[cfg(windows)]
+ pub(crate) fn wait_and_publish(&self,process:&crate::app_update_process::OriginalProcess,timeout:std::time::Duration)->Result<(),String>{
+  if !process.wait(timeout)?{return Err("Original SPARK process did not exit; replacement withheld".into())}
+  self.publish_after_exit()
+ }
+ fn publish_after_exit(&self)->Result<(),String>{
   self.check()?;
   let (old,new)=self.receipt.identities();
   if self.receipt.classify(&self.current,&self.candidate,&self.backup)!=replace::Recovery::OriginalIntact{return Err("Unexpected replacement state".into())}

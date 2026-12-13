@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 restricted handle transfer and process-bound destination (2026-12-12)
+Native transaction CI 49066369196 passed. Process wait CI 49066482329 in progress at inspection. Added DuplicateHandle current process -> exact spawned Child, least access SYNCHRONIZE|QUERY_LIMITED_INFORMATION, non-inheritable; QueryFullProcessImageNameW derives actual original executable path. Coordinator prepare_for_process and wait_and_publish, raw publication private. No helper launch/entrypoint or transport of remote handle value yet; interprocess exclusion and readiness handshake still pending. Windows API integration not physically validated. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 Windows process wait (2026-12-12)
 Native coordinated transaction CI 49066369196 in progress at inspection. Added app_update_process.rs Windows owned process handle synchronization, GetProcessId consistency check, bounded WaitForSingleObject, no PID reopen/termination. Tests cover bounds and Windows real child exit. Handle duplication/transport, helper entrypoint and publication wiring remain outstanding; no execution IPC. Native CI pending. No release/build.
 

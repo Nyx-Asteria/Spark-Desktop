@@ -79,3 +79,7 @@ ValidatedHandoff now feeds a single PortableTransaction that checks the original
 ## Windows process-exit synchronization
 
 Added a Windows owned process-handle wrapper with PID consistency checking and bounded WaitForSingleObject. It does not reopen processes by PID or terminate them. The helper must receive a duplicated handle with SYNCHRONIZE and process-query rights from the authenticated parent handoff; that transport and helper entrypoint are not implemented yet. Timeout or wait failure must prevent publication. Windows-only test waits on a real short-lived child process; portable test covers timeout bounds. No execution path enabled.
+
+## Windows handle transfer and process-derived destination
+
+Added a restricted DuplicateHandle operation that transfers the current process handle directly into an already spawned child (SYNCHRONIZE and limited process query only, non-inheritable). The destination executable path can now be derived from QueryFullProcessImageNameW on that exact handle, rather than a caller-supplied path. The portable coordinator exposes a bounded wait-and-publish method; raw publication is private. The transport for the remote handle value, helper spawn/entrypoint, authenticated readiness handshake, and interprocess exclusion still need implementation. Windows validation pending. No updater execution enabled.
