@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 3 portable-first scope (2026-12-13)
+Owner questioned need for installer; prioritizing portable Windows x64 for 1.0 rather than second update mechanism. Package script defaults to portable only; optional -IncludeInstaller preserves unvalidated NSIS scaffold, manual validation workflow no longer installs Tauri CLI. Roadmap/docs updated; installer delivery and updater deferred pending demand, not marked complete. Actual release-mode packaging and production signed GUI acceptance pending. Scarlet is Windows 11 main home PC/media and Gitea server; prefer Emerald Windows VM for risky tests. No commands needed, no build dispatched.
+
 ## RC1 — Phase 3 separate Windows packaging automation (2026-12-13)
 Prior build.rs-only commit did not trigger native CI (path filters). Added PowerShell explicit packaging script and manual-only validation workflow, separate portable/installed target roots and markers, canonical names/checksums, no upload/signing/release. Not dispatched: owner requested no premature physical builds. CLI/NSIS validation pending. Owner hardware: Emerald work PC Debian Forky, i7 10th gen/64GB DDR4/2080 Super; Windows VM previously used. Raven Asus Debian Forky; Scarlet AMD 9900X/9070 XT/32GB DDR5; Ivory M1 Mac mini base. No commands required yet. Next installed update integration.
 

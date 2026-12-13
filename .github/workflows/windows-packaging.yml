@@ -13,9 +13,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Resolve dependencies
         run: cargo generate-lockfile --manifest-path desktop/src-tauri/Cargo.toml
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version '^2' --locked
-      - name: Package separate distributions
+      - name: Package portable distribution
         shell: pwsh
         run: ./desktop/scripts/package-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/spark-packaging-validation"
       - name: Verify checksums
