@@ -1629,7 +1629,9 @@ function presentAppUpdate(){
  versions.append(el("span","Installed · "+info.current),el("strong","Available · "+info.available));
  const note=el("p","Prepare a verified update.");note.setAttribute("role","status");
  const automatic=info.canInstall===true;
- const artifacts=(Array.isArray(info.artifacts)?info.artifacts:[]).filter(asset=>!automatic||asset.name==="SPARK-windows-x64.exe");
+ const debian=info.distribution==="debian"&&!info.recovery?.needs_review;
+ const downloadable=automatic||debian;
+ const artifacts=(Array.isArray(info.artifacts)?info.artifacts:[]).filter(asset=>automatic?asset.name==="SPARK-windows-x64.exe":debian?asset.name==="SPARK-linux-amd64.deb":true);
  const picker=el("select");picker.setAttribute("aria-label","Update distribution");
  const labels={"SPARK-windows-x64.exe":"Windows portable","SPARK-windows-x64-setup.exe":"Windows installer","SPARK-linux-amd64.deb":"Debian package"};
  for(const asset of artifacts){if(!Object.hasOwn(labels,asset.name))continue;const option=el("option",labels[asset.name]);option.value=asset.name;picker.append(option);}
@@ -1639,11 +1641,12 @@ function presentAppUpdate(){
  const later=el("button","Later"),copy=el("button","Copy release link"),download=el("button","Download");later.type=copy.type=download.type="button";download.className="primary-action";
  const Channel=window.__TAURI__?.core?.Channel;
  let working=false,staged=false;
- if(!automatic)note.textContent=info.recovery?.needs_review?"An interrupted update needs review. Preserve the transaction files; automatic replacement is disabled.":"Automatic installation is unavailable for this build. Review the release manually.";
- const install=el("button","Update and restart");install.type="button";install.className="primary-action";install.hidden=true;
- download.hidden=!automatic||!picker.options.length||typeof Channel!=="function";
- if(automatic&&download.hidden)note.textContent="No eligible signed update download is available. You can review the release manually.";
- function controls(){later.disabled=copy.disabled=picker.disabled=working;download.disabled=install.disabled=working;later.textContent=staged?"Discard":"Later";download.hidden=!automatic||staged||!picker.options.length||typeof Channel!=="function";install.hidden=!automatic||!staged;}
+ if(debian)note.textContent="Download a verified Debian package to install with your package manager.";
+ else if(!automatic)note.textContent=info.recovery?.needs_review?"An interrupted update needs review. Preserve the transaction files; automatic replacement is disabled.":"Automatic installation is unavailable for this build. Review the release manually.";
+ const install=el("button",debian?"Save package":"Update and restart");install.type="button";install.className="primary-action";install.hidden=true;
+ download.hidden=!downloadable||!picker.options.length||typeof Channel!=="function";
+ if(downloadable&&download.hidden)note.textContent="No eligible signed update download is available. You can review the release manually.";
+ function controls(){later.disabled=copy.disabled=picker.disabled=working;download.disabled=install.disabled=working;later.textContent=staged?"Discard":"Later";download.hidden=!downloadable||staged||!picker.options.length||typeof Channel!=="function";install.hidden=!downloadable||!staged;}
  later.onclick=async()=>{
   if(working)return;
   if(!staged){d.close("later");return;}
@@ -1654,7 +1657,7 @@ function presentAppUpdate(){
  };
  copy.onclick=async()=>{if(working)return;copy.disabled=true;try{await invoke("copy_log_text",{text:info.release_url});note.textContent="Release link copied.";}catch(e){note.textContent="Could not copy the release link. "+String(e);}finally{copy.disabled=false;}};
  download.onclick=async()=>{
-  if(!automatic||working||staged||!picker.value)return;
+  if(!downloadable||working||staged||!picker.value)return;
   // The dialog itself is open; check operation state without the modal gate.
   if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
   working=true;controls();progress.hidden=false;progress.removeAttribute("value");note.textContent="Verifying publisher signature…";
@@ -1663,13 +1666,23 @@ function presentAppUpdate(){
    channel.onmessage=event=>{if(!working||!d.isConnected)return;const p=appUpdateProgress(event);if(!p)return;progress.max=p.total;progress.value=p.received;note.textContent=p.received===p.total?"Verifying downloaded bytes…":"Downloading · "+p.percent+"%";};
    const result=await invoke("prepare_app_update",{version:info.available,name:picker.value,progress:channel});
    if(result.phase!=="ready"||result.version!==info.available)throw Error("Unexpected preparation result");
-   staged=true;progress.hidden=true;note.textContent="Update downloaded and verified. Update and restart will close SPARK and install the new version.";
+   staged=true;progress.hidden=true;note.textContent=debian?"Update downloaded and verified. Save the package and install it with your package manager.":"Update downloaded and verified. Update and restart will close SPARK and install the new version.";
   }catch(e){progress.hidden=true;note.textContent="Update preparation failed: "+String(e);}
   finally{working=false;controls();}
  };
  install.onclick=async()=>{
-  if(!automatic||working||!staged)return;
+  if(!downloadable||working||!staged)return;
   if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
+  if(debian){
+   working=true;controls();
+   try{
+    const saved=await invoke("export_debian_update",{version:info.available});
+    if(saved){note.textContent="Verified package saved. Install it using your package manager.";await invoke("discard_app_update");staged=false;d.close("saved");report("Verified Debian update saved · Install with your package manager");}
+    else note.textContent="Save canceled. Verified package remains ready.";
+   }catch(e){note.textContent="Could not finish saving the update: "+String(e);}
+   finally{working=false;controls();}
+   return;
+  }
   working=true;controls();note.textContent="Preparing verified replacement and restart…";
   try{await invoke("install_app_update",{version:info.available,confirmed:true});note.textContent="Restarting SPARK…";}
   catch(e){
@@ -1701,6 +1714,7 @@ async function checkAppUpdate(manual=false){
   const info=await invoke("check_app_update");
   info.recovery=recovery;
   info.canInstall=await invoke("app_update_can_install").catch(()=>false);
+  info.distribution=await invoke("app_update_distribution").catch(()=>"unknown");
   $("app-version").textContent=info.current;
   if(info.available&&info.release_url){appUpdatePending=info;queueAppUpdatePrompt();if(!recovery.needs_review)$("app-update-status").textContent="Version "+info.available+" is available.";}
   else if(manual&&!recovery.needs_review)$("app-update-status").textContent="SPARK is up to date.";
