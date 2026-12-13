@@ -1140,12 +1140,13 @@ impl InstallSession{
   if s.status.running{return Err("Installation already running".into())}
   s.review=Some(review);Ok(())
  }
- fn start(&self,id:&str,root:&str,recovery_id:&str)->Result<(std::sync::Arc<std::sync::atomic::AtomicBool>,bool),String>{
+ fn start(&self,id:&str,root:&str,recovery_id:&str,acknowledge_unverified:bool)->Result<(std::sync::Arc<std::sync::atomic::AtomicBool>,bool),String>{
   let mut s=self.0.lock().map_err(|_|"Installation session unavailable")?;
   if s.closing{return Err("SPARK is closing".into())}
   if s.status.running{return Err("Installation already running".into())}
   let r=s.review.as_ref().ok_or("Review this installation before confirming")?;
   if r.volume.id!=id||r.volume.root!=root||r.recovery_id!=recovery_id{return Err("Installation differs from reviewed transaction".into())}
+  if !r.publisher_signature_verified&&!acknowledge_unverified{return Err("Explicit acknowledgement of unverified publisher signatures required".into())}
   let resume=r.resume;
   s.review=None;
   let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1199,10 +1200,10 @@ fn interruption_test_delay_after_status(session:&InstallSession,event:crate::ins
  }
 }
 #[tauri::command]
-pub async fn execute_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::recovery_store::AppRecovery>>,session:tauri::State<'_,std::sync::Arc<InstallSession>>,id:String,root:String,recovery_id:String,confirmed:bool)->Result<String,String>{
+pub async fn execute_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::recovery_store::AppRecovery>>,session:tauri::State<'_,std::sync::Arc<InstallSession>>,id:String,root:String,recovery_id:String,confirmed:bool,acknowledge_unverified:bool)->Result<String,String>{
  if !confirmed{return Err("Explicit installation confirmation required".into())}
  let recovery=recovery.inner().clone();let session=session.inner().clone();
- let (cancel,resume)=session.start(&id,&root,&recovery_id)?;
+ let (cancel,resume)=session.start(&id,&root,&recovery_id,acknowledge_unverified)?;
  let worker=session.clone();
  let delay=test_delay_ms(std::env::var("SPARK_TEST_TRANSFER_DELAY_MS").ok().as_deref());
  let result=tauri::async_runtime::spawn_blocking(move||{
@@ -1338,13 +1339,29 @@ fn execute_resume(recovery:&crate::recovery_store::AppRecovery,id:&str,root:&str
 #[cfg(test)]
 mod shutdown_tests{
  use super::*;
+ #[test]fn trust_acknowledgement_is_required_for_exact_review(){
+  let session=InstallSession::default();
+  let volume=Volume{id:"id".into(),root:"root".into(),label:"fixture".into(),filesystem:"exFAT".into(),capacity:1000,free:1000};
+  let review=InstallReview{recovery_id:"recovery".into(),volume,packages:vec![],retirements:vec![],required_bytes:0,resume:false,publisher_signature_verified:false,warnings:vec![]};
+  session.remember(review.clone()).unwrap();
+  assert!(session.start("id","root","other",true).is_err());
+  assert!(session.start("id","root","recovery",false).is_err());
+  assert!(!session.0.lock().unwrap().status.running);
+  assert!(session.start("id","root","recovery",true).is_ok());
+  session.finish("complete");
+  assert!(session.start("id","root","recovery",true).is_err());
+  let mut resumed=review;resumed.resume=true;
+  session.remember(resumed).unwrap();
+  assert!(session.start("id","root","recovery",false).is_err());
+  assert!(session.start("id","root","recovery",true).unwrap().1);
+ }
  #[test]fn shutdown_excludes_edits_and_running_install(){
   let session=InstallSession::default();
   let edit=session.0.lock().unwrap();assert!(session.reserve_shutdown().is_err());drop(edit);
   session.0.lock().unwrap().status.running=true;assert!(session.reserve_shutdown().is_err());
   session.0.lock().unwrap().status.running=false;session.reserve_shutdown().unwrap();
   assert!(session.0.lock().unwrap().closing);
-  assert_eq!(session.start("id","root","recovery").unwrap_err(),"SPARK is closing");
+  assert_eq!(session.start("id","root","recovery",false).unwrap_err(),"SPARK is closing");
   session.release_shutdown();assert!(!session.0.lock().unwrap().closing);
  }
 }

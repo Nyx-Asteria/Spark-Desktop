@@ -884,11 +884,12 @@ async function prepareInstall(items,updateContext=null){
   if(plan.recovery_id){
    const review=await invoke("review_usb_install",{id:v.id,root:v.root,recoveryId:plan.recovery_id});
    hideInstallProgress();
-   // The explicit Install action authorizes the normal reviewed transaction.
-   // Native review still binds the exact destination, artifacts and recovery ID.
+   // Preserve the original single confirmation for verified packages.
+   // Unknown publisher authenticity needs an explicit reviewed warning.
    if(!review||review.recovery_id!==plan.recovery_id||usbKey(review.volume)!==usbKey(v)||review.resume)throw Error("Prepared installation review changed; no USB files written.");
+   if(review.publisher_signature_verified!==true&&!await confirmUsbInstall(review)){report("Installation canceled · No USB files written");return;}
    writeStarted=true;
-   const result=await runUsbInstall(v,review.recovery_id);
+   const result=await runUsbInstall(v,review.recovery_id,review.publisher_signature_verified!==true);
    hideInstallProgress();
    if(result==="complete"){completedVolume=await publishUSBCompletion(v)?v:null;for(const r of completedRequests){const k=SparkSelection.key(r.repository,r.packageId);selected.delete(k);selectedReleases.delete(k);}report("USB installation verified · "+(v.label||v.root)+skipNotice);}
    else{
@@ -897,7 +898,7 @@ async function prepareInstall(items,updateContext=null){
     if(await confirmAction("Resume installation?","Review the interrupted transaction before continuing. Existing verified packages will not be overwritten.","Review recovery")){
      const resumed=await invoke("review_usb_recovery",{id:v.id,root:v.root,recoveryId:review.recovery_id});
      if(await confirmUsbInstall(resumed)){
-      const outcome=await runUsbInstall(v,resumed.recovery_id);
+      const outcome=await runUsbInstall(v,resumed.recovery_id,resumed.publisher_signature_verified!==true);
       hideInstallProgress();if(outcome==="complete"){completedVolume=await publishUSBCompletion(v)?v:null;for(const r of completedRequests){const k=SparkSelection.key(r.repository,r.packageId);selected.delete(k);selectedReleases.delete(k);}}report(outcome==="complete"?"USB installation verified"+skipNotice:"Installation paused");
       if(outcome!=="complete")await installResult("Installation paused","Resume from USB Library when ready.");
      }
@@ -1526,14 +1527,14 @@ function confirmUsbInstall(review){
   for(const warning of review.warnings)d.append(el("p",warning));
   d.append(el("p","Use a backed-up USB drive for this test build."));
   const actions=el("div");actions.className="actions confirm-actions";
-  const cancel=el("button","Cancel"),ok=el("button",review.resume?"Resume installation":"Install to USB");ok.className="primary-action";
+  const cancel=el("button","Cancel"),ok=el("button",review.publisher_signature_verified!==true?"Continue without signature verification":review.resume?"Resume installation":"Install to USB");ok.className="primary-action";
   cancel.onclick=()=>d.close("cancel");ok.onclick=()=>d.close("accept");
   actions.append(cancel,ok);d.append(actions);document.body.append(d);
   d.addEventListener("close",()=>{const accepted=d.returnValue==="accept";d.remove();resolve(accepted);},{once:true});
   d.showModal();cancel.focus();
  });
 }
-async function runUsbInstall(volume,recoveryId){
+async function runUsbInstall(volume,recoveryId,acknowledgeUnverified=false){
  showInstallProgress("Revalidating USB destination");
  const pause=el("button","Pause");pause.type="button";$("install-progress").append(pause);
  let finished=false,polling=false;
@@ -1544,7 +1545,7 @@ async function runUsbInstall(volume,recoveryId){
   catch(e){if(!finished)$("status").textContent="Progress unavailable: "+String(e);}
   finally{polling=false;}
  },250);
- try{return await invoke("execute_usb_install",{id:volume.id,root:volume.root,recoveryId,confirmed:true});}
+ try{return await invoke("execute_usb_install",{id:volume.id,root:volume.root,recoveryId,confirmed:true,acknowledgeUnverified});}
  finally{finished=true;clearInterval(timer);pause.remove();}
 }
 
@@ -1590,7 +1591,7 @@ async function resumeFromUSB(v,recoveryId){
   hideInstallProgress();
   if(!await confirmUsbInstall(review))return;
   started=true;
-  const result=await runUsbInstall(v,recoveryId);
+  const result=await runUsbInstall(v,recoveryId,review.publisher_signature_verified!==true);
   hideInstallProgress();if(result==="complete")completedVolume=await publishUSBCompletion(v)?v:null;
   $("status").textContent=result==="complete"?"USB installation verified":"Installation paused";
   if(result!=="complete")await installResult("Installation paused","Recovery remains available in USB Library.");

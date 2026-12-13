@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 4 explicit per-transaction trust acknowledgement (2026-12-13)
+Native 49167780958 and frontend 49167780922 passed. Found normal install skipped full review dialog by design; now show only when publisher authenticity is unknown, with explicit Continue without signature verification. Native start requires acknowledgement for unverified fresh/resume review, exact ID and one-shot consumption; test rejection/replay/resume. Existing hard blockers retained, no global trust override or manifest changes. Owner intends SPARK Live catalog fully replaced by shared Spark manifests; defer schema work to 1.1. Native/frontend CI pending. Actual package cryptographic verification still pending format/key review; no build.
+
 ## RC1 — Phase 4 package trust foundation (2026-12-13)
 Native 49166847690 passed; Phase 3 portable implementation complete, packaging/runtime acceptance pending. Begin Phase 4: explicit false publisher_signature_verified in fresh/resume reviews, distinct trust explanation and integrity-only release digest wording. Existing exact-byte hard blockers unchanged; no new Spark manifest fields, no claim of package signature verification. Next native explicit trust acknowledgement and regression, inspect actual HMG-API signature formats/trust roots. Owner notes Spark 1.1 manifest work blocks wider ecosystem alongside Spark Live/HMG-API; maintain RC1 scope, no installer expansion. Native/frontend CI pending. No build.
 
