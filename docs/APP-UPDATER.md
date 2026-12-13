@@ -163,3 +163,7 @@ Native CI 67 passed. Added standalone Rust fixture compiled during the native te
 ## Signed isolated Windows replacement regression
 
 Native CI 68 passed. Added a Windows-only integrated replacement test using two real Rust fixture executables, canonical Ed25519 test signatures, actual candidate/backup publication, framed health acknowledgement, accepted cleanup and failed-start rollback/restored acknowledgement cleanup. Test key and fixture flag exist only under cfg(test,windows); production verification is explicitly asserted to reject fixture signatures. The fixture supplies its expected hash from a test file and does not exercise Tauri UI initialization or production helper dispatch. No production secret, release artifact or publish workflow used. Native CI pending.
+
+## Helper authorization final hardening
+
+Native signed isolated lifecycle run 69 passed. Private helper checks the OS-recorded parent PID, duplicates the supplied process handle to restricted local rights rather than adopting/closing arbitrary numeric handles, requires a normal direct child of the fixed SPARK local-data update directory, and bounds the preauthorization exchange with a 75-second helper watchdog. Stable builds independently reject prerelease targets. Watchdog timeout may leave recovery evidence; it never terminates the GUI. These are cooperative same-user safeguards, not a sandbox against a malicious local account. Native CI pending. Production-marked GUI and release-secret signing remain packaging/physical acceptance gates.

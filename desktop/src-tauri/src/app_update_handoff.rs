@@ -84,7 +84,7 @@ impl PortableTransaction{
   if crate::app_update::distribution()!=crate::app_update::Distribution::Portable{return Err("Helper is not a portable distribution".into())}
   let target=semver::Version::parse(&handoff.record.version).map_err(|e|e.to_string())?;
   let current=semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e|e.to_string())?;
-  if target<=current{return Err("Portable helper refuses non-newer version".into())}
+  if target<=current||current.pre.is_empty()&&!target.pre.is_empty(){return Err("Portable helper refuses version outside the current release channel".into())}
   // Destination comes from the OS process handle, never a launch argument.
   Self::prepare(handoff,&process.image_path()?)
  }

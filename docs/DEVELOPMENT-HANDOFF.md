@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 helper authorization hardening (2026-12-13)
+Native 49111755739 passed, including signed isolated Windows success and rollback lifecycle. Added OS parent PID verification, restricted duplicate handle (do not close untrusted raw handle), canonical direct-child fixed local-data stage scope, bounded 75s private helper preauthorization watchdog, stable channel enforcement. Watchdog may leave evidence; no GUI termination. Cooperative same-user checks, not security sandbox. Native CI pending. Production-marked GUI dispatch and secret-backed signing deferred to packaging/physical acceptance, no release/build.
+
 ## RC1 — Phase 2 signed isolated Windows replacement regression (2026-12-13)
 Native 49111011278 passed. Added Windows-only test with two real executables and test-only canonical Ed25519 signatures, production transaction preparation/publication, actual framed process health, success cleanup and rollback/restored cleanup. Production rejects fixture signatures; fixture verifier/flag compiled only in tests. Fixture hash comes from test file, no Tauri GUI or private helper dispatch, no release signing secret/artifacts. Native CI pending. Production marked GUI lifecycle remains physical/packaging acceptance.
 

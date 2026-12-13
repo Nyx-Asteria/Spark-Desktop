@@ -12,7 +12,7 @@ Owner approved: Test Pass 7 is the first release candidate, not another incremen
 - Remaining physical results not assumed; continue test pass matrix.
 
 ## 2. Self-updater
-Design agreement before implementation: silent startup check, themed Update/Later, download and verification, no interruption of USB work, preserve user data, installed/portable behavior, recovery/rollback and release channel. Exact trust and signing design pending owner approval. Read-only discovery foundation implemented with strict SemVer, stable/prerelease channel distinction, bounded GitHub response, draft rejection and no downgrades. No download/execution yet.
+Portable implementation and isolated signed Windows success/rollback regression are implemented; native run 69 passed. Silent release check, themed dialog, strict channels, publisher-signed download, explicit restart, USB shutdown reservation, helper transaction, health acknowledgement, rollback and bounded recovery/diagnostics are connected. Final helper authorization hardening is pending native validation. Installed Windows/Debian execution and distribution markers belong to phases 3/5; production signing, real GUI restart and user-data preservation acceptance remain release gates. Ambiguous/missing-executable recovery is manual.
 
 ## 3. Windows distribution
 Installer plus portable, shortcuts/uninstall, metadata and icon. Define installer/updater interaction.
