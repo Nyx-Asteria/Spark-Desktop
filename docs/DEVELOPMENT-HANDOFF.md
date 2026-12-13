@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 real-child acknowledgement regression (2026-12-13)
+Native 49076630544 passed. Added standalone Rust child fixture compiled with rustc in native tests, actual framed pipe acceptance and mismatched hash rejection followed by process exit. No production signing or application replacement in fixture. Full signed Windows GUI update remains untested; native CI pending. No release/build.
+
 ## RC1 — Phase 2 shared process startup supervision (2026-12-13)
 Native 49073365898/49073480430 and frontend 49073480438 passed. Consolidated duplicated update/rollback framed-pipe supervision into shared production function; real child exit regression on Windows/Linux, bounded liveness and exact ack identity. Helper rejects signed non-newer versions. Full signed packaging-marked Windows GUI update/rollback remains untested; native CI pending. No release/build.
 

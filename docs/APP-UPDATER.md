@@ -155,3 +155,7 @@ Portable Settings now offers a confirmed recovery action. Native recovery acquir
 ## Shared real-process startup supervision
 
 Update and rollback now use one production framed-pipe supervisor, binding token/version/hash/PID to the exact child and bounded liveness observation. Added cross-platform real child exit regression using cmd.exe/sh, verifies rollback decision when no acknowledgement arrives. Existing frame/identity tests remain. Helper also refuses signed same-version or older payload independently of the parent. Full signed portable GUI launch/health success and rollback acceptance still require packaging-marked Windows execution; this is a component integration test, not full lifecycle certification. Native CI pending.
+
+## Successful real-child pipe regression
+
+Native CI 67 passed. Added standalone Rust fixture compiled during the native test, exercising actual framed stdin/stdout, matching child PID/token/version/hash acceptance and rejection of a wrong hash followed by child exit. This is isolated from production signing and never modifies a running application. Full signed portable replacement and actual GUI initialization still need validation with packaged Windows builds.

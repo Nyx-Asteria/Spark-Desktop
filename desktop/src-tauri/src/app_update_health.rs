@@ -140,6 +140,39 @@ mod tests{
   let child=command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
   assert_eq!(supervise_startup(child,"a".repeat(64),"1.0.1",&"b".repeat(64),Duration::from_secs(10)).unwrap(),Decision::RollbackAfterExit);
  }
+ // Compile a standalone fixture so libtest's own stdout cannot contaminate
+ // the binary protocol. This exercises the production supervisor and real
+ // child pipes without touching an installed or running SPARK executable.
+ #[test]fn real_child_acknowledgement_and_mismatch(){
+  use std::process::{Command,Stdio};
+  let dir=tempfile::tempdir().unwrap();
+  let source=dir.path().join("health_fixture.rs");
+  let exe=dir.path().join(if cfg!(windows){"health_fixture.exe"}else{"health_fixture"});
+  std::fs::write(&source,r##"
+use std::io::{Read,Write};
+fn main(){
+ let mut size=[0u8;4];
+ std::io::stdin().read_exact(&mut size).unwrap();
+ let mut token=vec![0;u32::from_le_bytes(size) as usize];
+ std::io::stdin().read_exact(&mut token).unwrap();
+ let token=String::from_utf8(token).unwrap();
+ let pid=std::process::id();
+ let hash=if std::env::args().nth(1).as_deref()==Some("wrong"){"c".repeat(64)}else{"b".repeat(64)};
+ let ack=format!(r#"{{"schema":1,"token":{},"version":"1.0.1","sha256":"{}","pid":{}}}"#,token,hash,pid);
+ let mut output=std::io::stdout().lock();
+ output.write_all(&(ack.len() as u32).to_le_bytes()).unwrap();
+ output.write_all(ack.as_bytes()).unwrap();
+ output.flush().unwrap();
+ std::thread::sleep(std::time::Duration::from_secs(2));
+}
+"##).unwrap();
+  let status=Command::new("rustc").arg(&source).arg("-o").arg(&exe).status().unwrap();
+  assert!(status.success());
+  for (mode,expected) in [("correct",Decision::Accept),("wrong",Decision::RollbackAfterExit)]{
+   let child=Command::new(&exe).arg(mode).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+   assert_eq!(supervise_startup(child,"a".repeat(64),"1.0.1",&"b".repeat(64),Duration::from_secs(10)).unwrap(),expected);
+  }
+ }
  #[test]fn acknowledgement_is_bound_to_one_launch(){
   let token="a".repeat(64);let hash="b".repeat(64);
   let ack=Acknowledgement{schema:1,token:token.clone(),version:"1.0.1".into(),sha256:hash.clone(),pid:42};
