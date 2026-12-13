@@ -1,0 +1,110 @@
+name: SPARK signed release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: spark-release-candidate
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Frontend regression
+        shell: bash
+        run: |
+          for file in desktop/ui/*.js; do node --check "$file" || exit 1; done
+          for file in desktop/tests/*.test.js; do node "$file" || exit 1; done
+      - name: Native regression
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Package marked portable candidate
+        shell: pwsh
+        run: ./desktop/scripts/package-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/spark-windows"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-windows-unsigned
+          path: ${{ runner.temp }}/spark-windows/SPARK-windows-x64.exe
+          if-no-files-found: error
+  debian:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    container: debian:12
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev python3 dpkg-dev desktop-file-utils binutils util-linux
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - name: Native regression
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Package marked Debian candidate
+        shell: bash
+        run: |
+          bash desktop/scripts/package-debian.sh "$RUNNER_TEMP/spark-debian"
+          apt-get -s install "$RUNNER_TEMP/spark-debian/SPARK-linux-amd64.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-debian-unsigned
+          path: ${{ runner.temp }}/spark-debian/SPARK-linux-amd64.deb
+          if-no-files-found: error
+  sign:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, debian]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-windows-unsigned
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-debian-unsigned
+          path: candidate
+      - name: Check candidate version and exact artifact names
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, tomllib
+          from pathlib import Path
+          version = json.loads(Path("desktop/src-tauri/tauri.conf.json").read_text())["version"]
+          assert version == tomllib.loads(Path("desktop/src-tauri/Cargo.toml").read_text())["package"]["version"]
+          assert version == "1.0.0-rc.1"
+          assert {p.name for p in Path("candidate").iterdir()} == {"SPARK-windows-x64.exe", "SPARK-linux-amd64.deb"}
+          PY
+      - name: Sign Windows candidate
+        env:
+          SPARK_UPDATE_PRIVATE_KEY: ${{ secrets.SPARK_UPDATE_PRIVATE_KEY }}
+        run: python3 desktop/scripts/sign-update.py 1.0.0-rc.1 candidate/SPARK-windows-x64.exe
+      - name: Sign Debian candidate
+        env:
+          SPARK_UPDATE_PRIVATE_KEY: ${{ secrets.SPARK_UPDATE_PRIVATE_KEY }}
+        run: python3 desktop/scripts/sign-update.py 1.0.0-rc.1 candidate/SPARK-linux-amd64.deb
+      - name: Record checksums and source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > candidate/SOURCE-COMMIT.txt
+          cd candidate
+          sha256sum SPARK-windows-x64.exe SPARK-linux-amd64.deb SPARK-windows-x64.exe.sig SPARK-linux-amd64.deb.sig SOURCE-COMMIT.txt > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPARK-1.0.0-rc.1-signed-candidate
+          path: candidate/
+          if-no-files-found: error
