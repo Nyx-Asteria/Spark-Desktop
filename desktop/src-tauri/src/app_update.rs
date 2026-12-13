@@ -43,7 +43,7 @@ fn discover(current:&Version,releases:&[Release])->UpdateInfo{
   if v<=*current{return None}
   Some((v,r))
  }).max_by(|a,b|a.0.cmp(&b.0));
- UpdateInfo{current:current.to_string(),available:best.as_ref().map(|(v,_)|v.to_string()),release_url:best.as_ref().map(|(_,r)|format!("https://github.com/Nyx-Asteria/Spark-Desktop/releases/tag/{}",r.tag_name)),artifacts:best.map(|(_,r)|platform_assets().iter().filter_map(|name|artifact(r,name)).collect()).unwrap_or_default()}
+ UpdateInfo{current:current.to_string(),available:best.as_ref().map(|(v,_)|v.to_string()),release_url:best.as_ref().map(|(_,r)|format!("https://github.com/Nyx-Asteria/Spark-Desktop/releases/tag/{}",r.tag_name)),artifacts:best.map(|(_,r)|platform_assets().iter().filter_map(|name|artifact(r,name).filter(|a|sidecar(r,a).is_some())).collect()).unwrap_or_default()}
 }
 fn platform_assets()->&'static [&'static str]{
  if cfg!(all(target_os="windows",target_arch="x86_64")){&["SPARK-windows-x64.exe","SPARK-windows-x64-setup.exe"]}

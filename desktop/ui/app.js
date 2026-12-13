@@ -1607,6 +1607,10 @@ function queueAppUpdatePrompt(){
  if(!appUpdatePending||appUpdatePromptOpen||appUpdateTimer!==null)return;
  appUpdateTimer=setTimeout(()=>{appUpdateTimer=null;presentAppUpdate();},500);
 }
+function appUpdateProgress(event){
+ if(!Number.isSafeInteger(event?.received)||!Number.isSafeInteger(event?.total)||event.total<=0||event.received<0||event.received>event.total)return null;
+ return {received:event.received,total:event.total,percent:Math.floor(event.received*100/event.total)};
+}
 function presentAppUpdate(){
  if(!appUpdatePending||appUpdatePromptOpen)return;
  if(!appUpdateCanPrompt()){queueAppUpdatePrompt();return;}
@@ -1615,12 +1619,45 @@ function presentAppUpdate(){
  const title=el("h2","SPARK update available");title.id="app-update-title";d.setAttribute("aria-labelledby",title.id);
  const versions=el("div");versions.className="app-update-versions";
  versions.append(el("span","Installed · "+info.current),el("strong","Available · "+info.available));
- const note=el("p","A newer release is available. Automatic installation is not enabled in this development build.");
+ const note=el("p","Prepare a verified update. Installation is not enabled in this development build.");note.setAttribute("role","status");
+ const artifacts=Array.isArray(info.artifacts)?info.artifacts:[];
+ const picker=el("select");picker.setAttribute("aria-label","Update distribution");
+ const labels={"SPARK-windows-x64.exe":"Windows portable","SPARK-windows-x64-setup.exe":"Windows installer","SPARK-linux-amd64.deb":"Debian package"};
+ for(const asset of artifacts){if(!Object.hasOwn(labels,asset.name))continue;const option=el("option",labels[asset.name]);option.value=asset.name;picker.append(option);}
+ picker.hidden=picker.options.length<=1;
+ const progress=el("progress");progress.hidden=true;progress.setAttribute("aria-label","Application update download");
  const actions=el("div");actions.className="actions confirm-actions";
- const later=el("button","Later"),copy=el("button","Copy release link");later.type=copy.type="button";copy.className="primary-action";
- later.onclick=()=>d.close("later");
- copy.onclick=async()=>{copy.disabled=true;try{await invoke("copy_log_text",{text:info.release_url});note.textContent="Release link copied. Open it in your browser to review the release.";}catch(e){note.textContent="Could not copy the release link. "+String(e);}finally{copy.disabled=false;}};
- actions.append(later,copy);d.append(title,versions,note,actions);document.body.append(d);
+ const later=el("button","Later"),copy=el("button","Copy release link"),download=el("button","Download");later.type=copy.type=download.type="button";download.className="primary-action";
+ const Channel=window.__TAURI__?.core?.Channel;
+ let working=false,staged=false;
+ download.hidden=!picker.options.length||typeof Channel!=="function";
+ if(download.hidden)note.textContent="No eligible signed update download is available. You can review the release manually.";
+ function controls(){later.disabled=copy.disabled=picker.disabled=working;download.disabled=working;later.textContent=staged?"Discard":"Later";download.hidden=staged||!picker.options.length||typeof Channel!=="function";}
+ later.onclick=async()=>{
+  if(working)return;
+  if(!staged){d.close("later");return;}
+  working=true;controls();
+  try{await invoke("discard_app_update");staged=false;d.close("discarded");}
+  catch(e){note.textContent="Unable to discard staged update: "+String(e);}
+  finally{working=false;controls();}
+ };
+ copy.onclick=async()=>{if(working)return;copy.disabled=true;try{await invoke("copy_log_text",{text:info.release_url});note.textContent="Release link copied.";}catch(e){note.textContent="Could not copy the release link. "+String(e);}finally{copy.disabled=false;}};
+ download.onclick=async()=>{
+  if(working||staged||!picker.value)return;
+  // The dialog itself is open; check operation state without the modal gate.
+  if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
+  working=true;controls();progress.hidden=false;progress.removeAttribute("value");note.textContent="Verifying publisher signature…";
+  try{
+   const channel=new Channel();
+   channel.onmessage=event=>{if(!working||!d.isConnected)return;const p=appUpdateProgress(event);if(!p)return;progress.max=p.total;progress.value=p.received;note.textContent=p.received===p.total?"Verifying downloaded bytes…":"Downloading · "+p.percent+"%";};
+   const result=await invoke("prepare_app_update",{version:info.available,name:picker.value,progress:channel});
+   if(result.phase!=="ready"||result.version!==info.available)throw Error("Unexpected preparation result");
+   staged=true;progress.hidden=true;note.textContent="Update downloaded and verified. Installation is not enabled yet. Discard to remove the temporary download.";
+  }catch(e){progress.hidden=true;note.textContent="Update preparation failed: "+String(e);}
+  finally{working=false;controls();}
+ };
+ d.addEventListener("cancel",event=>{if(working||staged){event.preventDefault();if(!working)void later.onclick();}});
+ actions.append(later,copy,download);d.append(title,versions,note,picker,progress,actions);document.body.append(d);
  d.addEventListener("close",()=>{d.remove();appUpdatePromptOpen=false;},{once:true});
  d.showModal();later.focus();
 }

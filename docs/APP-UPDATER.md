@@ -47,3 +47,7 @@ Choose signing key custody and release signing workflow, installed vs portable d
 ## Preparation state
 
 Native prepare_app_update accepts only version, platform artifact name and a progress channel. It performs a fresh official release lookup and signature verification, stages under app-local data, and retains one authorized payload in process-owned state. app_update_status reports idle/preparing/ready; discard_app_update drops a ready payload. Concurrent preparation is rejected and a failed or dropped preparation resets to idle. Byte progress is throttled to 100 ms with first/last updates. No filesystem path or execution command is returned. Crash leftovers are not automatically deleted. Frontend and safe replacement are pending.
+
+## Preparation UI
+
+The themed update dialog exposes Download for native candidate assets with structurally valid same-release signature metadata. If multiple platform distributions are present, the user explicitly chooses the distribution; automatic installed/portable detection remains pending. Shows signature verification, byte progress, final verification and a verified-stage notice. Later/escape are unavailable during preparation; Discard explicitly drops a ready stage. Failures are shown in the dialog, and unsigned or unsupported releases retain the manual release-link path. Installation remains disabled. Native shutdown exclusion and live signed-release acceptance remain pending.
