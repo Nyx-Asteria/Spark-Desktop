@@ -148,9 +148,11 @@ impl PortableTransaction{
    .current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn(){
     Ok(child)=>child,
     Err(error)=>{
+     let _instance=crate::app_update_process::InstanceLease::acquire()?;
      self.rollback_after_exit()?;
      if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
-     Command::new(&self.current).current_dir(self.destination.path()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+     drop(_instance);
+     self.restart_previous()?;
      return Err(format!("Updated executable failed to launch; previous version restarted: {error}"))
     }
    };
@@ -171,14 +173,24 @@ impl PortableTransaction{
     Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
     Decision::Accept=>return self.finalize_accepted(),
     Decision::RollbackAfterExit=>{
+     let _instance=crate::app_update_process::InstanceLease::acquire()?;
      self.rollback_after_exit()?;
      if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
-     Command::new(&self.current).current_dir(self.destination.path()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+     drop(_instance);
+     self.restart_previous()?;
      return Err("Updated SPARK exited before startup confirmation; previous version restarted".into())
     }
     Decision::ReviewRequired=>return Err("Startup not confirmed; previous executable retained for recovery".into()),
    }
   }
+ }
+ #[cfg(windows)]
+ fn restart_previous(&self)->Result<(),String>{
+  use std::process::{Command,Stdio};
+  let mut child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+  let mut input=child.stdin.take().ok_or("Missing rollback restart pipe")?;
+  crate::app_update_helper::write_frame(&mut input,&self.handoff.record.token)?;
+  Ok(())
  }
  // Called only after the exact restarted child acknowledged readiness.
  // Leave the signed stage and acceptance record for subsequent recovery

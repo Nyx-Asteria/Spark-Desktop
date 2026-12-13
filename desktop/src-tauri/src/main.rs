@@ -103,14 +103,31 @@ async fn copy_log_text(text:String)->Result<(),String>{
  tauri::async_runtime::spawn_blocking(move||{let mut c=arboard::Clipboard::new().map_err(|e|e.to_string())?;c.set_text(text).map_err(|e|e.to_string())}).await.map_err(|e|e.to_string())?
 }
 fn main() {
-    // The helper is not a normal GUI instance; production dispatch remains
-    // disabled until its parent channel and lifecycle are fully validated.
+    #[cfg(windows)]
+    {
+        let args:Vec<_>=std::env::args_os().skip(1).collect();
+        if args.len()==1&&args[0]=="--spark-update-helper"{
+            let result=app_update_helper::run_authorized();
+            std::process::exit(if result.is_ok(){0}else{1});
+        }
+    }
+    let startup_health=app_update_health::StartupHealth::from_launch();
+    // Ordinary launches must pass the update gate before acquiring the
+    // regular GUI lease. An authorized health restart may pass the gate
+    // only with a token matching the reservation in its own directory.
+    #[cfg(windows)]
+    let _gate=if startup_health.matches_reservation(){None}else{
+        match app_update_process::InstanceLease::update_gate(){
+            Ok(lease)=>Some(lease),Err(error)=>{eprintln!("{error}");return;}
+        }
+    };
     #[cfg(windows)]
     let _instance=match app_update_process::InstanceLease::acquire(){
         Ok(lease)=>lease,
         Err(error)=>{eprintln!("{error}");return;}
     };
-    let startup_health=app_update_health::StartupHealth::from_launch();
+    #[cfg(windows)]
+    drop(_gate);
     tauri::Builder::default().on_window_event(|window,event|{
         if let tauri::WindowEvent::CloseRequested{api,..}=event{
             if window.app_handle().state::<std::sync::Arc<media::InstallSession>>().reserve_shutdown().is_err(){

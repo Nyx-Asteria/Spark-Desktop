@@ -50,11 +50,26 @@ impl Acknowledgement{
 #[derive(Default)]
 pub(crate) struct StartupHealth(std::sync::Mutex<Option<String>>);
 impl StartupHealth{
+ #[cfg(windows)]
+ pub(crate) fn matches_reservation(&self)->bool{
+  use std::io::Read;
+  let Ok(pending)=self.0.lock()else{return false};
+  let Some(token)=pending.as_ref()else{return false};
+  let Ok(exe)=std::env::current_exe()else{return false};
+  let Some(parent)=exe.parent()else{return false};
+  let marker=parent.join("SPARK.update-reservation");
+  let Ok(meta)=std::fs::symlink_metadata(&marker)else{return false};
+  use std::os::windows::fs::MetadataExt;
+  if !meta.is_file()||meta.file_attributes()&0x400!=0||meta.len()!=64{return false}
+  let Ok(file)=std::fs::File::open(marker)else{return false};
+  let mut bytes=Vec::new();
+  file.take(65).read_to_end(&mut bytes).is_ok()&&bytes==token.as_bytes()
+ }
  pub(crate) fn from_launch()->Self{
   #[cfg(windows)]
   {
    let args:Vec<_>=std::env::args_os().skip(1).collect();
-   if args.len()==1&&args[0]=="--spark-update-health"{
+   if args.len()==1&&args[0]=="--spark-update-health"&&crate::app_update_process::private_pipes(){
     let token=crate::app_update_helper::read_startup_token();
     if let Ok(token)=token{
      if token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){

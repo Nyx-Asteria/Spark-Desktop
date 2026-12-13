@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 restart gate and helper dispatch (2026-12-13)
+Distribution CI 49072023255 passed; instance CI 49072152168 pending at inspection. Separate session-local update gate held through helper lifecycle; normal startup takes gate then GUI lease, health restart bypass requires local reservation token and pipes. Rollback reacquires instance lease and uses private restart mode. Helper CLI dispatch wired before Tauri, portable-only and pipes required, transferred raw handle checked before adoption. No public execution IPC; recovery/rollback cleanup, diagnostics, packaging and signed E2E remain. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 Windows instance lease (2026-12-13)
 Distribution CI 49072023255 pending at inspection. Added session-local Windows named mutex lease held by normal GUI main thread; second instance refuses startup; portable publication acquires same lease after original process exit and withholds replacement if another instance is running. Nonblocking, handles abandoned mutex. No helper dispatch/IPC yet; restart and rollback gap, cross-session limitations, user-visible duplicate-instance feedback and interrupted cleanup remain. Native CI pending. No release/build.
 

@@ -130,7 +130,6 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
 // anything. The production entrypoint is deliberately not enabled yet.
 #[cfg(windows)]
 pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
- use std::os::windows::io::{OwnedHandle,FromRawHandle};
  let request:Request=read_frame(&mut input)?;
  request.validate()?;
  let executable=std::env::current_exe().map_err(|e|e.to_string())?;
@@ -139,8 +138,7 @@ pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate:
  let handoff=crate::app_update_handoff::ValidatedHandoff::open(stage,&request.token)?;
  // This numeric value is valid only in this process's handle table.
  // The private parent pipe is the intended source of the duplicated handle.
- let handle=unsafe{OwnedHandle::from_raw_handle(request.handle as *mut std::ffi::c_void)};
- let original=crate::app_update_process::OriginalProcess::new(handle,request.parent_pid)?;
+ let original=crate::app_update_process::adopt_process_handle(request.handle,request.parent_pid)?;
  if crate::app_update_replace::identity(&executable)?!=crate::app_update_replace::identity(&original.image_path()?)?{return Err("Helper image differs from original".into())}
  let transaction=crate::app_update_handoff::PortableTransaction::prepare_for_process(handoff,&original)?;
  let helper_pid=std::process::id();
@@ -154,6 +152,9 @@ pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate:
 // the parent stage lifetime and native/UI readiness integration are ready.
 #[cfg(windows)]
 pub(crate) fn run_authorized()->Result<(),String>{
+ if crate::app_update::distribution()!=crate::app_update::Distribution::Portable||!crate::app_update_process::private_pipes(){return Err("Private portable helper launch required".into())}
+ // Hold the gate through publication, restart, and rollback.
+ let _gate=crate::app_update_process::InstanceLease::update_gate()?;
  let (original,transaction)=receive(std::io::stdin().lock(),std::io::stdout().lock())?;
  transaction.wait_and_publish(&original,std::time::Duration::from_secs(60))?;
  transaction.restart_and_supervise()
