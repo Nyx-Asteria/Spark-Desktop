@@ -22,3 +22,7 @@ Use Tauri's NSIS target, per-user installation by default, existing canonical SP
 - Apply production signatures in a trusted release workflow only; physical acceptance uses exact RC1 assets after all implementation phases.
 
 This commit adds configuration and build-marker enforcement only. No NSIS installer has been generated or executed. Tauri overlay compatibility must be checked in the packaging validation job.
+
+## Packaging automation
+
+Added `desktop/scripts/package-windows.ps1` and manual-only `Windows packaging validation` workflow. The script requires a fresh output directory, separate Cargo target roots, explicit portable/installed markers, locked portable dependencies, canonical filenames and SHA256SUMS.txt. It uses Tauri CLI v2 for NSIS; the workflow generates a lockfile and verifies output checksums. No automatic push trigger, artifact upload, production signing or release. Actual invocation/CLI compatibility and installer behavior are pending. Local testing can use Emerald's Windows VM when requested; Debian host testing belongs to phase 5.
