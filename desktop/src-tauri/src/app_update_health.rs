@@ -45,6 +45,37 @@ impl Acknowledgement{
   self.schema==1&&token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))&&self.token==token&&self.version==version&&self.sha256==sha256&&self.pid==pid&&pid!=0
  }
 }
+// Only the health-mode launch reads a token. Normal application launches
+// never read stdin, and the frontend cannot supply a token or identity.
+#[derive(Default)]
+pub(crate) struct StartupHealth(std::sync::Mutex<Option<String>>);
+impl StartupHealth{
+ pub(crate) fn from_launch()->Self{
+  #[cfg(windows)]
+  {
+   let args:Vec<_>=std::env::args_os().skip(1).collect();
+   if args.len()==1&&args[0]=="--spark-update-health"{
+    let token=crate::app_update_helper::read_frame::<String>(std::io::stdin().lock());
+    if let Ok(token)=token{
+     if token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
+      return Self(std::sync::Mutex::new(Some(token)))
+     }
+    }
+   }
+  }
+  Self::default()
+ }
+}
+#[tauri::command]
+pub(crate) fn acknowledge_app_startup(state:tauri::State<'_,StartupHealth>)->Result<(),String>{
+ let mut pending=state.0.lock().map_err(|_|"Startup health state unavailable")?;
+ if let Some(token)=pending.as_ref(){
+  let ack=Acknowledgement::current(token.clone())?;
+  crate::app_update_helper::write_frame(std::io::stdout().lock(),&ack)?;
+  *pending=None;
+ }
+ Ok(())
+}
 #[cfg(test)]
 mod tests{
  use super::*;

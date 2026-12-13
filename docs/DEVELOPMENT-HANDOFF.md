@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 native/UI startup acknowledgement (2026-12-12)
+Native CI 49067697503 and 49067857972 passed. StartupHealth manages one private token from exact Windows health launch, parameterless native acknowledgement derives running executable identity, frontend triggers only after successful settings load and render/catalog plus two animation frames. Ordinary launch no-op. Initial UI readiness only, not network/USB. Direct health-mode stdin wait must be bounded before release. Helper main dispatch and parent activation, cleanup, instance exclusion and signed full lifecycle tests remain. Native/frontend CI pending. No release/build.
+
 ## RC1 — Phase 2 integrated helper restart and supervision (2026-12-12)
 Authorization CI 49067543265 passed; reservation CI 49067697503 pending at inspection. Connected internal run_authorized -> receive -> bounded process wait/publication -> restart_and_supervise. New image launched via verified destination with private health pipes, exact child supervision, rollback and previous image restart on spawn failure/observed early exit, preserve backup on live timeout. Added locally derived health acknowledgement constructor. No main dispatch or parent IPC yet; native/UI readiness, stage lifetime, cleanup and single-instance coordination remain required. No live update or release/build. Native CI pending.
 

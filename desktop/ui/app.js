@@ -99,7 +99,7 @@ function hubTab(collections){$("packages").setAttribute("aria-pressed",String(!c
 $("packages").addEventListener("click",()=>hubTab(false));
 $("collections").addEventListener("click",()=>hubTab(true));
 for(const [id,key] of [["theme","theme"],["view","display_mode"],["hub-view","display_mode"],["hub-sort","catalog_sort"],["locked-version-policy","locked_version_policy"]]) $(id).addEventListener("change",e=>change(key,e.target.value));
-(async()=>{render();try{if(!invoke)throw Error("Desktop runtime required");state=await invoke("load_settings");ready=true;$("status").textContent="Ready";}catch(e){$("status").textContent="Settings unavailable: "+String(e);}render();queueMicrotask(drawCatalog);})();
+(async()=>{render();try{if(!invoke)throw Error("Desktop runtime required");state=await invoke("load_settings");ready=true;$("status").textContent="Ready";}catch(e){$("status").textContent="Settings unavailable: "+String(e);}render();queueMicrotask(()=>{drawCatalog();if(ready&&invoke){requestAnimationFrame(()=>requestAnimationFrame(()=>{void invoke("acknowledge_app_startup").catch(e=>console.warn("Startup acknowledgement failed",String(e)));}));}});})();
 
 let sources=[], sourceBusy=false, sourceReady=false;
 let refreshingSource=null;
