@@ -75,3 +75,7 @@ The helper-side validation module now defines a bounded, exclusive handoff recor
 ## Coordinated portable transaction
 
 ValidatedHandoff now feeds a single PortableTransaction that checks the original executable identity, reserves fixed sibling names without overwriting existing artifacts, persists the receipt before copying the candidate, and binds publication and rollback to the same verified handoff and held destination directory. Publication and rollback methods are internal and require the future helper to independently establish exact process exit and exclusive destination ownership. The current path is restricted to an absolute SPARK.exe location; renamed portable executables are not yet supported by this coordinator. No helper entry point or execution IPC is enabled. A positive production-signed transaction test remains unavailable until signing workflow validation.
+
+## Windows process-exit synchronization
+
+Added a Windows owned process-handle wrapper with PID consistency checking and bounded WaitForSingleObject. It does not reopen processes by PID or terminate them. The helper must receive a duplicated handle with SYNCHRONIZE and process-query rights from the authenticated parent handoff; that transport and helper entrypoint are not implemented yet. Timeout or wait failure must prevent publication. Windows-only test waits on a real short-lived child process; portable test covers timeout bounds. No execution path enabled.

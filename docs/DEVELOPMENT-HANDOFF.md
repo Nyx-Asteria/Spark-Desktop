@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 Windows process wait (2026-12-12)
+Native coordinated transaction CI 49066369196 in progress at inspection. Added app_update_process.rs Windows owned process handle synchronization, GetProcessId consistency check, bounded WaitForSingleObject, no PID reopen/termination. Tests cover bounds and Windows real child exit. Handle duplication/transport, helper entrypoint and publication wiring remain outstanding; no execution IPC. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 coordinated portable transaction (2026-12-12)
 Native CI 49066082153 and 49066220905 passed. Connected ValidatedHandoff to PortableTransaction: held destination, exact original identity, fixed exclusive sibling names, immutable receipt before candidate copy, publication/rollback bound to rechecked signature, payload and receipt. No actual helper launch or IPC. Caller must establish exact process exit and interprocess destination exclusion before invoking mutation methods. Absolute SPARK.exe only for now; renamed portable binaries and FAT/exFAT unsupported. Existing primitive regression coverage retained; positive end-to-end production signature fixture pending. Native CI pending. Next actual process ownership/launch protocol, readiness and signing workflow integration. No release/build.
 
