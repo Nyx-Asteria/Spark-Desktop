@@ -55,3 +55,23 @@ The themed update dialog exposes Download for native candidate assets with struc
 ## Native shutdown reservation
 
 InstallSession now reserves shutdown using a nonblocking attempt on the same mutex held throughout lock/delete/edit recovery, also rejecting running install transactions. A reserved session rejects later USB mutations and install reviews/starts. Normal window CloseRequested uses this guard (including OS close); active transactions prevent closing. Reservation release is available for failed future updater handoff. Force termination and process crashes cannot be prevented. Actual replacement and explicit user-facing close-blocked status are pending.
+
+## Portable replacement foundation
+
+Added an unexposed filesystem transaction primitive for same-directory portable executable publication: verified exclusive candidate copy, exact old/new identities, no-clobber backup and publication, conservative recovery classification, and restoration of an absent original. It uses hard links, which require filesystem support (e.g. NTFS; FAT/exFAT unsupported), and intentionally preserves ambiguous artifacts. This is not the final Windows replacement mechanism: durable journal, helper process, process ownership, health acknowledgement, unsupported-filesystem policy and rollback of a launched but unhealthy new executable still need implementation and physical validation. No execution command exists.
+
+## Portable recovery receipt and rollback
+
+Added bounded immutable schema-1 receipts recording target version and old/new byte identities, persisted exclusively with file synchronization (directory synchronization on Unix). Receipt parsing rejects unsupported schema, invalid identities, unknown fields, oversize files and symlinks/reparse points. The recovery classifier distinguishes backup-created and publication-before-candidate-cleanup states. A rollback primitive preserves the failed new image under an exclusive sibling name and restores the verified old image only after the new process exits. These are unexposed primitives: receipts do not authenticate a payload, establish transaction ownership or prove startup health. Windows directory durability, helper orchestration, FAT/exFAT handling and physical power-loss validation remain open.
+
+## Helper supervision and startup acknowledgement foundation
+
+Added pure bounded startup decisions and an exact Child handle supervisor. A running child with a valid acknowledgement before deadline is accepted; an observed exited child is eligible for rollback; a timed-out live child or unavailable process observation requires review, never automatic replacement while running. Acknowledgement identity binds schema, launch token, version, executable digest and PID. No launch or acknowledgement transport is wired yet; unpredictable token generation, private handoff, native/UI readiness, helper entry point and transaction ownership remain required. No automatic termination is implemented.
+
+## Independent portable handoff validation
+
+The helper-side validation module now defines a bounded, exclusive handoff record containing only launch token, target version, exact old/new identities and publisher signature. It derives payload.part and handoff.json from the caller-owned directory, rejects arbitrary fields, wrong tokens, reparse points and invalid signatures, and rechecks the actual payload against the embedded production key. The native writer requires the same signature and payload checks. This is not yet an authenticated interprocess transport: token generation/transfer, original process handle and destination ownership, helper entry point, positive production-key fixture and startup orchestration remain outstanding. No replacement or launch is exposed.
+
+## Coordinated portable transaction
+
+ValidatedHandoff now feeds a single PortableTransaction that checks the original executable identity, reserves fixed sibling names without overwriting existing artifacts, persists the receipt before copying the candidate, and binds publication and rollback to the same verified handoff and held destination directory. Publication and rollback methods are internal and require the future helper to independently establish exact process exit and exclusive destination ownership. The current path is restricted to an absolute SPARK.exe location; renamed portable executables are not yet supported by this coordinator. No helper entry point or execution IPC is enabled. A positive production-signed transaction test remains unavailable until signing workflow validation.

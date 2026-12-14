@@ -25,6 +25,9 @@ mod owned_stage;
 mod limits;
 mod collections;
 mod app_update;
+mod app_update_replace;
+mod app_update_health;
+mod app_update_handoff;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]

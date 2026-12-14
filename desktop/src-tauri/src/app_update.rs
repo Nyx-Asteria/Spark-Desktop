@@ -182,6 +182,13 @@ pub async fn prepare_app_update(app:tauri::AppHandle,state:tauri::State<'_,Updat
 pub fn app_update_status(state:tauri::State<'_,UpdateState>)->Result<PreparationStatus,String>{state.status()}
 #[tauri::command]
 pub fn discard_app_update(state:tauri::State<'_,UpdateState>)->Result<(),String>{state.discard()}
+// Narrow verifier shared with a future helper. No caller-controlled URL,
+// key, or distribution type; the signed identity must be a portable image.
+#[allow(dead_code)]
+pub(crate) fn verify_portable_signature(version:&str,identity:&crate::app_update_replace::Identity,encoded:&str)->Result<(),String>{
+ let asset=UpdateArtifact{name:"SPARK-windows-x64.exe".into(),size:identity.bytes,sha256:identity.sha256.clone(),url:String::new()};
+ signature::verify_publisher(version,&asset,encoded)
+}
 // Publisher authorization binds the exact release version, platform artifact,
 // byte count and SHA-256, independently of GitHub's metadata. Production
 // trust is anchored to the owner-provisioned public key.
