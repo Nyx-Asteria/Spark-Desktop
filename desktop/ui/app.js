@@ -274,17 +274,17 @@ function drawCollections(){
    const open=()=>{activeCollection=c.name;drawCollections();};identity.onclick=open;row.onclick=e=>{if(!e.target.closest("button,.install-tooltip"))open();};right.className="collection-list-actions";right.append(el("span",c.members.length+" package"+(c.members.length===1?"":"s")),collectionInstall(c));row.append(identity,right);root.append(row);
   }return;
  }
- const back=el("button","All collections"),edit=el("button","Edit collection"),remove=el("button","Delete collection"),add=el("button","Add packages");
+ const back=el("button","All collections"),edit=packageActionIcon("edit","Edit collection"),remove=packageActionIcon("trash","Delete collection "+group.name),add=el("button","Add packages");
  back.onclick=()=>{activeCollection=null;drawCollections();};
  edit.disabled=remove.disabled=add.disabled=collectionBusy;
  edit.onclick=async()=>{const identity=await collectionIdentity("Edit collection",group);if(identity&&await saveCollectionChange(gs=>{requireUniqueCollection(gs,identity.name,group.name);Object.assign(gs.find(c=>c.name===group.name),identity);})){activeCollection=identity.name;drawCollections();}};
- remove.onclick=async()=>{if(await confirmAction("Delete collection","Remove this collection only? Packages, repositories and USB files remain unchanged.","Delete")){if(await saveCollectionChange(gs=>{const index=gs.findIndex(c=>c.name===group.name);if(index<0)throw Error("Collection no longer exists.");gs.splice(index,1);})){activeCollection=null;drawCollections();}}};
+ remove.onclick=async()=>{if(collectionBusy)return;if(await saveCollectionChange(gs=>{const index=gs.findIndex(c=>c.name===group.name);if(index<0)throw Error("Collection no longer exists.");gs.splice(index,1);})){activeCollection=null;drawCollections();}};
  add.onclick=()=>addCollectionMembers(group);head.append(back,add,edit,remove,collectionInstall(group,"Install collection"));
  const heading=el("div");heading.className="collection-heading";heading.append(el("h2",group.name),el("p",(group.author||"Local collection")+" · "+group.members.length+" package"+(group.members.length===1?"":"s")));root.append(heading);
  if(!group.members.length)root.append(el("p","No packages in this collection. Add packages to get started."));
  for(const {m,s,p} of collectionMembers(group)){
   const row=el("article");row.className="usb-package-card collection-member";if(p)row.append(artwork(p,"tile",s.key));const info=el("div");info.append(el("strong",p?.name||m.packageId),el("p",p?(p.forkBy||p.author||m.repository):"Repository or package unavailable"));
-  const controls=el("div"),version=el("select"),del=el("button","Remove");controls.className="collection-member-controls";version.setAttribute("aria-label","Version for "+(p?.name||m.packageId));
+  const controls=el("div"),version=el("select"),del=packageActionIcon("trash","Remove "+(p?.name||m.packageId)+" from collection");controls.className="collection-member-controls";version.setAttribute("aria-label","Version for "+(p?.name||m.packageId));
   const preferred=p?preferredRelease(s,p):null,mode="Latest Release";
   const automatic=el("option",p?mode+(preferred?" · "+preferred.tag_name:""):"Latest Release");automatic.value="";version.append(automatic);
   const history=p?packageReleaseHistory(s,p):[];for(const release of history){const opt=el("option",release.tag_name+(release.prerelease?" · Prerelease":""));opt.value=release.tag_name;version.append(opt);}
@@ -352,7 +352,7 @@ function drawSources(){
   if(s.discovery&&["format_unknown","mapping_error","no_assets","release_error"].includes(s.discovery.status))icons.append(diagnosticIcon("error",s.discovery.message));
   if(refreshingSource===s.key){const progress=el("progress");progress.className="repository-progress";progress.setAttribute("aria-label","Refreshing "+s.name);icons.append(progress);}
   const artIndicator=diagnosticIcon("warning","Artwork retrieval warnings");artIndicator.classList.add("artwork-failure-indicator");artIndicator.hidden=true;icons.append(artIndicator);toggle.append(arrow,identity,icons);
-  const edit=el("button","Edit"),remove=el("button","Remove");edit.disabled=remove.disabled=sourceBusy;edit.onclick=()=>openBuilder(s.key);remove.className="source-remove";remove.onclick=async()=>{if(await confirmAction("Remove repository","Remove "+s.key+" from SPARK? Local repository files and USB packages will be preserved.","Remove"))sourceAction("change_source",{key:s.key,action:"remove"});};
+  const edit=packageActionIcon("edit","Edit repository "+s.key),remove=packageActionIcon("trash","Remove repository "+s.key);edit.disabled=remove.disabled=sourceBusy;edit.onclick=()=>openBuilder(s.key);remove.onclick=()=>{if(!sourceBusy)return sourceAction("change_source",{key:s.key,action:"remove"});};
   header.append(toggle,edit,remove);row.append(header);
   const body=el("div");body.className="source-diagnostics";
   const bodyId="source-diagnostics-"+Array.from(s.key).map(c=>c.codePointAt(0).toString(16)).join("-");body.id=bodyId;toggle.setAttribute("aria-controls",bodyId);
@@ -482,7 +482,7 @@ async function openBuilder(key){
    const panel=el("div");panel.className="builder-package";const previews=el("div");previews.className="builder-art";
    let artTimer;function draw(){previews.replaceChildren(...["icon","tile","preview"].map(k=>artwork(p,k,key)));sync();}function delayedDraw(){sync();clearTimeout(artTimer);artTimer=setTimeout(()=>{if(panel.isConnected)draw();},500);}
    const header=el("div");header.className="builder-package-header";
-   const remove=el("button","Remove package");remove.type="button";remove.className="remove-package";
+   const remove=packageActionIcon("trash","Remove package from manifest");
    remove.onclick=async()=>{
     if(model.packages.length===1){msg.textContent="A manifest needs at least one package. To remove the last package, remove the repository instead.";return;}
     if(!await confirmAction("Remove package","Remove "+p.name+" from this local manifest? This does not uninstall it or modify the publisher repository.","Remove"))return;
@@ -580,7 +580,7 @@ function openSelectionReview(){
    picker.value=r.manual?(selectedReleases.get(SparkSelection.key(r.repository,r.packageId))||""):"";
    picker.disabled=selectionBusy;
    picker.onchange=()=>{const k=SparkSelection.key(r.repository,r.packageId);if(picker.value)selectedReleases.set(k,picker.value);else selectedReleases.delete(k);redraw();};
-   const remove=el("button","Remove");remove.disabled=selectionBusy;remove.onclick=()=>{const k=SparkSelection.key(r.repository,r.packageId);selected.delete(k);selectedReleases.delete(k);drawCatalog();redraw();};
+   const remove=packageActionIcon("trash","Remove package from selection");remove.disabled=selectionBusy;remove.onclick=()=>{const k=SparkSelection.key(r.repository,r.packageId);selected.delete(k);selectedReleases.delete(k);drawCatalog();redraw();};
    const stateLine=el("p",r.error||("Inspected · "+r.candidate.candidate.version+" · "+r.candidate.asset));stateLine.className="selection-state";
    info.append(title,origin,picker,stateLine);
    if(r.candidate){const details=el("details");details.append(el("summary","Exact inspected artifact"),el("p","Member: "+r.candidate.candidate.path),el("p","Package SHA-256: "+r.candidate.candidate.sha256),el("p","Asset SHA-256: "+r.candidate.assetHash));info.append(details);}
@@ -997,10 +997,54 @@ async function deleteUSBSelection(result,rows){
 function packageActionIcon(kind,label,state=""){
  const button=el("button");button.type="button";button.className="package-action-icon "+kind+"-action";button.title=label;button.setAttribute("aria-label",label);if(state)button.dataset.lockState=state;
  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");
- function path(d,cls){const node=document.createElementNS(ns,"path");node.setAttribute("d",d);if(cls)node.setAttribute("class",cls);svg.append(node);}
+ function path(d,cls){const node=document.createElementNS(ns,"path");node.setAttribute("d",d);if(cls)node.setAttribute("class",cls);svg.append(node);return node;}
  if(kind==="lock"){
-  path("M7 11V7a5 5 0 0 1 10 0v4","lock-shackle");path("M5 11h14v10H5z");path("M12 15v2");
-  if(state==="unknown")path("M20 3h2m-1-1v2","lock-unknown");
+  path("M7 11V7a5 5 0 0 1 10 0v4","lock-shackle");path("M5 11h14v10H5z","lock-body");path("M12 15v2","lock-keyhole");
+  path("M20 3h2m-1-1v2","lock-unknown");
+ }else if(kind==="edit"){
+  const ink=path("M3 17 C5 13 6 13 8 16 S11 19 13 15 S15 13 16 15","edit-ink-line");
+  const pen=path("M0 0 L1 -4 L9 -12 L12 -9 L4 -1 Z M7 -10 L10 -7","edit-pen");
+  pen.setAttribute("transform","translate(8.4 15.6) scale(0.6)");
+  // The same sampled distance determines the visible ink endpoint and nib.
+  // Reverse from the current progress on exit, including mid-animation.
+  let progress=0,goal=0,frame=0,last=null,hovered=false,focused=false;
+  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  const length=ink.getTotalLength();
+  ink.style.strokeDasharray=String(length);
+  function paint(p){
+   const draw=Math.max(0,Math.min(1,(p-.25)/.75));
+   const point=ink.getPointAtLength(length*draw);
+   const approach=Math.min(1,p/.25);
+   const x=8.4+(point.x-8.4)*approach,y=15.6+(point.y-15.6)*approach;
+   pen.setAttribute("transform","translate("+x+" "+y+") scale(0.6)");
+   ink.style.strokeDashoffset=String(length*(1-draw));
+   ink.style.visibility=draw>0?"visible":"hidden";
+   // Fill completes at 350 ms, writing at 560 ms. Reverse the fill
+   // from its current height immediately on exit, not after writing.
+   button.style.setProperty("--edit-ink-progress",String(p));
+  }
+  function tick(now){
+   frame=0;
+   if(!button.isConnected)return;
+   if(last===null)last=now;
+   const step=Math.min(1,(now-last)/560);last=now;
+   progress=goal>progress?Math.min(goal,progress+step):Math.max(goal,progress-step);
+   paint(progress);
+   if(progress!==goal)frame=requestAnimationFrame(tick);else last=null;
+  }
+  function sync(){
+   goal=!button.disabled&&(hovered||focused)?1:0;
+   button.dataset.editActive=String(goal===1);
+   if(reduced.matches){if(frame)cancelAnimationFrame(frame);frame=0;last=null;progress=goal;paint(progress);return;}
+   if(!frame&&progress!==goal){last=null;frame=requestAnimationFrame(tick);}
+  }
+  button.addEventListener("pointerenter",()=>{hovered=true;sync();});
+  button.addEventListener("pointerleave",()=>{hovered=false;sync();});
+  button.addEventListener("focus",()=>{focused=button.matches(":focus-visible");sync();});
+  button.addEventListener("blur",()=>{focused=false;sync();});
+  // Attribute changes while hovered must return the icon to its resting state.
+  new MutationObserver(sync).observe(button,{attributes:true,attributeFilter:["disabled"]});
+  paint(0);
  }else{
   path("M6 8l1 13h10l1-13M10 11v6m4-6v6","trash-body");path("M4 6h16M9 6V3h6v3","trash-lid");
  }
@@ -1037,11 +1081,11 @@ function renderUSBInventory(result){
   const lockState=intent?(intent.desired?"locked":"unlocked"):(r.association?.lock_state||"unknown"),locked=lockState==="locked";
   const lock=packageActionIcon("lock",locked?"Unlock package":lockState==="unknown"?"Set package lock":"Lock package",lockState);lock.dataset.usbMutation="true";lock.dataset.blocked=String(result.metadata.status==="invalid");lock.disabled=usbBusy||selectionBusy||result.metadata.status==="invalid"||!usbCache.get(usbKey(result.volume))?.enabled;
   lock.dataset.usbLock="true";
-  const lockLabel=el("span",locked?"Locked":lockState==="unknown"?"Lock not set":"Unlocked");
+  const lockLabel=el("span",locked?"Locked":lockState==="unknown"?"Lock not set":"Unlocked");lockLabel.className="lock-state-label";
   function drawLockIntent(value,pending){
    const state=value?"locked":"unlocked",label=value?"Unlock package":"Lock package";
-   lock.dataset.lockState=state;lock.title=label+(pending?" · Saving…":"");lock.setAttribute("aria-label",lock.title);
-   lockLabel.textContent=(value?"Locked":"Unlocked")+(pending?" · Saving…":"");
+   lock.dataset.lockState=state;lock.dataset.pending=String(pending);lock.title=label+(pending?" · Saving…":"");lock.setAttribute("aria-label",lock.title);
+   lockLabel.textContent=pending?(value?"Locking…":"Unlocking…"):(value?"Locked":"Unlocked");
   }
   if(intent)drawLockIntent(intent.desired,true);
   lock.onclick=()=>queueUSBLock(result.volume,r,drawLockIntent);
