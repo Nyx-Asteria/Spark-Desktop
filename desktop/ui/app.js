@@ -12,14 +12,14 @@ const invoke = window.__TAURI__?.core?.invoke;
  }
  void loadLocalAppVersion();
 
-let state = {schema_version:1,theme:"kia",display_mode:"icons",catalog_sort:"alphabetical",locked_version_policy:"ask"};
+let state = {schema_version:1,theme:"kia",display_mode:"icons",catalog_sort:"alphabetical",framework_filter:"both",locked_version_policy:"ask"};
 let busy = false, ready = false;
 function render(){
   document.documentElement.dataset.theme=state.theme;
   $("theme").value=state.theme; $("view").value=state.display_mode; $("locked-version-policy").value=state.locked_version_policy||"ask";
-  $("hub-sort").value=state.catalog_sort||"alphabetical"; $("hub-view").value=state.display_mode; $("catalog").dataset.mode=state.display_mode;
-  for(const id of ["theme","view","hub-view","hub-sort","locked-version-policy"]) $(id).disabled=busy||!ready;
- const collections=$("collections").getAttribute("aria-pressed")==="true";$("hub-sort").disabled=$("hub-view").disabled=busy||!ready||collections;
+  $("hub-framework").value=$("framework-filter").value=state.framework_filter||"both"; $("hub-sort").value=state.catalog_sort||"alphabetical"; $("hub-view").value=state.display_mode; $("catalog").dataset.mode=state.display_mode;
+  for(const id of ["theme","view","hub-view","hub-sort","hub-framework","framework-filter","locked-version-policy"]) $(id).disabled=busy||!ready;
+ const collections=$("collections").getAttribute("aria-pressed")==="true";$("hub-framework").disabled=$("hub-sort").disabled=$("hub-view").disabled=busy||!ready||collections;
 }
 const main=document.querySelector("main"), pageStack=[], pageScroll=new Map();
 let activePage="hub",mainReturn=null,usbTab="packages";
@@ -109,7 +109,7 @@ $("open-repos").addEventListener("click",()=>navigate("repos"));
 function hubTab(collections){$("packages").setAttribute("aria-pressed",String(!collections));$("collections").setAttribute("aria-pressed",String(collections));$("package-empty").hidden=collections;$("collection-empty").hidden=!collections; drawCatalog();}
 $("packages").addEventListener("click",()=>hubTab(false));
 $("collections").addEventListener("click",()=>hubTab(true));
-for(const [id,key] of [["theme","theme"],["view","display_mode"],["hub-view","display_mode"],["hub-sort","catalog_sort"],["locked-version-policy","locked_version_policy"]]) $(id).addEventListener("change",e=>change(key,e.target.value));
+for(const [id,key] of [["hub-framework","framework_filter"],["framework-filter","framework_filter"],["theme","theme"],["view","display_mode"],["hub-view","display_mode"],["hub-sort","catalog_sort"],["locked-version-policy","locked_version_policy"]]) $(id).addEventListener("change",e=>change(key,e.target.value));
 (async()=>{render();try{if(!invoke)throw Error("Desktop runtime required");state=await invoke("load_settings");ready=true;$("status").textContent="Ready";}catch(e){$("status").textContent="Settings unavailable: "+String(e);}render();queueMicrotask(()=>{drawCatalog();if(ready&&invoke){requestAnimationFrame(()=>requestAnimationFrame(()=>{void invoke("acknowledge_app_startup").catch(e=>console.warn("Startup acknowledgement failed",String(e)));}));}});})();
 
 let sources=[], sourceBusy=false, sourceReady=false;
@@ -345,16 +345,16 @@ function drawCatalog(){
  const collection=$("collections").getAttribute("aria-pressed")==="true";
  const mode=state.display_mode;
  root.hidden=collection;root.dataset.mode=mode;
- const packages=SparkCatalogSort.sort(sources.filter(s=>s.enabled).flatMap(s=>s.packages.map(p=>({s,p}))),state.catalog_sort,packageReleaseHistory);
- $("hub-sort").disabled=$("hub-view").disabled=busy||!ready||collection;
- $("hub-sort").parentElement.hidden=$("hub-view").parentElement.hidden=collection;
+ const packages=SparkCatalogSort.sort(sources.filter(s=>s.enabled).flatMap(s=>s.packages.filter(p=>SparkFramework.matches(s,p,state.framework_filter)).map(p=>({s,p}))),state.catalog_sort,packageReleaseHistory);
+ $("hub-framework").disabled=$("hub-sort").disabled=$("hub-view").disabled=busy||!ready||collection;
+ $("hub-framework").parentElement.hidden=$("hub-sort").parentElement.hidden=$("hub-view").parentElement.hidden=collection;
  const eligible=new Set(packages.map(({s,p})=>s.key+"/"+p.id));
  for(const k of selected)if(!eligible.has(k)){selected.delete(k);selectedReleases.delete(k);}
  updateSelectionToolbar();
  $("source-summary").textContent=sourceReady?sources.filter(s=>s.enabled).length+" enabled / "+sources.length+" sources · "+packages.length+" packages"+(selected.size?" · "+selected.size+" selected":""):"Sources unavailable or loading";
  $("package-empty").hidden=collection||packages.length>0;
- $("package-empty").querySelector("h2").textContent=sources.length?"No packages from enabled sources":"No repositories added";
- $("package-empty").querySelector("p").textContent=sources.length?"Enable or refresh a repository to discover its packages.":"Add a source to discover packages. SPARK starts with no configured sources.";
+ $("package-empty").querySelector("h2").textContent=sources.length?(state.framework_filter!=="both"?"No packages for selected framework":"No packages from enabled sources"):"No repositories added";
+ $("package-empty").querySelector("p").textContent=sources.length?(state.framework_filter!=="both"?"Choose another framework or enable a compatible repository.":"Enable or refresh a repository to discover its packages."):"Add a source to discover packages. SPARK starts with no configured sources.";
  warmArtwork();
  for(const entry of pageStack)entry.node.refreshCollectionDetails?.();
  if(collection){drawCollections();return;}

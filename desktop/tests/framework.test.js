@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {matches}=require("../ui/framework.js");
+const s={manifest_extra:{defaults:{compatibleFrameworks:[{id:"hmgapi"}]}}};
+const h={id:"h",compatibleFrameworks:[{id:"hmgapi"}]},n={id:"n",compatibleFrameworks:[{id:"nemesis"}]};
+assert(matches(s,h,"hmgapi"));assert(!matches(s,h,"nemesis"));
+assert(matches(s,n,"nemesis"));assert(!matches(s,n,"hmgapi"));
+assert(matches(s,h,"both"));assert(matches(s,n,"both"));
+assert(matches(s,{id:"legacy"},"hmgapi"));assert(!matches(s,{id:"legacy"},"nemesis"));
+assert(matches({}, {id:"legacy"},"nemesis"));
+assert(matches(s,{id:"empty",compatibleFrameworks:[]},"nemesis"));
+const framework={manifest_extra:{framework:{id:"nemesis",package:"core"}}};
+assert(matches(framework,{id:"core"},"nemesis"));assert(!matches(framework,{id:"core"},"hmgapi"));
+console.log("Framework filter tests passed");

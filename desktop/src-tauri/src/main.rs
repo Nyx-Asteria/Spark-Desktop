@@ -34,15 +34,16 @@ mod app_update_helper;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
-struct Settings { schema_version: u32, theme: String, display_mode: String, catalog_sort: String, locked_version_policy: transfer_plan::LockedPolicy, #[serde(default, skip_serializing)] release_preference: Option<String> }
+struct Settings { schema_version: u32, theme: String, display_mode: String, catalog_sort: String, framework_filter: String, locked_version_policy: transfer_plan::LockedPolicy, #[serde(default, skip_serializing)] release_preference: Option<String> }
 impl Default for Settings {
-    fn default() -> Self { Self { schema_version: 1, theme: "kia".into(), display_mode: "icons".into(), catalog_sort: "alphabetical".into(), locked_version_policy: transfer_plan::LockedPolicy::Ask, release_preference: None } }
+    fn default() -> Self { Self { schema_version: 1, theme: "kia".into(), display_mode: "icons".into(), catalog_sort: "alphabetical".into(), framework_filter: "both".into(), locked_version_policy: transfer_plan::LockedPolicy::Ask, release_preference: None } }
 }
 impl Settings {
     fn validate(&self) -> Result<(), String> {
         if self.schema_version != 1 || !["kia","hyundai_light","hyundai_dark","genesis"].contains(&self.theme.as_str())
             || !["icons","list"].contains(&self.display_mode.as_str())
-            || !["updated","alphabetical","release_date"].contains(&self.catalog_sort.as_str()) {
+            || !["updated","alphabetical","release_date"].contains(&self.catalog_sort.as_str())
+            || !["both","hmgapi","nemesis"].contains(&self.framework_filter.as_str()) {
             return Err("Unsupported settings values or schema".into());
         }
         Ok(())
