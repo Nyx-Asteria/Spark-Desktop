@@ -2,7 +2,7 @@
 
 [All guides](../README.md)
 
-**You’ll need:** SPARK on Windows or Debian (Debian runtime acceptance pending), a mounted exFAT USB drive with room for the package, and a package intended for your exact vehicle, firmware, and HMG-API version. Back up the drive before using it. SPARK doesn’t format it.
+**You’ll need:** SPARK on Windows or Debian, a mounted exFAT USB drive with room for the package, and a package intended for your exact vehicle, firmware, and HMG-API version. Back up the drive before using it. SPARK doesn’t format it.
 
 ## 1. Find something to try
 
