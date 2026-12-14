@@ -18,6 +18,34 @@ pub(crate) struct Incoming {
  // Only the resolver may establish which exact prior build is superseded.
  pub supersedes:Option<String>,
 }
+#[derive(Clone,Copy,Debug,Serialize,serde::Deserialize,PartialEq,Eq,Default)]
+#[serde(rename_all="snake_case")]
+pub(crate) enum LockedPolicy{#[default] Ask,KeepBoth,Skip}
+#[derive(Debug,Serialize)]
+pub(crate) struct LockedDecision{pub index:usize,pub id:String,pub version:String,pub locked_files:Vec<String>}
+pub(crate) fn locked_decisions(existing:&[Existing],incoming:&[Incoming],updates:&HashSet<usize>)->Vec<LockedDecision>{
+ incoming.iter().enumerate().filter_map(|(index,i)|{
+  if !updates.contains(&index)||existing.iter().any(|e|e.id.as_deref()==Some(&i.id)&&e.sha256.as_deref()==Some(&i.sha256)){return None}
+  let locked_files:Vec<_>=existing.iter().filter(|e|e.lock==Lock::Locked&&e.id.as_deref()==Some(&i.id)&&e.version.as_deref().is_some_and(|v|crate::version_match::compare_versions(&i.version,v)==Some(std::cmp::Ordering::Greater))).map(|e|e.filename.clone()).collect();
+  if locked_files.is_empty(){None}else{Some(LockedDecision{index,id:i.id.clone(),version:i.version.clone(),locked_files})}
+ }).collect()
+}
+// Ask answers are usable only for the exact outstanding review and only
+// while the persisted policy remains Ask. Never reinterpret stale answers.
+pub(crate) fn resolve_locked_policy(policy:LockedPolicy,answer:Option<(LockedPolicy,&str)>,token:&str,has_decisions:bool)->Result<LockedPolicy,String>{
+ match answer{
+  Some((choice,provided)) if policy==LockedPolicy::Ask&&has_decisions&&provided==token&&choice!=LockedPolicy::Ask=>Ok(choice),
+  Some(_)=>Err("Locked-version review changed; retry the update".into()),
+  None=>Ok(policy),
+ }
+}
+pub(crate) fn plan_with_skips(existing:&[Existing],incoming:&[Incoming],free:u64,complete:bool,metadata_valid:bool,coexistence:bool,skip:&HashSet<usize>)->Plan{
+ let active:Vec<_>=incoming.iter().enumerate().filter(|(i,_)|!skip.contains(i)).map(|(_,v)|v.clone()).collect();
+ let mut result=plan(existing,&active,free,complete,metadata_valid,coexistence);
+ let mut steps=std::mem::take(&mut result.steps).into_iter();
+ result.steps=incoming.iter().enumerate().map(|(index,i)|if skip.contains(&index){Step{filename:i.filename.clone(),id:i.id.clone(),version:i.version.clone(),action:"skipped_locked".into(),lock_new:false,preserve:existing.iter().filter(|e|e.id.as_deref()==Some(&i.id)).map(|e|e.filename.clone()).collect(),retire_after_verified_commit:vec![],reason:Some("Locked older version; update skipped".into())}}else{steps.next().expect("one step per active incoming")}).collect();
+ result
+}
 #[derive(Debug,Serialize)]
 pub(crate) struct Step {
  pub filename:String,pub id:String,pub version:String,pub action:String,
@@ -107,6 +135,23 @@ mod tests{
  #[test]fn no_coexistence(){assert!(!plan(&[old(Lock::Unlocked)],&[new()],10_000_000,true,true,false).blockers.is_empty());}
  #[test]fn space_and_corruption(){assert!(!plan(&[],&[new()],0,false,false,false).blockers.is_empty());}
  #[test]fn refuses_downgrade_and_unknown_update(){let mut i=new();i.version="0.9".into();assert!(!run(&[old(Lock::Unlocked)],std::slice::from_ref(&i)).blockers.is_empty());i.version="main".into();assert!(!run(&[old(Lock::Unlocked)],&[i]).blockers.is_empty());}
+ #[test]fn locked_policy_skips_only_affected_update(){
+  let mut other=new();other.id="other".into();other.filename="other.zip".into();other.sha256="c".repeat(64);other.intent=Intent::AddPreferred;other.supersedes=None;
+  let incoming=vec![new(),other];let existing=vec![old(Lock::Locked)];let updates=HashSet::from([0]);
+  let decisions=locked_decisions(&existing,&incoming,&updates);assert_eq!(decisions.len(),1);assert_eq!(decisions[0].index,0);
+  let result=plan_with_skips(&existing,&incoming,10_000_000,true,true,true,&HashSet::from([0]));
+  assert!(result.blockers.is_empty());assert_eq!(result.steps[0].action,"skipped_locked");assert_eq!(result.steps[1].action,"copy");assert_eq!(result.required_bytes,100+2*1024*1024);
+  assert!(result.steps[0].retire_after_verified_commit.is_empty());
+  assert!(locked_decisions(&[old(Lock::Unknown)],&incoming,&updates).is_empty());
+ }
+ #[test]fn locked_review_rejects_stale_or_unrequested_answers(){
+  assert_eq!(resolve_locked_policy(LockedPolicy::Ask,Some((LockedPolicy::KeepBoth,"exact")),"exact",true).unwrap(),LockedPolicy::KeepBoth);
+  assert_eq!(resolve_locked_policy(LockedPolicy::Ask,Some((LockedPolicy::Skip,"exact")),"exact",true).unwrap(),LockedPolicy::Skip);
+  assert!(resolve_locked_policy(LockedPolicy::Ask,Some((LockedPolicy::Skip,"old")),"new",true).is_err());
+  assert!(resolve_locked_policy(LockedPolicy::Ask,Some((LockedPolicy::Skip,"exact")),"exact",false).is_err());
+  assert!(resolve_locked_policy(LockedPolicy::KeepBoth,Some((LockedPolicy::Skip,"exact")),"exact",true).is_err());
+  assert!(resolve_locked_policy(LockedPolicy::Ask,Some((LockedPolicy::Ask,"exact")),"exact",true).is_err());
+ }
  #[test]fn historical_locks(){let mut i=new();i.intent=Intent::AddHistorical;i.supersedes=None;assert!(run(&[],&[i]).steps[0].lock_new);}
  #[test]fn unknown_file_collision(){let e=Existing{filename:"example-2.zip".into(),id:None,version:None,sha256:None,lock:Lock::Unknown};let mut i=new();i.intent=Intent::AddPreferred;assert_eq!(run(&[e],&[i]).steps[0].action,"blocked");}
  #[test]fn unsafe_filename(){let mut i=new();i.filename="../escape.zip".into();assert_eq!(run(&[],&[i]).steps[0].action,"blocked");}
