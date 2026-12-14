@@ -32,7 +32,7 @@ Use this when your release contains one installable ZIP named like `ambient-demo
 
 1. Copy the [starter JSON](examples/Spark-Manifest.json) to the root of your repository’s default branch as `Spark-Manifest.json`.
 2. Change the repository URL, package name, and ID. Replace the asset pattern with your **uploaded release filename**, or a pattern that matches only the intended ZIP.
-3. In SPARK, open **Repositories → Add** and paste your repository URL. If it’s already added, use **Refresh all**. Open the listing in **Package Hub** and verify the selected release.
+3. In SPARK, open **Repositories → Add** and paste your repository URL. If it’s already added, use **Refresh** on that repository. Open the listing in **Package Hub** and verify the selected release.
 4. Publish an installable package as a release asset. GitHub’s automatic source archives are not your package.
 
 Want to try a real listing first? The [Tile Manager example](examples/Tile-Manager.v1.0.7.manifest.json) maps one asset from the [published v1.0.7 release](https://github.com/lemoyneiv/hmgapi-tile-manager/releases/tag/v1.0.7). Add that JSON link to SPARK and look for the release in Package Hub. No USB is needed to browse it. If that repository is already added, SPARK skips the duplicate rather than replacing your source.
@@ -113,7 +113,7 @@ Keep release-specific requirements consistent with `mod.json`. SPARK reviews the
 
 The [official Core update example](examples/Open-HMG.update.manifest.json) shows the special fourth format separately because it isn’t valid in a third-party publisher manifest.
 
-Matching a filename isn’t the same as verifying the ZIP. SPARK still inspects the archive and checks its identity before transferring it. A manifest cannot authenticate a package, supply trusted author keys, or bypass integrity checks. SPARK RC1 checks for signature material and warns if it is missing; HMG-API validates signatures and author trust. Test-key and release-key signature material receive the same transfer treatment. No manifest schema change is needed.
+Matching a filename isn’t the same as verifying the ZIP. SPARK still inspects the archive and checks its identity before transferring it. A manifest cannot authenticate a package, supply trusted author keys, or bypass integrity checks. SPARK checks for signature material and warns if it is missing; HMG-API validates signatures and author trust. Test-key and release-key signature material receive the same transfer treatment. No manifest schema change is needed.
 
 ## Catalogs with more than one repository
 
@@ -130,3 +130,7 @@ Open [Using repository manifests](guides/repositories.md) for the import, linkin
 ---
 
 Implementation: [manifest parser and release mapping](../desktop/src-tauri/src/sources.rs), [relationship fields](../desktop/src-tauri/src/relations.rs), [artwork loader](../desktop/src-tauri/src/artwork.rs).
+
+## Regression fixture
+
+The [live test manifest](https://github.com/Nyx-Asteria/Spark-Desktop/blob/Test-Manifest/Spark-Test-Manifest.json) provides custom artwork, ten screenshots, relationship examples and specific upstream release mappings. It uses the HMG-API repository identity and synthetic metadata; do not deploy its packages to a head unit as a test. Use an isolated source configuration rather than replacing your normal HMG-API listing. The offline fixture in `desktop/tests/fixtures/manifest` covers additional distribution layouts.

@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml"><img src="https://img.shields.io/badge/Windows-x64-7B65BE?style=flat-square" alt="Windows x64 test builds"></a>
-  <a href="docs/DEBIAN-DISTRIBUTION.md"><img src="https://img.shields.io/badge/Debian-amd64%20candidate-7B65BE?style=flat-square" alt="Debian amd64 candidate"></a>
-  <a href="https://github.com/Nyx-Asteria/Spark-Desktop/blob/main/docs/RC1-ROADMAP.md"><img src="https://img.shields.io/badge/1.0-RC1%20in%20preparation-465C94?style=flat-square" alt="1.0 RC1 in preparation"></a>
+  <a href="docs/DEBIAN-DISTRIBUTION.md"><img src="https://img.shields.io/badge/Debian-amd64-7B65BE?style=flat-square" alt="Debian amd64"></a>
+  <a href="https://github.com/Nyx-Asteria/Spark-Desktop/releases"><img src="https://img.shields.io/badge/Release-1.0-465C94?style=flat-square" alt="SPARK 1.0 release line"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-FIZZY%201.0-8254B5?style=flat-square" alt="FIZZY License 1.0"></a>
 </p>
 
@@ -26,9 +26,9 @@
 
 ## Quick start
 
-> **SPARK 1.0 is in preparation.** Windows x64 portable test builds have been tested on physical hardware. The Windows portable self-updater and native Debian package are implemented but await release-candidate acceptance. A Windows installer is deferred. No stable 1.0 build has been published.
+> SPARK 1.0 supports Windows x64 portable and native Debian amd64 distributions. Check Releases for available signed builds.
 
-1. **Get SPARK.** Published builds will appear under [Releases](https://github.com/Nyx-Asteria/Spark-Desktop/releases). If you’re participating in testing, use the [Windows Actions build](https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml) you were asked to test. Compare the downloaded artifact’s SHA-256 with the supplied checksum. Windows uses a standalone executable; Debian uses a native amd64 package.
+1. **Get SPARK.** Published builds are listed under [Releases](https://github.com/Nyx-Asteria/Spark-Desktop/releases). If you’re participating in testing, use the [Windows Actions build](https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml) you were asked to test. Compare the downloaded artifact’s SHA-256 with the supplied checksum. Windows uses a standalone executable; Debian uses a native amd64 package.
 2. **Add a source.** In **Repositories**, paste a public GitHub repository URL or a direct manifest URL. You can start with the [community catalog](#community-catalog) or use your own sources.
 3. **Pick your packages.** Open **Package Hub**, choose the release you want, and connect a backed-up USB drive. Review the destination and selected versions before transferring.
 4. **Check the USB.** Open **USB Library** to review what’s on the drive. Lock a working version if you want SPARK to protect it from deletion or replacement, then safely eject the drive.
@@ -37,14 +37,14 @@ SPARK prepares packages on removable media. It does not install mods onto the he
 
 ### Platform setup
 
-| Platform | Planned RC1 artifact | Setup |
+| Platform | Release artifact | Setup |
 | --- | --- | --- |
 | Windows x64 | `SPARK-windows-x64.exe` | Run the executable as an ordinary user with WebView2 available. No installer required. |
 | Debian amd64 | `SPARK-linux-amd64.deb` | Run `sudo apt install ./SPARK-linux-amd64.deb` to install the application and dependencies, then launch SPARK normally. |
 
-These are planned release filenames, not available downloads. Debian packaging and actual runtime acceptance are still pending. See [Windows distribution](docs/WINDOWS-DISTRIBUTION.md) and [Debian distribution](docs/DEBIAN-DISTRIBUTION.md) for details.
+Use the matching artifact from Releases when available. Windows and Debian RC1 builds have been exercised on physical hardware; the final stable build requires targeted verification. See [Windows distribution](docs/WINDOWS-DISTRIBUTION.md) and [Debian distribution](docs/DEBIAN-DISTRIBUTION.md) for details.
 
-On Windows portable builds, signed application updates can be downloaded and installed through SPARK. On Debian, SPARK verifies and saves the update package for installation through the native package manager. Neither feature has completed production acceptance.
+On Windows portable builds, signed application updates can be downloaded and installed through SPARK. On Debian, SPARK verifies and saves the update package for installation through the native package manager. The actual RC1-to-stable upgrade remains to be verified.
 
 Use mounted USB exFAT media. SPARK does not format drives, change mount permissions, or install packages directly onto the vehicle. Missing package signature material triggers a warning; HMG-API determines whether a vehicle package signature is valid. Archive integrity checks still apply.
 
@@ -89,7 +89,7 @@ Use mounted USB exFAT media. SPARK does not format drives, change mount permissi
   </tr>
 </table>
 
-**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub using its available icon, preview and list views.
+**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub using its available icon and list views; screenshots appear in package details.
 
 <details>
   <summary>What do USB locks protect?</summary>
@@ -104,7 +104,7 @@ Paste this URL into **Repositories → Add**:
 https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spark-Repositories.json
 ```
 
-**Add** imports repositories and can add missing entries. **Link existing imports** matches repositories already in SPARK to the community manifest for metadata updates. It doesn’t import missing repositories or restore ones you removed. You can [browse the manifest on GitHub](https://github.com/Nyx-Asteria/Spark-Desktop/blob/Custom-Manifests/Spark-Repositories.json) first.
+**Add** imports repositories and can add missing entries. After review, new manifest sources are enabled and refreshed sequentially. A rate limit pauses the import; other failures offer retry or skip. **Refresh Pending** retries enabled sources awaiting discovery or with release errors; **Refresh All** refreshes all enabled sources. **Link existing imports** matches repositories already in SPARK to the community manifest for metadata updates. It doesn’t import missing repositories or restore ones you removed. You can [browse the manifest on GitHub](https://github.com/Nyx-Asteria/Spark-Desktop/blob/Custom-Manifests/Spark-Repositories.json) first.
 
 ## Guides
 
