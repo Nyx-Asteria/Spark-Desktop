@@ -98,7 +98,13 @@ async fn copy_log_text(text:String)->Result<(),String>{
  tauri::async_runtime::spawn_blocking(move||{let mut c=arboard::Clipboard::new().map_err(|e|e.to_string())?;c.set_text(text).map_err(|e|e.to_string())}).await.map_err(|e|e.to_string())?
 }
 fn main() {
-    tauri::Builder::default().setup(|app| {
+    tauri::Builder::default().on_window_event(|window,event|{
+        if let tauri::WindowEvent::CloseRequested{api,..}=event{
+            if window.app_handle().state::<std::sync::Arc<media::InstallSession>>().reserve_shutdown().is_err(){
+                api.prevent_close();
+            }
+        }
+    }).setup(|app| {
         let path = app.path().app_config_dir()?.join("settings.json");
         app.manage(sources::SourceStore(Mutex::new(path.with_file_name("sources.json"))));
         app.manage(collections::CollectionStore(Mutex::new(path.with_file_name("collections.json"))));

@@ -483,6 +483,7 @@ pub async fn set_usb_package_lock(recovery:tauri::State<'_,std::sync::Arc<crate:
  tauri::async_runtime::spawn_blocking(move||{
   let v=select_volume(&id,&root)?;let d=crate::destination::Destination::open(Path::new(&v.root))?;
   let _session=session.0.lock().map_err(|_|"Installation session unavailable")?;
+  if _session.closing{return Err("SPARK is closing".into())}
   if _session.status.running{return Err("Installation in progress".into())}
   recovery.with_exclusive(d.root(),||{
    cleanup_historical_stages(&recovery,&d,&v)?;
@@ -533,6 +534,7 @@ async fn delete_packages(recovery:std::sync::Arc<crate::recovery_store::AppRecov
  tauri::async_runtime::spawn_blocking(move||{
   let v=select_volume(&id,&root)?;let d=crate::destination::Destination::open(Path::new(&v.root))?;
   let state=session.0.lock().map_err(|_|"Installation session unavailable")?;
+  if state.closing{return Err("SPARK is closing".into())}
   if state.status.running{return Err("Installation in progress".into())}
   recovery.with_exclusive(d.root(),||{
    cleanup_historical_stages(&recovery,&d,&v)?;
@@ -638,6 +640,7 @@ pub async fn recover_usb_edit(recovery:tauri::State<'_,std::sync::Arc<crate::rec
  tauri::async_runtime::spawn_blocking(move||{
   let v=select_volume(&id,&root)?;let d=crate::destination::Destination::open(Path::new(&v.root))?;
   let state=session.0.lock().map_err(|_|"Installation session unavailable")?;
+  if state.closing{return Err("SPARK is closing".into())}
   if state.status.running{return Err("Installation in progress".into())}
   recovery.with_exclusive(d.root(),||recover_edit(&d,&v,&recovery,&name,confirmed,expected_action.as_deref()))
  }).await.map_err(|e|e.to_string())?
@@ -1108,17 +1111,30 @@ impl Default for InstallStatus{
  fn default()->Self{Self{running:false,phase:"Idle".into(),completed:None,total:None,recovery_id:None,cancel_requested:false}}
 }
 #[derive(Default)]
-struct SessionState{review:Option<InstallReview>,status:InstallStatus,cancel:Option<std::sync::Arc<std::sync::atomic::AtomicBool>>}
+struct SessionState{review:Option<InstallReview>,status:InstallStatus,cancel:Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,closing:bool}
 #[derive(Default)]
 pub(crate) struct InstallSession(std::sync::Mutex<SessionState>);
 impl InstallSession{
+ // Share the exact lock held by USB edits and the installation running flag.
+ // Reserve before handing control to an updater or accepting a window close.
+ pub(crate) fn reserve_shutdown(&self)->Result<(),String>{
+  let mut state=self.0.try_lock().map_err(|_|"A USB operation is active; finish it before closing SPARK")?;
+  if state.status.running{return Err("Installation in progress; finish or pause before closing SPARK".into())}
+  state.closing=true;Ok(())
+ }
+ #[allow(dead_code)]
+ pub(crate) fn release_shutdown(&self){
+  if let Ok(mut state)=self.0.lock(){state.closing=false;}
+ }
  fn remember(&self,review:InstallReview)->Result<(),String>{
   let mut s=self.0.lock().map_err(|_|"Installation session unavailable")?;
+  if s.closing{return Err("SPARK is closing".into())}
   if s.status.running{return Err("Installation already running".into())}
   s.review=Some(review);Ok(())
  }
  fn start(&self,id:&str,root:&str,recovery_id:&str)->Result<(std::sync::Arc<std::sync::atomic::AtomicBool>,bool),String>{
   let mut s=self.0.lock().map_err(|_|"Installation session unavailable")?;
+  if s.closing{return Err("SPARK is closing".into())}
   if s.status.running{return Err("Installation already running".into())}
   let r=s.review.as_ref().ok_or("Review this installation before confirming")?;
   if r.volume.id!=id||r.volume.root!=root||r.recovery_id!=recovery_id{return Err("Installation differs from reviewed transaction".into())}
@@ -1309,4 +1325,18 @@ fn execute_resume(recovery:&crate::recovery_store::AppRecovery,id:&str,root:&str
   }
   Ok(result)
  })
+}
+
+#[cfg(test)]
+mod shutdown_tests{
+ use super::*;
+ #[test]fn shutdown_excludes_edits_and_running_install(){
+  let session=InstallSession::default();
+  let edit=session.0.lock().unwrap();assert!(session.reserve_shutdown().is_err());drop(edit);
+  session.0.lock().unwrap().status.running=true;assert!(session.reserve_shutdown().is_err());
+  session.0.lock().unwrap().status.running=false;session.reserve_shutdown().unwrap();
+  assert!(session.0.lock().unwrap().closing);
+  assert_eq!(session.start("id","root","recovery").unwrap_err(),"SPARK is closing");
+  session.release_shutdown();assert!(!session.0.lock().unwrap().closing);
+ }
 }
