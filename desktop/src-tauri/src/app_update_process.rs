@@ -9,12 +9,31 @@ mod windows {
  extern "system"{
   fn WaitForSingleObject(handle:*mut c_void,milliseconds:u32)->u32;
   fn GetProcessId(handle:*mut c_void)->u32;
+  fn CreateToolhelp32Snapshot(flags:u32,pid:u32)->*mut c_void;
+  fn Process32FirstW(snapshot:*mut c_void,entry:*mut ProcessEntry)->i32;
+  fn Process32NextW(snapshot:*mut c_void,entry:*mut ProcessEntry)->i32;
   fn GetFileType(handle:*mut c_void)->u32;
   fn GetCurrentProcess()->*mut c_void;
   fn CreateMutexW(attributes:*mut c_void,initial_owner:i32,name:*const u16)->*mut c_void;
   fn ReleaseMutex(handle:*mut c_void)->i32;
   fn DuplicateHandle(source_process:*mut c_void,source_handle:*mut c_void,target_process:*mut c_void,target_handle:*mut *mut c_void,access:u32,inherit:i32,options:u32)->i32;
   fn QueryFullProcessImageNameW(process:*mut c_void,flags:u32,name:*mut u16,size:*mut u32)->i32;
+ }
+ #[repr(C)]
+ struct ProcessEntry{size:u32,usage:u32,pid:u32,heap:usize,module:u32,threads:u32,parent:u32,priority:i32,flags:u32,exe:[u16;260]}
+ pub(crate) fn parent_pid()->Result<u32,String>{
+  use std::os::windows::io::FromRawHandle;
+  let raw=unsafe{CreateToolhelp32Snapshot(2,0)};
+  if raw.is_null()||raw as usize==usize::MAX{return Err("Unable to inspect helper parent".into())}
+  let snapshot=unsafe{OwnedHandle::from_raw_handle(raw)};
+  let mut entry:ProcessEntry=unsafe{std::mem::zeroed()};
+  entry.size=std::mem::size_of::<ProcessEntry>() as u32;
+  let mut ok=unsafe{Process32FirstW(snapshot.as_raw_handle(),&mut entry)};
+  while ok!=0{
+   if entry.pid==std::process::id()&&entry.parent!=0{return Ok(entry.parent)}
+   ok=unsafe{Process32NextW(snapshot.as_raw_handle(),&mut entry)};
+  }
+  Err("Helper parent unavailable".into())
  }
  // Duplicate only the current process, into the exact child just spawned.
  // The returned number is valid only in that child's handle table.
@@ -51,8 +70,13 @@ mod windows {
  // accepts only real process handles with the requested identity.
  pub(crate) fn adopt_process_handle(raw:usize,pid:u32)->Result<OriginalProcess,String>{
   use std::os::windows::io::FromRawHandle;
-  if raw==0||raw==usize::MAX||pid==0||pid==std::process::id()||unsafe{GetProcessId(raw as *mut c_void)}!=pid{return Err("Invalid transferred process handle".into())}
-  OriginalProcess::new(unsafe{OwnedHandle::from_raw_handle(raw as *mut c_void)},pid)
+  if raw==0||raw>usize::MAX-16||pid==0||pid==std::process::id()||unsafe{GetProcessId(raw as *mut c_void)}!=pid{return Err("Invalid transferred process handle".into())}
+  let current=unsafe{GetCurrentProcess()};
+  let mut local=std::ptr::null_mut();
+  if unsafe{DuplicateHandle(current,raw as *mut c_void,current,&mut local,0x00101000,0,0)}==0||local.is_null(){return Err("Unable to restrict transferred process handle".into())}
+  // The remote original remains in this short-lived helper's handle
+  // table. Never close an untrusted raw numeric handle.
+  OriginalProcess::new(unsafe{OwnedHandle::from_raw_handle(local)},pid)
  }
  pub(crate) fn private_pipes()->bool{
   // FILE_TYPE_PIPE on both inherited standard streams. Reject console,
@@ -89,7 +113,7 @@ mod windows {
  }
 }
 #[cfg(windows)]
-pub(crate) use windows::{OriginalProcess,transfer_to_child,InstanceLease,adopt_process_handle,private_pipes};
+pub(crate) use windows::{OriginalProcess,transfer_to_child,InstanceLease,adopt_process_handle,private_pipes,parent_pid};
 fn bounded_timeout(timeout:std::time::Duration)->Result<u32,String>{
  if timeout.is_zero()||timeout>std::time::Duration::from_secs(300){return Err("Invalid process exit timeout".into())}
  Ok(timeout.as_millis().max(1) as u32)

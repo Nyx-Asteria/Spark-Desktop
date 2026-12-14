@@ -125,6 +125,19 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
   }
  }
 }
+// Local data root is the same fixed Tauri identifier used by staging.
+// Compare canonical directory paths, not string prefixes.
+#[cfg(windows)]
+fn validate_stage_scope(stage:&std::path::Path)->Result<(),String>{
+ let local=std::env::var_os("LOCALAPPDATA").ok_or("Local application data unavailable")?;
+ let base=std::path::PathBuf::from(local).join("io.github.nyxasteria.spark").join("ApplicationUpdates");
+ let parent=crate::destination::HeldDirectory::open(&base)?;
+ let child=crate::destination::HeldDirectory::open(stage)?;
+ let canonical=std::fs::canonicalize(child.path()).map_err(|e|e.to_string())?;
+ let expected=std::fs::canonicalize(parent.path()).map_err(|e|e.to_string())?;
+ if canonical.parent()!=Some(expected.as_path())||!canonical.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.starts_with("spark-app-update-"))||!parent.same_volume(&child){return Err("Helper stage is outside SPARK application data".into())}
+ parent.check()?;child.check()
+}
 // Receiver uses the copied helper's own directory, never a request path.
 // A successful return has prepared a transaction but has not replaced
 // anything. The production entrypoint is deliberately not enabled yet.
@@ -132,9 +145,11 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
 pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
  let request:Request=read_frame(&mut input)?;
  request.validate()?;
+ if crate::app_update_process::parent_pid()?!=request.parent_pid{return Err("Helper request is not from its OS parent".into())}
  let executable=std::env::current_exe().map_err(|e|e.to_string())?;
  if executable.file_name().and_then(|n|n.to_str())!=Some("spark-update-helper.exe"){return Err("Unexpected helper image name".into())}
  let stage=executable.parent().ok_or("Missing helper stage")?;
+ validate_stage_scope(stage)?;
  let handoff=crate::app_update_handoff::ValidatedHandoff::open(stage,&request.token)?;
  // This numeric value is valid only in this process's handle table.
  // The private parent pipe is the intended source of the duplicated handle.
@@ -161,7 +176,13 @@ pub(crate) fn run_authorized()->Result<(),String>{
  if crate::app_update::distribution()!=crate::app_update::Distribution::Portable||!crate::app_update_process::private_pipes(){return Err("Private portable helper launch required".into())}
  // Hold the gate through publication, restart, and rollback.
  let _gate=crate::app_update_process::InstanceLease::update_gate()?;
- let (original,transaction)=receive(std::io::stdin().lock(),std::io::stdout().lock())?;
+ let (tx,rx)=std::sync::mpsc::sync_channel::<()>(1);
+ std::thread::spawn(move||{
+  if matches!(rx.recv_timeout(std::time::Duration::from_secs(75)),Err(std::sync::mpsc::RecvTimeoutError::Timeout)){std::process::exit(1);}
+ });
+ let received=receive(std::io::stdin().lock(),std::io::stdout().lock());
+ let _=tx.send(());
+ let (original,transaction)=received?;
  if let Err(error)=transaction.wait_and_publish(&original,std::time::Duration::from_secs(60)){
   let _=transaction.record_outcome("publication",false);
   return Err(error)

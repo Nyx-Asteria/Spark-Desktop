@@ -1,5 +1,17 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 helper authorization hardening (2026-12-13)
+Native 49111755739 passed, including signed isolated Windows success and rollback lifecycle. Added OS parent PID verification, restricted duplicate handle (do not close untrusted raw handle), canonical direct-child fixed local-data stage scope, bounded 75s private helper preauthorization watchdog, stable channel enforcement. Watchdog may leave evidence; no GUI termination. Cooperative same-user checks, not security sandbox. Native CI pending. Production-marked GUI dispatch and secret-backed signing deferred to packaging/physical acceptance, no release/build.
+
+## RC1 — Phase 2 signed isolated Windows replacement regression (2026-12-13)
+Native 49111011278 passed. Added Windows-only test with two real executables and test-only canonical Ed25519 signatures, production transaction preparation/publication, actual framed process health, success cleanup and rollback/restored cleanup. Production rejects fixture signatures; fixture verifier/flag compiled only in tests. Fixture hash comes from test file, no Tauri GUI or private helper dispatch, no release signing secret/artifacts. Native CI pending. Production marked GUI lifecycle remains physical/packaging acceptance.
+
+## RC1 — Phase 2 real-child acknowledgement regression (2026-12-13)
+Native 49076630544 passed. Added standalone Rust child fixture compiled with rustc in native tests, actual framed pipe acceptance and mismatched hash rejection followed by process exit. No production signing or application replacement in fixture. Full signed Windows GUI update remains untested; native CI pending. No release/build.
+
+## RC1 — Phase 2 shared process startup supervision (2026-12-13)
+Native 49073365898/49073480430 and frontend 49073480438 passed. Consolidated duplicated update/rollback framed-pipe supervision into shared production function; real child exit regression on Windows/Linux, bounded liveness and exact ack identity. Helper rejects signed non-newer versions. Full signed packaging-marked Windows GUI update/rollback remains untested; native CI pending. No release/build.
+
 ## RC1 — Phase 2 explicit interrupted transaction repair (2026-12-13)
 Native 49073257648 and frontend 49073365931 passed; native 49073365898 pending at inspection. Added explicit portable Settings recovery command, update gate, bounded stage discovery by exact marker token, publisher and receipt validation, safe cancellation or terminal cleanup of verified siblings only. No running image replacement; missing executable/nonterminal publication/ambiguous records remain manual review. Native/frontend CI pending; signed real-process tests remain. No release/build.
 

@@ -151,3 +151,19 @@ Fixed the outdated manual-check assertion from frontend run 95 and added a behav
 ## Explicit interrupted transaction repair
 
 Portable Settings now offers a confirmed recovery action. Native recovery acquires the update gate, locates exactly one matching signed retained stage using the local reservation token (bounded scan of 1024 entries), verifies the receipt and running image, and clears only an intact unpublished candidate or matching accepted/rolled-back cleanup siblings. It never replaces a running executable, never treats mere launch as acceptance, and refuses ambiguous, unsigned or conflicting records. Missing executable and nonterminal postpublication states still require manual review. Native/frontend CI pending.
+
+## Shared real-process startup supervision
+
+Update and rollback now use one production framed-pipe supervisor, binding token/version/hash/PID to the exact child and bounded liveness observation. Added cross-platform real child exit regression using cmd.exe/sh, verifies rollback decision when no acknowledgement arrives. Existing frame/identity tests remain. Helper also refuses signed same-version or older payload independently of the parent. Full signed portable GUI launch/health success and rollback acceptance still require packaging-marked Windows execution; this is a component integration test, not full lifecycle certification. Native CI pending.
+
+## Successful real-child pipe regression
+
+Native CI 67 passed. Added standalone Rust fixture compiled during the native test, exercising actual framed stdin/stdout, matching child PID/token/version/hash acceptance and rejection of a wrong hash followed by child exit. This is isolated from production signing and never modifies a running application. Full signed portable replacement and actual GUI initialization still need validation with packaged Windows builds.
+
+## Signed isolated Windows replacement regression
+
+Native CI 68 passed. Added a Windows-only integrated replacement test using two real Rust fixture executables, canonical Ed25519 test signatures, actual candidate/backup publication, framed health acknowledgement, accepted cleanup and failed-start rollback/restored acknowledgement cleanup. Test key and fixture flag exist only under cfg(test,windows); production verification is explicitly asserted to reject fixture signatures. The fixture supplies its expected hash from a test file and does not exercise Tauri UI initialization or production helper dispatch. No production secret, release artifact or publish workflow used. Native CI pending.
+
+## Helper authorization final hardening
+
+Native signed isolated lifecycle run 69 passed. Private helper checks the OS-recorded parent PID, duplicates the supplied process handle to restricted local rights rather than adopting/closing arbitrary numeric handles, requires a normal direct child of the fixed SPARK local-data update directory, and bounds the preauthorization exchange with a 75-second helper watchdog. Stable builds independently reject prerelease targets. Watchdog timeout may leave recovery evidence; it never terminates the GUI. These are cooperative same-user safeguards, not a sandbox against a malicious local account. Native CI pending. Production-marked GUI and release-secret signing remain packaging/physical acceptance gates.
