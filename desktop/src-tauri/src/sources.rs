@@ -1,3 +1,7 @@
+// Local modular catalogs use an immutable GitHub commit snapshot for every
+// child. External publisher references are deliberately deferred to auth.
+#[path="catalog.rs"]
+mod catalog;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 type ManifestFields = BTreeMap<String, serde_json::Value>;
@@ -313,9 +317,11 @@ pub async fn open_manifest_file()->Result<Option<String>,String>{
 pub async fn fetch_manifest_url(url:String)->Result<String,String>{
     let u=manifest_url(canonical_community_origin(url.trim()))?;
     let c=Client::builder().user_agent("SPARK-desktop/0.1").timeout(Duration::from_secs(25)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
-    let r=c.get(u).send().await.map_err(|e|e.to_string())?;
+    let r=c.get(u.clone()).send().await.map_err(|e|e.to_string())?;
     if !r.status().is_success(){return Err(format!("Manifest request returned HTTP {}",r.status()))}
-    let b=body(r).await?;decode_import(&b)?;String::from_utf8(b).map_err(|e|e.to_string())
+    let b=body(r).await?;
+    let b=catalog::resolve(&c,&u,b).await?;
+    decode_import(&b)?;String::from_utf8(b).map_err(|e|e.to_string())
 }
 fn manifest_url(url:&str)->Result<Url,String>{
  let u=Url::parse(url.trim()).map_err(|e|e.to_string())?;
