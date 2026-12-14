@@ -89,15 +89,17 @@ impl PortableTransaction{
   let candidate=destination.path().join("SPARK.next");
   let backup=destination.path().join("SPARK.previous");
   let failed=destination.path().join("SPARK.failed");
-  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Destination reservation unavailable: {e}"))?;
-  reservation.write_all(handoff.record.token.as_bytes()).and_then(|_|reservation.sync_all()).map_err(|e|e.to_string())?;
   let receipt=handoff.receipt()?;
   let (old,new)=receipt.identities();
   if replace::identity(&current)?!=*old{return Err("Original executable changed".into())}
   for path in [&candidate,&backup,&failed]{replace::require_absent(path)?;}
   let record=handoff.directory.path().join("replacement.json");
+  let payload=handoff.payload()?;
   receipt.save(&record)?;
-  replace::copy_candidate(&handoff.payload()?,&candidate,new)?;
+  destination.check()?;
+  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Destination reservation unavailable: {e}"))?;
+  reservation.write_all(handoff.record.token.as_bytes()).and_then(|_|reservation.sync_all()).map_err(|e|e.to_string())?;
+  replace::copy_candidate(&payload,&candidate,new)?;
   destination.check()?;
   Ok(Self{handoff,destination,current,candidate,backup,failed,receipt,_reservation:reservation})
  }
@@ -106,6 +108,10 @@ impl PortableTransaction{
   let marker=self.destination.path().join("SPARK.update-reservation");
   let meta=fs::symlink_metadata(&marker).map_err(|e|e.to_string())?;
   if !meta.is_file()||meta.file_type().is_symlink()||meta.len()!=64{return Err("Destination reservation changed".into())}
+  #[cfg(windows)]{
+   use std::os::windows::fs::MetadataExt;
+   if meta.file_attributes()&0x400!=0{return Err("Destination reservation is a reparse point".into())}
+  }
   let mut token=Vec::new();fs::File::open(marker).map_err(|e|e.to_string())?.take(65).read_to_end(&mut token).map_err(|e|e.to_string())?;
   if token!=self.handoff.record.token.as_bytes(){return Err("Destination reservation changed".into())}
   self.handoff.payload()?;
@@ -117,7 +123,10 @@ impl PortableTransaction{
  // ownership of the destination. No caller-controlled boolean is exposed.
  #[cfg(windows)]
  pub(crate) fn wait_and_publish(&self,process:&crate::app_update_process::OriginalProcess,timeout:std::time::Duration)->Result<(),String>{
-  if !process.wait(timeout)?{return Err("Original SPARK process did not exit; replacement withheld".into())}
+  if !process.wait(timeout)?{
+   self.cancel_before_publication()?;
+   return Err("Original SPARK process did not exit; replacement cancelled".into())
+  }
   let _instance=crate::app_update_process::InstanceLease::acquire()?;
   self.publish_after_exit()
  }
@@ -188,9 +197,37 @@ impl PortableTransaction{
  fn restart_previous(&self)->Result<(),String>{
   use std::process::{Command,Stdio};
   let mut child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+  use crate::app_update_health::{Acknowledgement,Decision,Supervision};
+  use std::{sync::mpsc,time::Duration};
+  let pid=child.id();
   let mut input=child.stdin.take().ok_or("Missing rollback restart pipe")?;
-  crate::app_update_helper::write_frame(&mut input,&self.handoff.record.token)?;
-  Ok(())
+  let output=child.stdout.take().ok_or("Missing rollback health pipe")?;
+  let token=self.handoff.record.token.clone();
+  let expected=token.clone();
+  let (tx,rx)=mpsc::sync_channel(1);
+  std::thread::spawn(move||{
+   let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
+   let _=tx.send(result);
+  });
+  let mut supervisor=Supervision::new(child,Duration::from_secs(60))?;
+  let mut acknowledged=false;
+  loop{
+   if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected,env!("CARGO_PKG_VERSION"),&self.handoff.record.old.sha256,pid);}
+   match supervisor.observe(acknowledged){
+    Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
+    Decision::Accept=>return self.finalize_rollback(),
+    _=>return Err("Previous executable restored but restart not confirmed; recovery files retained".into()),
+   }
+  }
+ }
+ #[cfg(windows)]
+ fn finalize_rollback(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  self.receipt.save(&self.handoff.directory.path().join("rolled-back.json"))?;
+  replace::cleanup_restored(&self.current,&self.candidate,&self.backup,&self.failed,old,new)?;
+  self.check()?;
+  fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|e.to_string())
  }
  // Called only after the exact restarted child acknowledged readiness.
  // Leave the signed stage and acceptance record for subsequent recovery
@@ -213,11 +250,85 @@ impl PortableTransaction{
   fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Update accepted; reservation cleanup pending: {e}"))?;
   Ok(())
  }
+ pub(crate) fn cancel_before_publication(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  replace::cancel_unpublished(&self.current,&self.candidate,&self.backup,&self.failed,old,new)?;
+  self.check()?;
+  fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|e.to_string())
+ }
+ // Persist a bounded, non-secret terminal outcome in the validated stage.
+ // Never serialize tokens, arbitrary paths or raw OS error strings.
+ pub(crate) fn record_outcome(&self,phase:&str,success:bool)->Result<(),String>{
+  self.handoff.directory.check()?;
+  let path=self.handoff.directory.path().join("outcome.json");
+  let mut file=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
+  serde_json::to_writer(&mut file,&serde_json::json!({"schema":1,"version":self.receipt.version(),"phase":phase,"success":success})).map_err(|e|e.to_string())?;
+  file.flush().and_then(|_|file.sync_all()).map_err(|e|e.to_string())
+ }
  pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))
  }
 }
-// The native caller must already own a verified portable download and
+// Recover only a transaction uniquely tied to the current directory marker.
+ // The running executable is never replaced by this path. Caller holds the
+ // Windows update gate and normal GUI instance lease.
+ #[cfg(windows)]
+ pub(crate) fn repair_running(base:&Path,current:&Path)->Result<(),String>{
+  let destination=HeldDirectory::open(current.parent().ok_or("Missing executable directory")?)?;
+  let marker=destination.path().join("SPARK.update-reservation");
+  let meta=fs::symlink_metadata(&marker).map_err(|e|e.to_string())?;
+  use std::os::windows::fs::MetadataExt;
+  if !meta.is_file()||meta.file_attributes()&0x400!=0||meta.len()!=64{return Err("Invalid recovery reservation".into())}
+  let mut token=String::new();
+  fs::File::open(&marker).map_err(|e|e.to_string())?.take(65).read_to_string(&mut token).map_err(|e|e.to_string())?;
+  if token.len()!=64||!token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid recovery token".into())}
+  let root=HeldDirectory::open(base)?;
+  let mut found=None;
+  for (index,entry) in fs::read_dir(root.path()).map_err(|e|e.to_string())?.enumerate(){
+   if index>=1024{return Err("Too many retained update entries; manual review required".into())}
+   let entry=entry.map_err(|e|e.to_string())?;
+   if !entry.file_name().to_string_lossy().starts_with("spark-app-update-"){continue}
+   let Ok(held)=HeldDirectory::open(&entry.path())else{continue};
+   let Ok(record)=HandoffRecord::load(&held.path().join("handoff.json"))else{continue};
+   if record.token!=token{continue}
+   if found.is_some(){return Err("Ambiguous recovery transaction".into())}
+   found=Some(ValidatedHandoff::open(held.path(),&token)?);
+  }
+  root.check()?;
+  let handoff=found.ok_or("No matching signed update stage; preserve recovery files")?;
+  let receipt=handoff.receipt()?;
+  let reservation=fs::File::open(&marker).map_err(|e|e.to_string())?;
+  let transaction=PortableTransaction{handoff,destination,current:current.to_owned(),
+   candidate:current.with_file_name("SPARK.next"),backup:current.with_file_name("SPARK.previous"),failed:current.with_file_name("SPARK.failed"),receipt,_reservation:reservation};
+  transaction.check()?;
+  let (old,new)=transaction.receipt.identities();
+  let actual=replace::identity(current)?;
+  let stage=transaction.handoff.directory.path();
+  let accepted=stage.join("accepted.json");
+  let rolled=stage.join("rolled-back.json");
+  let accepted_exists=replace::require_absent(&accepted).is_err();
+  let rolled_exists=replace::require_absent(&rolled).is_err();
+  if accepted_exists&&rolled_exists{return Err("Conflicting recovery receipts".into())}
+  if accepted_exists{
+   if Receipt::load(&accepted)?!=transaction.receipt||actual!=*new{return Err("Acceptance receipt or running image mismatch".into())}
+   replace::require_absent(&transaction.candidate)?;replace::require_absent(&transaction.failed)?;
+   if replace::require_absent(&transaction.backup).is_err(){
+    if replace::identity(&transaction.backup)?!=*old{return Err("Backup identity mismatch".into())}
+    fs::remove_file(&transaction.backup).map_err(|e|e.to_string())?;
+   }
+  }else if rolled_exists{
+   if Receipt::load(&rolled)?!=transaction.receipt||actual!=*old{return Err("Rollback receipt or running image mismatch".into())}
+   replace::cleanup_restored(current,&transaction.candidate,&transaction.backup,&transaction.failed,old,new)?;
+  }else{
+   // Without a terminal receipt, cancel only an intact original with
+   // no backup or failed image. Never infer acceptance from mere launch.
+   return transaction.cancel_before_publication()
+  }
+  transaction.check()?;
+  fs::remove_file(marker).map_err(|e|e.to_string())
+ }
+ // The native caller must already own a verified portable download and
 // supply a cryptographically generated token. This does not create a token,
 // establish interprocess ownership, or establish process exit.
 pub(crate) fn write_handoff(directory:&Path,token:String,version:String,old:Identity,new:Identity,signature:String)->Result<(),String>{
