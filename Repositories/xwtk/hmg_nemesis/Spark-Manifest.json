@@ -70,6 +70,18 @@
               "name": "Temporary NEMESIS log"
             }
           ]
+        },
+        {
+          "id": "nemesis-services",
+          "name": "NEMESIS Services",
+          "files": [
+            {
+              "id": "service",
+              "directory": "NEMESIS-logs/{package}",
+              "pattern": "*.log",
+              "type": "diagnostic"
+            }
+          ]
         }
       ]
     }
