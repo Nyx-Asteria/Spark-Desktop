@@ -359,8 +359,13 @@ fn cleanup_historical_stages(recovery:&crate::recovery_store::AppRecovery,d:&cra
     let bytes=recovery.load_edit_under_lock(name)?;
     let receipt:EditReceipt=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
     if receipt.volume_id!=v.id||receipt.root!=v.root||receipt.capacity!=v.capacity{return Err("Historical edit belongs to another volume".into())}
-    if !recovery.edit_cleanup_authorized(name,&bytes)?{return Ok(())}
     let stage=crate::destination::HeldDirectory::open(&path)?;
+    if !recovery.edit_cleanup_authorized(name,&bytes)?{
+     // Older completed edits may predate cleanup permits. Revalidate the
+     // original receipt, current inventory, targets and all stage contents
+     // before granting a permit. Incomplete or changed edits stay untouched.
+     compact_edit(d,&stage,recovery,&receipt,true)?;
+    }
     if fs::read_dir(stage.path()).map_err(|e|e.to_string())?.next().is_none(){
      crate::inventory_route::remove_empty_stage(d.root(),stage)?;
      recovery.finish_edit_cleanup(name,&bytes)?;
