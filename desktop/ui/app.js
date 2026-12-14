@@ -868,6 +868,7 @@ function usbControls(){
  refreshInstallControls();
  $("usb-refresh").disabled=usbBusy||selectionBusy;
  $("usb-volume").disabled=usbBusy||selectionBusy||!usbVolumes.length;
+ for(const b of $("usb-inventory").querySelectorAll("[data-usb-mutation]"))b.disabled=usbBusy||selectionBusy||b.dataset.blocked==="true"||!usbCache.get(usbKey(selectedUSB()||{}))?.enabled;
  for(const b of $("usb-recovery").querySelectorAll("button"))b.disabled=usbBusy||selectionBusy||b.dataset.enabled!=="true";
 }
 function capacity(v){
@@ -892,7 +893,20 @@ function renderUSBInventory(result){
   const p=match?.p||{name:c.name,id:c.id};const card=el("article");card.className="usb-package-card";
   const info=el("div");info.append(el("h3",p.name||c.name),el("p",p.forkBy?p.forkBy+" · Fork of "+(p.author||"upstream project"):p.author||c.authors?.join(", ")||"Unknown author"),el("p","Installed on USB · "+c.version));
   card.append(artwork(p,"tile",match?.s.key),info);
-  if(r.association?.lock_state==="locked"){const locked=el("span","Locked");locked.className="secondary";card.append(locked);}
+  const lockState=r.association?.lock_state||"unknown",locked=lockState==="locked";
+  const lock=el("button",locked?"Unlock":"Lock");lock.dataset.usbMutation="true";lock.dataset.blocked=String(result.metadata.status==="invalid");lock.disabled=usbBusy||selectionBusy||result.metadata.status==="invalid"||!usbCache.get(usbKey(result.volume))?.enabled;
+  lock.onclick=async()=>{if(!await confirmAction(locked?"Unlock package":"Lock package",(locked?"Allow deletion and replacement of ":"Protect ")+c.name+" "+c.version+" on this USB?",locked?"Unlock":"Lock"))return;
+   if(usbBusy||selectionBusy)return;selectionBusy=true;usbControls();
+   try{await invoke("set_usb_package_lock",{id:result.volume.id,root:result.volume.root,filename:r.filename,sha256:c.sha256,locked:!locked,confirmed:true});$("status").textContent=locked?"Package unlocked":"Package locked";}
+   catch(e){await installResult("Lock change could not complete",String(e));}finally{selectionBusy=false;await refreshUSB();}
+  };
+  const del=el("button","Delete");del.dataset.usbMutation="true";del.dataset.blocked=String(lockState!=="unlocked"||result.metadata.status==="invalid");del.disabled=usbBusy||selectionBusy||del.dataset.blocked==="true"||!usbCache.get(usbKey(result.volume))?.enabled;del.title=locked?"Unlock before deleting":lockState==="unknown"?"Set the package lock state before deleting":"Delete package from USB";
+  del.onclick=async()=>{if(!await confirmAction("Delete package","Delete "+c.name+" "+c.version+" from this USB? Other packages and files will remain unchanged.","Delete"))return;
+   if(usbBusy||selectionBusy)return;selectionBusy=true;usbControls();
+   try{await invoke("delete_usb_package",{id:result.volume.id,root:result.volume.root,filename:r.filename,sha256:c.sha256,confirmed:true});$("status").textContent="Package deleted";}
+   catch(e){await installResult("Deletion needs review",String(e));}finally{selectionBusy=false;await refreshUSB();}
+  };
+  card.append(el("span",locked?"Locked":lockState==="unknown"?"Lock not set":"Unlocked"),lock,del);
   out.append(card);
  }
  if(result.metadata.status==="invalid"){out.append(el("p","USB inventory needs review. Existing files are preserved."));}
