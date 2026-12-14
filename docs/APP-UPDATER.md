@@ -51,3 +51,7 @@ Native prepare_app_update accepts only version, platform artifact name and a pro
 ## Preparation UI
 
 The themed update dialog exposes Download for native candidate assets with structurally valid same-release signature metadata. If multiple platform distributions are present, the user explicitly chooses the distribution; automatic installed/portable detection remains pending. Shows signature verification, byte progress, final verification and a verified-stage notice. Later/escape are unavailable during preparation; Discard explicitly drops a ready stage. Failures are shown in the dialog, and unsigned or unsupported releases retain the manual release-link path. Installation remains disabled. Native shutdown exclusion and live signed-release acceptance remain pending.
+
+## Native shutdown reservation
+
+InstallSession now reserves shutdown using a nonblocking attempt on the same mutex held throughout lock/delete/edit recovery, also rejecting running install transactions. A reserved session rejects later USB mutations and install reviews/starts. Normal window CloseRequested uses this guard (including OS close); active transactions prevent closing. Reservation release is available for failed future updater handoff. Force termination and process crashes cannot be prevented. Actual replacement and explicit user-facing close-blocked status are pending.

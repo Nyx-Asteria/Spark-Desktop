@@ -1,5 +1,8 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 native shutdown reservation (2026-12-12)
+Frontend CI 49065377835 passed; native 49065289615 and 49065377827 still in progress at inspection. Added InstallSession closing reservation using try_lock on existing USB edit mutex plus running-install status, reject further edits/reviews/starts after reservation, native WindowEvent::CloseRequested guard, release method for future failed update handoff. Regression exercises held edit lock, running installation, reserved start rejection and release. Native CI pending. Actual updater replacement, visible close-blocked feedback and forced-exit recovery remain pending. No release/build.
+
 ## RC1 — Phase 2 themed preparation progress (2026-12-12)
 Native preparation CI 49065289615 in progress at inspection. Frontend now connects signed prepare_app_update through Tauri Channel, validates received/total progress, shows signature/download/readback phases, disables close via Escape during preparation, offers Discard for verified stage. No fake installation action; Download only, explicit distribution selector where multiple artifacts. Native discovery exposes only candidates with structurally valid sidecars; authenticity still verified on preparation. Added frontend progress bounds/contract tests. Native/FE CI pending; real signed-release test and native shutdown exclusion/replacement pending. No release/build. 1.1 remains deferred.
 
