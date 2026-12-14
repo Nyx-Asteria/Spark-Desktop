@@ -2,7 +2,7 @@
 
 Community-maintained metadata and artwork for third-party HMG-API repositories. This branch does not redistribute packages. Downloads remain with original publishers.
 
-Use [Spark-Repositories.json](Spark-Repositories.json) to import all published community manifests into SPARK (Repositories → Import manifest URL). Individual manifests and artwork are stored under `Repositories/<owner>/<repository>/`.
+Use [Spark-Repositories.json](Spark-Repositories.json) to import all published community manifests into released SPARK clients (Repositories → Import manifest URL). [Spark-Catalog.json](Spark-Catalog.json) is the modular entry point for the developing 1.1 client; it is not supported by legacy clients. Individual manifests and artwork under `Repositories/<owner>/<repository>/` are authoritative. After editing any manifest, run `python3 tools/generate_catalog.py` and commit the generated legacy catalog with it. CI checks deterministic output. Keep legacy distribution rules safe: new installer mappings belong in separate additive fields.
 
 Tile Manager mappings follow the publisher's tagged build scripts for v1.0.0–v1.0.7; SPARK must independently inspect release bytes before installation. NEMESIS-specific archives are not mapped by this collection.
 
@@ -15,7 +15,7 @@ Brake Light Indicator: 27 tagged package manifests checked. Versions v0.1.0 thro
 - Comfort & Startup: eight published releases. Tagged build scripts identify standalone packages and HMG-API USB wrappers; v1.2.0 and v1.2.1 universal NEMESIS USB wrappers explicitly contain an HMGAPI/updates member. NEMESIS-only assets are not mapped.
 - Button Mapper and Light Studio: all six published tags each checked for the standalone ZIP and explicit HMGAPI/updates wrapper path. NEMESIS-only assets excluded.
 - Projection Turn-by-Turn: development beta, no published releases; empty distribution. Version-specific conflict with wireless-carplay-aa <3.0.0-beta.1 from upstream mod.json.
-- HMG-API: catalog-only until SPARK supports framework installer/update formats. No framework binary is classified as a signed mod.
+- HMG-API: existing signed framework update mapping remains; revision 2 adds framework identity, USB update directory, documentation and lifecycle metadata. Fresh installer eligibility remains disabled until published archive layout and media requirements are verified. No framework binary is classified as a signed mod.
 - Wireless CarPlay + Android Auto: five publisher releases, exact standalone signed mod ZIP names. ADB: two publisher releases, exact standalone signed mod ZIP names. Historical copies hosted by the framework repository are not mapped to these repositories.
 
 All mappings are based on publisher release metadata, tagged manifests and/or build scripts; actual downloaded release archive contents and signatures still require independent SPARK verification. No package binaries are redistributed. Artwork is community-created vector artwork rendered as PNG (256×256 transparent icons; 600×200 opaque tiles). No fabricated screenshots.
