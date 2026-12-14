@@ -25,16 +25,15 @@ mod collections;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
-struct Settings { schema_version: u32, theme: String, display_mode: String, catalog_sort: String, release_preference: String }
+struct Settings { schema_version: u32, theme: String, display_mode: String, catalog_sort: String, #[serde(default, skip_serializing)] release_preference: Option<String> }
 impl Default for Settings {
-    fn default() -> Self { Self { schema_version: 1, theme: "kia".into(), display_mode: "icons".into(), catalog_sort: "alphabetical".into(), release_preference: "stable".into() } }
+    fn default() -> Self { Self { schema_version: 1, theme: "kia".into(), display_mode: "icons".into(), catalog_sort: "alphabetical".into(), release_preference: None } }
 }
 impl Settings {
     fn validate(&self) -> Result<(), String> {
         if self.schema_version != 1 || !["kia","hyundai_light","hyundai_dark","genesis"].contains(&self.theme.as_str())
             || !["icons","list"].contains(&self.display_mode.as_str())
-            || !["updated","alphabetical","release_date"].contains(&self.catalog_sort.as_str())
-            || !["stable","prerelease","commit"].contains(&self.release_preference.as_str()) {
+            || !["updated","alphabetical","release_date"].contains(&self.catalog_sort.as_str()) {
             return Err("Unsupported settings values or schema".into());
         }
         Ok(())
@@ -43,7 +42,7 @@ impl Settings {
 struct Store(Mutex<PathBuf>);
 fn read_settings(path: &std::path::Path) -> Result<Settings, String> {
     match fs::read(path) {
-        Ok(bytes) => { let mut s: Settings = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?; if s.display_mode=="previews"{s.display_mode="icons".into();} s.validate()?; Ok(s) },
+        Ok(bytes) => { let mut s: Settings = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?; if s.display_mode=="previews"{s.display_mode="icons".into();} s.release_preference=None; s.validate()?; Ok(s) },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
         Err(e) => Err(e.to_string())
     }
@@ -104,7 +103,7 @@ fn main() {
         app.manage(std::sync::Arc::new(recovery_store::AppRecovery::new(app.path().app_local_data_dir()?)));
         app.manage(std::sync::Arc::new(media::InstallSession::default()));
         Ok(())
-    }).invoke_handler(tauri::generate_handler![collections::load_collections, collections::save_collections, copy_log_text, paste_url_text, window_control, load_settings, save_settings, sources::list_sources, sources::add_source, sources::refresh_source, sources::change_source, sources::export_manifest_data, sources::save_manifest_file, sources::open_manifest_file, sources::fetch_manifest_url, sources::preview_manifest, sources::import_manifest, sources::refresh_linked_manifest, sources::link_community_snapshots, sources::apply_manifest_metadata, sources::set_package_preference, sources::resolve_latest_by_commit, artwork::load_artwork, artwork::sync_repository_manifest, artwork::open_repository_folder, archive::inspect_local_archive, sources::inspect_release_assets, media::list_usb_volumes, media::inspect_usb_tree, media::open_usb_folder, media::read_usb_log, media::export_usb_log, media::inspect_usb_volume, media::set_usb_package_lock, media::delete_usb_package, media::delete_usb_packages, media::recover_usb_edit, media::preview_usb_transfer, media::prepare_usb_recovery, media::review_usb_install, media::usb_install_enabled, media::usb_install_status, media::pause_usb_install, media::execute_usb_install, media::list_usb_recovery, media::review_usb_recovery])
+    }).invoke_handler(tauri::generate_handler![collections::load_collections, collections::save_collections, copy_log_text, paste_url_text, window_control, load_settings, save_settings, sources::list_sources, sources::add_source, sources::refresh_source, sources::change_source, sources::export_manifest_data, sources::save_manifest_file, sources::open_manifest_file, sources::fetch_manifest_url, sources::preview_manifest, sources::import_manifest, sources::refresh_linked_manifest, sources::link_community_snapshots, sources::apply_manifest_metadata, artwork::load_artwork, artwork::sync_repository_manifest, artwork::open_repository_folder, archive::inspect_local_archive, sources::inspect_release_assets, media::list_usb_volumes, media::inspect_usb_tree, media::open_usb_folder, media::read_usb_log, media::export_usb_log, media::inspect_usb_volume, media::set_usb_package_lock, media::delete_usb_package, media::delete_usb_packages, media::recover_usb_edit, media::preview_usb_transfer, media::prepare_usb_recovery, media::review_usb_install, media::usb_install_enabled, media::usb_install_status, media::pause_usb_install, media::execute_usb_install, media::list_usb_recovery, media::review_usb_recovery])
       .run(tauri::generate_context!()).expect("SPARK startup failed");
 }
 #[cfg(test)]
@@ -126,6 +125,7 @@ mod tests {
     #[test] fn sort_settings_migrate() {
         let s: Settings = serde_json::from_str(r#"{"schema_version":1,"theme":"kia","display_mode":"icons","release_preference":"stable"}"#).unwrap();
         assert_eq!(s.catalog_sort,"alphabetical"); assert!(s.validate().is_ok());
+        let dir=tempfile::tempdir().unwrap();let path=dir.path().join("settings.json");fs::write(&path,r#"{"schema_version":1,"theme":"genesis","display_mode":"list","release_preference":"commit"}"#).unwrap();let migrated=read_settings(&path).unwrap();assert_eq!(migrated.theme,"genesis");assert_eq!(migrated.display_mode,"list");assert!(migrated.release_preference.is_none());write_settings(&path,&migrated).unwrap();assert!(!fs::read_to_string(path).unwrap().contains("release_preference"));
         let mut s=s; s.catalog_sort="updated".into();assert!(s.validate().is_ok());
         s.catalog_sort="unknown".into();assert!(s.validate().is_err());
     }
