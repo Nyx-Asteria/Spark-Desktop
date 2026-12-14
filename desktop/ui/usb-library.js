@@ -31,6 +31,19 @@
   const value=name.slice(prefix.length,name.length-suffix.length);
   return /^[A-Za-z0-9_-]{1,128}$/.test(value)?value:null;
  }
+ // A directory can capture a collection ID in one segment. No recursive matching.
+ function directoryMatch(template,parent){
+  const expected=template.split("/"),actual=parent.split("/");
+  if(expected.length!==actual.length)return null;
+  let session=null,sessionRoot=null;
+  for(let i=0;i<expected.length;i++){
+   if(expected[i].includes("{session}")){
+    const value=sessionId(expected[i],actual[i]);if(!value||session!==null)return null;
+    session=value;sessionRoot=actual.slice(0,i+1).join("/");
+   }else if(expected[i].toLowerCase()!==actual[i].toLowerCase())return null;
+  }
+  return {session,sessionRoot};
+ }
  function logDefinitions(sources){
   const result=[];
   for(const s of sources||[]){if(!s.key)continue;for(const p of s.packages||[]){for(const c of Array.isArray(p.logs)?p.logs:[]){
@@ -40,11 +53,20 @@
   return result;
  }
  function logIndex(entries,sources=[]){
-  const definitions=logDefinitions(sources),categories=new Map(),files=new Map(),byDirectory=new Map();
+  const definitions=logDefinitions(sources),categories=new Map(),files=new Map(),byDirectory=new Map(),dynamicDirectories=new Map();
   for(const def of definitions)for(const rule of def.c.files){
    if(typeof rule.directory!=="string"||typeof rule.pattern!=="string")continue;
-   const key=rule.directory.toLowerCase();if(!byDirectory.has(key))byDirectory.set(key,[]);
-   byDirectory.get(key).push({def,rule});
+   const key=rule.directory.toLowerCase(),target=key.includes("{session}")?dynamicDirectories:byDirectory;
+   if(!target.has(key))target.set(key,[]);target.get(key).push({def,rule});
+  }
+  const directoryCache=new Map();
+  function candidates(parent){
+   const key=parent.toLowerCase();if(directoryCache.has(key))return directoryCache.get(key);
+   const found=(byDirectory.get(key)||[]).map(match=>({...match,directorySession:null,sessionRoot:null}));
+   for(const [template,rules] of dynamicDirectories){
+    const matched=directoryMatch(template,parent);if(matched)for(const rule of rules)found.push({...rule,directorySession:matched.session,sessionRoot:matched.sessionRoot});
+   }
+   directoryCache.set(key,found);return found;
   }
   for(const entry of entries||[]){
    const path=entry.path;if(entry.directory||!safeLogPath(path)||files.has(path))continue;
@@ -52,7 +74,7 @@
    if(!supportedLog(name))continue;
    const report=/^car[_ -]?report(?:[_ -].*)?\.(txt|json|log)$/i.test(name);
    const isReport=folders.some(x=>/^car[_ -]?reports?$/.test(x))||report&&folders.includes("reports");
-   const matches=(byDirectory.get(parent.toLowerCase())||[]).filter(({rule})=>glob(rule.pattern,name));
+   const matches=candidates(parent).filter(({rule})=>glob(rule.pattern,name));
    let category=null,match=null;
    if(isReport)category="Car Report";
    else if(matches.length===1){match=matches[0];category=match.def.key;}
@@ -60,7 +82,7 @@
    if(!category)continue;
    const def=match?.def,rule=match?.rule;
    if(!categories.has(category))categories.set(category,{key:category,name:def?.c.name||category,definition:def,files:[]});
-   const file={...entry,category,ruleId:rule?.id,kind:rule?.type==="detailed"?"long":rule?.type==="short"?"short":"log",label:rule?.name||(rule?.type==="detailed"?"Long":rule?.type==="short"?"Short":name),session:sessionId(rule?.sessionPattern,name),severityMappings:def?.c.severityMappings};
+   const file={...entry,category,ruleId:rule?.id,kind:rule?.type==="detailed"?"long":rule?.type==="short"?"short":"log",label:rule?.name||(rule?.type==="detailed"?"Long":rule?.type==="short"?"Short":name),session:sessionId(rule?.sessionPattern,name)||match?.directorySession||null,sessionRoot:match?.sessionRoot,collection:!!match?.directorySession,severityMappings:def?.c.severityMappings};
    files.set(path,file);categories.get(category).files.push(file);
   }
   const ordered=[...categories.values()].sort((a,b)=>Number(!a.definition)-Number(!b.definition)||a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
@@ -72,8 +94,8 @@
   const groups=new Map();
   for(const e of entries){
    const name=e.path.split("/").at(-1),parent=e.path.slice(0,Math.max(0,e.path.lastIndexOf("/")));
-   const key=e.session?JSON.stringify([parent,e.session]):e.path;
-   if(!groups.has(key))groups.set(key,{name:e.session?"Session "+e.session:name,session:!!e.session,files:[]});
+   const key=e.session?JSON.stringify([e.sessionRoot||parent,e.session]):e.path;
+   if(!groups.has(key))groups.set(key,{name:e.session?(e.collection?"Collection ":"Session ")+e.session:name,session:!!e.session&&!e.collection,collection:!!e.collection,files:[]});
    groups.get(key).files.push({...e,label:e.label||name,kind:e.kind||"log"});
   }
   return [...groups.values()].map(g=>{
@@ -82,6 +104,10 @@
   }).sort((a,b)=>Math.max(...b.files.map(f=>f.modified||0))-Math.max(...a.files.map(f=>f.modified||0))||b.name.localeCompare(a.name,undefined,{numeric:true}));
  }
  function groupLogs(entries){return newestLogGroups(entries);}
+ // Export only files in the current detected group, never arbitrary manifest paths.
+ function declaredExports(group,definition){
+  return (definition?.c.exportGroups||[]).map(g=>({id:g.id,name:g.name,files:group.files.filter(f=>g.files.includes(f.ruleId))})).filter(g=>g.files.length);
+ }
  function diagnosticPaths(entries){return [...new Set(entries.filter(e=>!e.directory&&safeLogPath(e.path)&&supportedLog(e.path.split("/").at(-1))).map(e=>e.path))].sort();}
  function severity(line,mappings){
   const value=String(line).trimStart(),m=value.match(/^\[(status|warning|error)\]/i);if(m)return m[1].toLowerCase();
@@ -91,8 +117,8 @@
  const labels={"Car Report":"Car Report",Unknown:"Unknown"};
  function matchLogArtwork(category,sources){return logDefinitions(sources).filter(d=>d.key===category).map(({s,p})=>({s,p}));}
  function logGroupSummary(groups){
-  const sessions=groups.filter(g=>g.session).length,files=groups.length-sessions;
-  return [sessions?sessions+" session"+(sessions===1?"":"s"):"",files?files+" standalone file"+(files===1?"":"s"):""].filter(Boolean).join(" · ")||"0 files";
+  const sessions=groups.filter(g=>g.session).length,collections=groups.filter(g=>g.collection).length,files=groups.length-sessions-collections;
+  return [collections?collections+" collection"+(collections===1?"":"s"):"",sessions?sessions+" session"+(sessions===1?"":"s"):"",files?files+" standalone file"+(files===1?"":"s"):""].filter(Boolean).join(" · ")||"0 files";
  }
  function updateCandidate(installed,preferred,compare){
   if(!installed||!preferred?.tag_name)return {state:"unavailable"};
@@ -158,6 +184,6 @@
    ranges.push([start,end]);start=end;
   }return ranges.length?ranges:[[0,0]];
  }
- const api={logIndex,logDefinitions,logPageRanges,visibleTreeRows,reconcileTreeExpansion,matchPackage,matchLogArtwork,logGroupSummary,logCategory,internal,groupLogs,newestLogGroups,labels,visibleCategories,diagnosticPaths,severity,updateCandidate,updateGroups,deleteKey,deletable,reconcileDeletion,packageSnapshot,refreshMetadata};
+ const api={declaredExports,logIndex,logDefinitions,logPageRanges,visibleTreeRows,reconcileTreeExpansion,matchPackage,matchLogArtwork,logGroupSummary,logCategory,internal,groupLogs,newestLogGroups,labels,visibleCategories,diagnosticPaths,severity,updateCandidate,updateGroups,deleteKey,deletable,reconcileDeletion,packageSnapshot,refreshMetadata};
  if(typeof module!=="undefined")module.exports=api;else root.SparkUsbLibrary=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

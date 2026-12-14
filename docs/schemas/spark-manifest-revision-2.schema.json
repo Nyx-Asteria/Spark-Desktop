@@ -412,7 +412,8 @@
           "$ref": "#/$defs/id"
         },
         "directory": {
-          "$ref": "#/$defs/path"
+          "$ref": "#/$defs/path",
+          "description": "Exact relative directory or a single segment containing {session}; mutually exclusive with filename sessionPattern."
         },
         "pattern": {
           "$ref": "#/$defs/glob"

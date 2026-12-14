@@ -1368,6 +1368,7 @@ function renderLogLibrary(v,tree,entries){
  if(group){
   const controls=el("div");controls.className="actions log-file-actions";
   if(group.files.length>1){for(const e of group.files){const button=el("button",e.label||e.path.split("/").at(-1));button.title=e.path;button.dataset.logFocus="file:"+e.path;button.setAttribute("aria-pressed",String(e.path===logSelection));button.onclick=()=>{logSelection=e.path;renderUSBExtras();};controls.append(button);}controls.append(logBundleButton(v,group.files,group.collection?"Export collection ZIP":"Export session ZIP"));}
+  for(const bundle of SparkUsbLibrary.declaredExports(group,index.categories.find(c=>c.key===page.category)?.definition))controls.append(logBundleButton(v,bundle.files,"Export "+bundle.name+" ZIP"));
   viewer.append(controls,embeddedLogViewer(v,group.files.find(e=>e.path===logSelection)));
  }
  layout.append(sessions,viewer);page.node.append(layout);sessions.scrollTop=sessionScroll;

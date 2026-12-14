@@ -45,3 +45,6 @@ Removed package-specific log classification, category lists, artwork aliases and
 
 ## Modular catalog decision
 Phase 3 includes relative references and directory inclusion for one manifest per community package, plus generated flattened legacy catalog at the existing URL. The catalog's actual repository/ref and child manifest provenance must be retained. Phase 4.5 still covers authenticated publisher references. Frontend run 49281002179 failed because the navigation VM fixture excluded the new logLabel helper; fixture extraction corrected. Revalidation pending.
+
+## Log collection checkpoint
+Added directory session tokens and manifest-defined export-group buttons scoped to selected detected session/collection. Added synthetic timestamped collection coverage, including nested directories and export subset selection. Native/frontend CI pending. Directory templates are deliberately bounded and non-recursive; arbitrary mod subdirectory discovery may need additional explicit rules or a bounded segment-pattern extension during Phase 3.

@@ -72,7 +72,12 @@ fn log_categories(v: &Value) -> Result<()> {
         for rule in rules {
             let r = object(rule,"log file")?;
             unique(&mut files,required(r,"id")?)?;
-            safe_path(required(r,"directory")?)?;
+            let directory=required(r,"directory")?;
+            safe_path(directory)?;
+            let directory=directory.as_str().ok_or_else(||bad("log directory"))?;
+            let remainder=directory.replace("{session}","");
+            if directory.matches("{session}").count()>1||remainder.contains('{')||remainder.contains('}') {return Err(bad("log directory session template"));}
+            if directory.contains("{session}")&&r.contains_key("sessionPattern"){return Err(bad("choose directory or filename session template"));}
             pattern(required(r,"pattern")?)?;
             choice(required(r,"type")?,"log type",&["short","detailed","diagnostic","crash","other"])?;
             if let Some(v)=r.get("name"){text(v,"log display name",4096)?;}

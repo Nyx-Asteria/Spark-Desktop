@@ -93,3 +93,17 @@ assert.equal(U.logCategory(".SPARK/receipt.log",[source]),null);
 assert.equal(U.logCategory("photos/a.png",[source]),null);
 assert.deepEqual(U.diagnosticPaths([waze.files[0],waze.files[0],{path:".SPARK/receipt.log"}]),[waze.files[0].path]);
 console.log("Manifest-driven category, session, artwork and severity tests passed");
+
+{
+ const collectionSource={key:"example/core",packages:[{id:"core",logs:[{id:"diagnostics",name:"Diagnostics",files:[
+  {id:"main",directory:"Exports/Export-{session}",pattern:"core.log*",type:"diagnostic"},
+  {id:"config",directory:"Exports/Export-{session}/config",pattern:"settings.json",type:"diagnostic"}
+ ],exportGroups:[{id:"core",name:"Core logs",files:["main"]},{id:"complete",name:"Complete collection",files:["main","config"]}]}]}]};
+ const paths=["Exports/Export-20261214-101000/core.log","Exports/Export-20261214-101000/core.log.1","Exports/Export-20261214-101000/config/settings.json","Exports/Export-20261213-101000/core.log","Exports/Export-20261214-101000/random.log"];
+ const result=U.logIndex(paths.map(path=>({path})),[collectionSource]),category=result.categories.find(c=>c.name==="Diagnostics");
+ const groups=U.newestLogGroups(category.files,category.key);
+ assert.equal(groups.length,2);assert.equal(groups[0].collection,true);assert.equal(groups[0].files.length,3);
+ const bundles=U.declaredExports(groups[0],category.definition);
+ assert.deepEqual(bundles.map(g=>g.files.length),[2,3]);assert.equal(U.logGroupSummary(groups),"2 collections");
+ assert(!bundles[1].files.some(f=>f.path.includes("random.log")||f.path.includes("20261213")));
+}
