@@ -329,3 +329,15 @@ dialog :is(input,textarea,[contenteditable="true"],[contenteditable="plaintext-o
 .art-icon>.framework-art-badge{width:28%;aspect-ratio:1;border-radius:22%;border:1px solid #435458;padding:2%}
 .art-tile>.framework-art-badge{height:20%;right:1.67%;bottom:5%;padding:0 1.5%;border-radius:6px;gap:1cqw;font-size:3cqw;white-space:nowrap}
 .art-tile>.framework-art-badge img{width:5.33cqw;height:5.33cqw;flex:none}
+
+/* Package Hub list: a flush 3:1 tile, with padding reserved for text and controls. */
+.catalog[data-mode=list] .package-card{--list-row-height:108px;display:grid;grid-template-columns:calc(var(--list-row-height) * 3) minmax(0,1fr) var(--checkbox-size);grid-template-rows:var(--list-row-height);padding:0 14px 0 0;gap:14px;overflow:hidden;border-radius:8px;align-items:center}
+.catalog[data-mode=list] .package-art{height:100%;width:100%;padding:0;align-self:stretch}
+.catalog[data-mode=list] .package-art>.art-tile{height:100%;width:100%;aspect-ratio:3/1;border-radius:0;border:0;flex:none}
+.catalog[data-mode=list] .package-info{min-width:0;max-height:100%;overflow:hidden;padding:6px 0}
+.catalog[data-mode=list] .package-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+.catalog[data-mode=list] .package-description{margin:4px 0;-webkit-line-clamp:2}
+.catalog[data-mode=list] .package-version{margin:3px 0;-webkit-line-clamp:1}
+@media(max-width:1050px){.catalog[data-mode=list] .package-card{--list-row-height:90px;gap:10px}}
+@media(max-width:780px){.catalog[data-mode=list] .package-card{--list-row-height:70px;gap:8px;padding-right:8px}.catalog[data-mode=list] .package-description{-webkit-line-clamp:1}}
+@media(max-width:600px){.catalog[data-mode=list] .package-card{--list-row-height:54px;gap:6px}.catalog[data-mode=list] .package-description{display:none}}
