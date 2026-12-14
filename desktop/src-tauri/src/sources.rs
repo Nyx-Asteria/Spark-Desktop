@@ -182,6 +182,15 @@ pub async fn add_source(store:tauri::State<'_,SourceStore>,url:String)->Result<V
     let k=key(&url)?;
     {let p=store.0.lock().map_err(|e|e.to_string())?;if read(&p)?.sources.iter().any(|s|s.key==k){return Err("Repository already added".into())}}
     let mut source=discover(&k).await?;
+    // Prefer an explicit publisher manifest. A community entry replaces only
+    // generated metadata during a NEW add, never an existing source or local edit.
+    if !source.publisher_manifest {
+        match community_match(&k).await {
+            Ok(Some(incoming))=>source=adopt_community(source,incoming)?,
+            Ok(None)=>{},
+            Err(e)=>source.warning=Some(format!("Community catalog unavailable; generated metadata retained: {e}")),
+        }
+    }
     auto_inspect_latest(&mut source).await;
     let p=store.0.lock().map_err(|e|e.to_string())?;
     let mut state=read(&p)?;
@@ -257,6 +266,7 @@ fn manifest_for(s:&Source)->Manifest {
 fn decode_import(bytes:&[u8])->Result<Vec<Source>,String>{
     if bytes.len()>2*1024*1024{return Err("Manifest exceeds 2 MiB".into())}
     let mut raw:serde_json::Value=serde_json::from_slice(bytes).map_err(|e|e.to_string())?;
+    if raw.get("manifestReferences").is_some()||raw.get("manifestIncludes").is_some(){return Err("Unresolved modular catalog; import its direct GitHub raw URL".into())}
     normalize_artwork(&mut raw);
     let manifests=if raw.get("kind").is_some(){
         let a:Aggregate=serde_json::from_value(raw).map_err(|e|e.to_string())?;
@@ -380,6 +390,29 @@ pub async fn refresh_linked_manifest(store:tauri::State<'_,SourceStore>,key:Stri
  let current=state.sources.iter_mut().find(|s|s.key==key).ok_or("Repository no longer configured")?;
  if serde_json::to_vec(current).map_err(|e|e.to_string())?!=serde_json::to_vec(&old).map_err(|e|e.to_string())?{return Err("Repository changed during manifest refresh; retry".into())}
  *current=next;save(&p,&state)?;Ok(state.sources)
+}
+// The generated inline catalog contains the same authoritative metadata and
+// is a single request for a lookup. The modular URL remains independently importable.
+async fn community_match(k:&str)->Result<Option<Source>,String>{
+    let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;
+    Ok(decode_import(data.as_bytes())?.into_iter().find(|s|s.key==k))
+}
+fn adopt_community(generated:Source,mut incoming:Source)->Result<Source,String>{
+    if generated.publisher_manifest||generated.imported_snapshot||generated.key!=incoming.key{return Err("Community match would replace existing authoritative metadata".into())}
+    let (_,issues)=distribution_rules(&incoming);
+    if !issues.is_empty(){return Err(issues.join("; "))}
+    incoming.enabled=generated.enabled;
+    incoming.name=generated.name;
+    incoming.manifest_origin=Some(COMMUNITY_MANIFEST.into());
+    incoming.default_branch=generated.default_branch;
+    incoming.pushed_at=generated.pushed_at;
+    incoming.discovery=generated.discovery.map(|d|{
+        let mut next=classify(&incoming,d.releases);
+        if d.status=="release_error"{next.status=d.status;next.message=d.message;}
+        next
+    });
+    incoming.warning=None;
+    Ok(incoming)
 }
 // Opt-in migration for pre-link imports: only attach the community origin
 // when the stored manifest is exactly equivalent to the current catalog entry.
@@ -1158,4 +1191,25 @@ mod revision_metadata_tests {
   assert_eq!(exported["packages"][0]["futureMetadata"]["example"],true);
   assert_eq!(exported["enabled"],true);
  }
+}
+
+#[cfg(test)]
+mod community_matching_tests{
+    use super::*;
+    fn sample()->Source{
+        decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/A/B","packages":[{"id":"custom","name":"Community"}]}"#).unwrap().remove(0)
+    }
+    #[test]fn community_replaces_only_generated(){
+        let incoming=sample();let mut generated=incoming.clone();
+        generated.imported_snapshot=false;generated.enabled=true;generated.name="B".into();generated.default_branch=Some("main".into());
+        let next=adopt_community(generated.clone(),incoming.clone()).unwrap();
+        assert!(next.enabled&&next.imported_snapshot);
+        assert_eq!(next.manifest_origin.as_deref(),Some(COMMUNITY_MANIFEST));
+        assert_eq!(next.default_branch.as_deref(),Some("main"));
+        generated.publisher_manifest=true;assert!(adopt_community(generated.clone(),incoming.clone()).is_err());
+        generated.publisher_manifest=false;generated.imported_snapshot=true;assert!(adopt_community(generated,incoming).is_err());
+    }
+    #[test]fn offline_mixed_catalog_does_not_silently_import_inline_subset(){
+        assert!(decode_import(br#"{"schemaVersion":1,"kind":"spark-repositories","repositories":[{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A"}]}],"manifestReferences":[{"path":"child.json"}]}"#).is_err());
+    }
 }
