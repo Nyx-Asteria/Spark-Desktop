@@ -105,7 +105,7 @@ async fn paste_url_text(app:tauri::AppHandle)->Result<String,String>{
         let clipboard=gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
         clipboard.request_text(move|_,text|{
             let result=text.ok_or_else(||"Clipboard does not contain readable text".to_string())
-                .and_then(|text|validate_pasted_url(text.as_str()));
+                .and_then(|text|validate_pasted_url(text.as_ref()));
             let _=tx.send(result);
         });
     }).map_err(|_|"Clipboard unavailable".to_string())?;
