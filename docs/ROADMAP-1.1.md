@@ -19,6 +19,11 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [ ] Evaluate categories/tags, lifecycle, version-specific metadata, framework version requirements, attribution and other optional fields individually. No redundant head unit field: target is Gen5W_M; HMG-API/Spark target 2609xx+ firmware. Do not assume support on specific vehicles.
 - [ ] Document schema, examples, validation, migration and backwards compatibility. Existing versioned requires/conflicts, replaces, and framework-update are already in v1; preserve existing distribution formats and trust checks.
 
+## Phase 2.5 — Manifest-driven Log Viewer
+- [ ] Discover package log categories, file rules, session types, display labels, severity mappings and export groups from manifests.
+- [ ] Retain only Car Report and Unknown as permanent built-in categories. Support legacy paths through manifest rules and standardized packageshortname_logs, short/long sessions and [Status]/[Warning]/[Error].
+- [ ] Validate log discovery, overlap handling and exports before community manifest migration.
+
 ## Phase 3 — Community manifests
 - [ ] Update community manifests to agreed v2 schema.
 - [ ] Match imported repository URLs to existing community manifests automatically, rather than generate generic metadata; preserve existing user source configuration.
@@ -26,7 +31,12 @@ SPARK is a framework-independent desktop companion for automotive package manage
 ## Phase 4 — GitHub authentication
 - [ ] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
 - [ ] Secure credential storage and sign-out; never export credentials to USB.
-- RC milestone A: first 1.1 RC after phases 1–4. User testing and chat handoff.
+
+## Phase 4.5 — Referenced catalog integration
+- [ ] Support a catalog of references to authoritative publisher manifests, including authenticated private repositories, without duplicating package metadata.
+- [ ] Resolve repository identity, default branch and manifest path with the existing authenticated source workflow; preserve enable states, preferences and local edits.
+- [ ] Validate mixed inline/reference catalogs, duplicate identities, refresh, unavailable references, access denial and credential isolation using public synthetic fixtures and separately maintained authorized test data.
+- RC milestone A: first 1.1 RC after phases 1–4.5. User testing and chat handoff.
 
 ## Phase 5 — Installer wizard
 - [ ] USB Library / Installers: select drive, acknowledge exFAT formatting, optional backup.
@@ -47,7 +57,6 @@ SPARK is a framework-independent desktop companion for automotive package manage
 
 ## Phase 7 — Remaining manifest integration and release
 - [ ] Integrate approved fields naturally during earlier phases; finish anything outstanding here (e.g. categories if approved).
-- [ ] Dynamic log discovery from manifests; only Car Report and Unknown remain built-in categories. Support legacy logs and standardized packageshortname_logs, short/long sessions, [Status]/[Warning]/[Error].
 - [ ] Full regression, upgrade, platform and manifest testing; update docs and release preparation.
 - RC milestone D: final RC cycle, then stable 1.1.0 after successful testing.
 

@@ -4,7 +4,7 @@
 - Repository: Nyx-Asteria/Spark-Desktop
 - Working branch: 1.1.0; created directly from 1.0.0 at 1d558da3a42fd5d4b113d996331cc0203401a52e.
 - Current phase: 2 (manifest design); Phase 1 stability fixes; modal selection fix implemented; updater UI idle/feedback/request deduplication and Windows console suppression implemented; repository refresh recovery implemented with a persisted queue and regression coverage. Frontend CI passed; native and physical WebView acceptance pending.
-- Approved manifest scope: [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md) (42 approved, 7 rejected; wire specification draft available: [MANIFEST-V2-DRAFT.md](MANIFEST-V2-DRAFT.md); schema and implementation pending).
+- Approved manifest scope: [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md) (42 approved, 7 rejected; wire specification draft available: [MANIFEST-V2-DRAFT.md](MANIFEST-V2-DRAFT.md); schema and examples committed; metadata retention implemented; validation and integration pending).
 - Roadmap: [SPARK 1.1 roadmap](ROADMAP-1.1.md).
 - Keep 1.0.0 and main untouched. Do not squash history unnecessarily.
 
@@ -19,7 +19,10 @@ SPARK Desktop serves automotive package managers such as HMG-API and Nemesis. Av
 - Existing v1 schema already has schemaVersion, versioned relationships, replaces and a restricted framework-update mapping. Do not duplicate these concepts.
 
 ## Immediate next work
-Design the revision 2 wire format and validate compatibility against the actual 1.0 parser. Preserve all approved decisions and do not introduce rejected fields. Native validation remains pending; physically verify Phase 1 fixes in the first RC. Phase 3 migrates community manifests; Phase 4 adds auth before the first RC.
+Design the revision 2 wire format and validate compatibility against the actual 1.0 parser. Preserve all approved decisions and do not introduce rejected fields. Native validation remains pending; physically verify Phase 1 fixes in the first RC. Phase 2.5 integrates manifest-driven logs before Phase 3 migrates community manifests. Phase 4 adds auth; Phase 4.5 integrates referenced catalogs before the first RC.
+
+## Referenced catalog integration
+Use authoritative per-repository manifest references instead of copied metadata. Support authenticated resolution, mixed inline/reference entries, isolated failures, identity checks, refresh and safe retention of existing source state. Use synthetic public fixtures; external authorized test data is maintained separately.
 
 ## Testing / handoff record
 - CI: Phase 1 cumulative frontend checks passed at b85022b (run 49250977114); native validation only automatically targets main and remains pending.
