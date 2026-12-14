@@ -39,6 +39,23 @@ fn read_member(z:&mut ZipArchive<Cursor<&[u8]>>,name:&str,limit:u64)->Result<Vec
     let mut b=Vec::new();f.take(limit+1).read_to_end(&mut b).map_err(|e|format!("Invalid archive member {name}: {e}"))?;
     if b.len() as u64>limit{return Err("Expanded member exceeds limit".into())}Ok(b)
 }
+// Signature presence is not publisher authentication. The head unit owns
+// cryptographic verification and author trust. Inspect the exact inner ZIP,
+// never a wrapper or a repository's claimed signing status.
+pub(crate) fn signature_present(bytes:&[u8])->Result<bool,String>{
+    if bytes.len() as u64>crate::limits::PACKAGE{return Err("Package exceeds inspection limit".into())}
+    let mut z=ZipArchive::new(Cursor::new(bytes)).map_err(|e|e.to_string())?;
+    let files=inventory(&mut z)?;
+    let prefix=if files.iter().any(|n|n=="mod.json"){""}else{
+        let versions:Vec<_>=files.iter().filter(|p|p.as_str()=="VERSION"||p.split('/').count()==2&&p.ends_with("/VERSION")).collect();
+        if versions.len()!=1{return Ok(false)}
+        versions[0].strip_suffix("VERSION").unwrap_or("")
+    };
+    let manifest=format!("{prefix}META-HMGAPI/manifest.json");
+    let signature=format!("{prefix}META-HMGAPI/signature");
+    if !files.contains(&manifest)||!files.contains(&signature){return Ok(false)}
+    Ok(!read_member(&mut z,&manifest,MAX_METADATA)?.is_empty()&&!read_member(&mut z,&signature,MAX_METADATA)?.is_empty())
+}
 fn standalone(bytes:&[u8],path:&str)->Result<Option<Candidate>,String>{
     let mut z=ZipArchive::new(Cursor::new(bytes)).map_err(|e|format!("Invalid ZIP: {e}"))?;
     let files=inventory(&mut z)?;
@@ -169,6 +186,17 @@ mod tests{
   let make=|script:&[u8]|zip(&[("hmgapi-1.1.0/VERSION",version),("hmgapi-1.1.0/install.sh",script),("hmgapi-1.1.0/META-HMGAPI/manifest.json",&m),("hmgapi-1.1.0/META-HMGAPI/signature",b"fixture")]);
   let b=make(install);let c=framework_update(&b).unwrap().unwrap();assert_eq!(c.id,"hmgapi");assert_eq!(c.version,"1.1.0");assert_eq!(c.sha256,format!("{:x}",Sha256::digest(&b)));
   assert!(framework_update(&make(b"tampered")).is_err());assert!(framework_update(&package()).unwrap().is_none());
+ }
+ #[test]fn signature_presence_is_not_authentication(){
+  let m=br#"{"id":"example","name":"Example","version":"1.0","hmgapi":">=1.0"}"#;
+  let manifest=("META-HMGAPI/manifest.json",b"{}" as &[u8]);
+  let sig=("META-HMGAPI/signature",b"not a verified signature" as &[u8]);
+  assert!(!signature_present(&package()).unwrap());
+  assert!(!signature_present(&zip(&[("mod.json",m),manifest])).unwrap());
+  assert!(!signature_present(&zip(&[("mod.json",m),manifest,(sig.0,b"")])).unwrap());
+  assert!(signature_present(&zip(&[("mod.json",m),manifest,sig])).unwrap());
+  assert!(signature_present(&zip(&[("hmgapi-1/VERSION",b"1"),("hmgapi-1/META-HMGAPI/manifest.json",b"{}"),("hmgapi-1/META-HMGAPI/signature",b"fixture")])).unwrap());
+  assert!(!signature_present(&zip(&[("mod.json",m),("nested/META-HMGAPI/manifest.json",b"{}"),("nested/META-HMGAPI/signature",b"fixture")])).unwrap());
  }
  #[test]fn standalone_recognition(){assert_eq!(inspect(&package()).unwrap().candidates[0].id,"example");}
  #[test]fn nested_preserves_digest(){let p=package();let w=zip(&[("HMGAPI/updates/example.zip",&p)]);let i=inspect(&w).unwrap();assert_eq!(i.candidates[0].sha256,format!("{:x}",Sha256::digest(&p)));}
