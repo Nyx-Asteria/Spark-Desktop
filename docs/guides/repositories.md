@@ -13,7 +13,7 @@ A **repository** is where a project publishes releases. A **manifest** tells SPA
    https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spark-Repositories.json
    ```
 
-3. Click **Add** and review the imported repositories. Check that the sources you want are enabled, then open **Package Hub**.
+3. Click **Add** and review the imported repositories. Approve the import. SPARK enables and refreshes new repositories one at a time, then updates Package Hub. Existing sources are unchanged. If GitHub limits requests, choose Continue Import when access is available or Finish Later. Other failures also offer Skip, which leaves that repository disabled.
 
 You can add a regular GitHub repository URL in the same box. For a standalone manifest, use its direct HTTPS JSON link or its GitHub JSON file link. Don’t paste a GitHub release, branch, or ZIP link into this box.
 
@@ -22,8 +22,10 @@ You can add a regular GitHub repository URL in the same box. For a standalone ma
 | Choose | When to use it |
 | --- | --- |
 | **Add** | Bring in a repository or import a manifest, including missing repositories. Existing sources aren’t replaced just because you import the same catalog again. |
-| **Refresh all** | Look for changes to the sources you already have. It’s not a way to re-add a deleted repository. |
-| **Link existing imports** | Associate matching repositories you already imported with the community catalog. Review changes before applying them. This doesn’t import missing repositories. The button may read **Link community manifests** in preview builds. |
+| **Refresh** | Refresh one repository, including its linked manifest when applicable, release metadata and artwork. |
+| **Refresh Pending** | Retry enabled sources without discovery or with release errors. |
+| **Refresh All** | Refresh every enabled repository. It does not re-add deleted sources. Batch refresh stops on GitHub access denial or rate limiting. |
+| **Link existing imports** | Associate matching repositories you already imported with the community catalog. Review changes before applying them. This doesn’t import missing repositories. |
 
 ## Try or edit your own listing
 
@@ -39,3 +41,5 @@ You can add a regular GitHub repository URL in the same box. For a standalone ma
 | Repository unavailable | Use the public `https://github.com/owner/repo` URL. Links to private releases or redirects aren’t a supported substitute. |
 | No matching asset | Compare the exact uploaded filename with `assetPattern`. Check capital letters, wrapper suffixes and overlapping rules. |
 | An image is missing | Check the relative path on the default branch, or a supported direct GitHub image URL. Use PNG, JPEG, or WebP. |
+
+If you finish an interrupted import later, enable remaining disabled repositories as needed and use Refresh Pending. GitHub requests are unauthenticated in 1.0; repeated refreshes can exhaust the API allowance. USB Library's Check for updates uses a lighter release metadata check.
