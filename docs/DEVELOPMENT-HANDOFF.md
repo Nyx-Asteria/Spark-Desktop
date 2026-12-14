@@ -433,3 +433,23 @@ Replaced category top tabs with package library rows and category detail pages. 
 
 ## SPARK 1.1 — Manifest-driven diagnostics (owner approved)
 Replace, rather than supplement, hardcoded package log recognition with optional per-package manifest declarations of safe relative USB log paths, file patterns and session grouping rules. Support actual 1.0-era individual logs as well as future Short/Long session logs (session logging has not yet been implemented in the owner's packages). Package identity, name and artwork derive directly from the declaring manifest. HMG-API core logs also use publisher/community manifest declarations. Only Car Report and Unknown remain built-in categories. Unclaimed diagnostics fall back to Unknown; ambiguous claims must not silently assign ownership. Retain existing embedded viewer, copy and export capabilities. Test pass 5 retains current recognition and should exercise both legacy and synthetic session fixtures. No implementation expansion for 1.0 from this roadmap decision.
+
+
+## Transaction hardening — metadata receipts
+Metadata edit receipts now share the existing recovery byte and object quota; receipt cap increased to 12 MiB to accommodate serialized previous/next inventories. Completed lock/delete/recovered edits compact only exact verified stage payloads after durable completion, retaining USB marker and edit history; local receipt removed only after cleanup and exact verification. Changed inventory, foreign files, damaged or ambiguous payloads remain preserved. Interrupted cleanup can leave local evidence; explicit retry of completed receipts and full replacement rehearsal still pending. Fixed native tree snapshot test destructuring after unreadable-path reporting. Native compilation and tests pending.
+
+
+## Interrupted metadata cleanup review
+Completed metadata stages with retained local receipts now appear as Ready for edit cleanup if exact verification succeeds. Preview validates cleanup candidates without deleting; execution requires explicit confirmation and unchanged reviewed action (rollback/finalize/cleanup). Missing local receipt on completed marker is treated as historical completion; unknown or damaged evidence remains preserved. A successful retry removes only exact remaining staged payloads and local receipt; no recursive deletion. Recovery listing caps pending edit records. Full native validation outstanding; review binds action rather than a single-use exact state token, so further tightening may be needed.
+
+
+## Replacement recovery audit
+Retirement now rechecks the original destination snapshot (excluding exact verified new packages and reconstructing old entries from retained staged bytes) immediately before moving old builds. Unmarked final inventory requires every retired payload still present and exact; missing retired files only become acceptable after durable local completion during cleanup. Verify staged retirement bytes before final inventory publication and before declaring completion. New fresh transactions refuse outstanding prior edit/install stages using the existing guard. Completed retirement cleanup also includes exact final inventory part if present. These are source-level changes, not yet native-tested. Full replacement rehearsal and native integration remain required.
+
+
+## Full replacement rehearsal foundation
+Preparation now reads only exact reviewed old target bytes from the held USB destination, copies them into a private sandbox, and exercises the same native retirement phase after normal package publication. Rechecks final checkpoint, marks local completion and compacts staging, without writing the source USB. Added native replacement rehearsal fixture and mismatched old-byte rejection. Locked prior metadata retention asserted; physical locked-file and multi-target interruption fixtures still pending. Native tests have not run yet.
+
+
+## Replacement checkpoint fixtures and native validation
+Added two-package retirement fixture covering five exact checkpoint layouts from appended inventory through final publication. Fixture verifies locked and unrelated file bytes, new package bytes, retirement inventory, reopen and idempotent cleanup. Fixed tree snapshot moved-name use. Added separate Windows native validation workflow (tests only, no release artifact), triggered by its initial commit or manual dispatch. Existing frontend and journal checks passed on earlier commits; full native results pending.
