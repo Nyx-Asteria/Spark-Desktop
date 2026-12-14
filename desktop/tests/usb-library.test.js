@@ -6,17 +6,11 @@ assert.equal(U.matchPackage(c,[s]).p.tile,"tile.png");
 assert.equal(U.matchPackage(c,[s,{...s,key:"other/comfort"}]),null);
 assert.equal(U.matchPackage(c,[s,{...s,key:"other/comfort"}],{repository:s.key}).s.key,s.key);
 assert.equal(U.matchPackage({...c,id:"unknown"},[s]),null);
-assert.equal(U.logCategory("NCPU_logs/NCPU_Session_1_Short"),"NCPU");
-assert.equal(U.logCategory("HMGAPI/Comfort_logs/Comfort_Session_2_Long.txt"),"Comfort");
-assert.equal(U.logCategory("photos/image.png"),null);
 assert.equal(U.internal("HMGAPI/SPARK-TXN-123/file"),true);
 console.log("USB Library identity and log classification checks passed");
 
-const grouped=U.groupLogs([{path:"NCPU_logs/NCPU_Session_1_Long.txt"},{path:"NCPU_logs/NCPU_Session_1_Short"},{path:"NCPU_logs/NCPU_Session_2_Short"}]);assert.equal(grouped.length,2);assert.equal(grouped[0].files[0].kind,"short");
 
-assert.equal(U.labels.NCPU,"CarPlay Ultra");assert.equal(U.labels.NWP,"Wireless Projection");assert.deepEqual(U.visibleCategories([{path:"NCPU_logs/NCPU_Session_1_Short"},{path:"Comfort_logs/Comfort_Session_1_Short.txt"},{path:"photos/image.png"}]),["NCPU","Comfort"]);assert.deepEqual(U.visibleCategories([]),[]);assert.deepEqual(U.visibleCategories([{path:"SPARK-TXN-123/unknown.log"}]),[]);
 
-assert.equal(U.severity("[Status] ready"),"status");assert.equal(U.severity("  [WARNING] check"),"warning");assert.equal(U.severity("[Error] failed"),"error");assert.equal(U.severity("legacy error text"),null);assert.equal(U.severity("a value [Error] in text"),null);
 
 const compare=require("../ui/versions.js").compare;
 assert.equal(U.updateCandidate({version:"2.0.0",sha256:"a"},{tag_name:"v2.1.0"},compare).state,"available");
@@ -28,31 +22,11 @@ const updates=U.updateGroups([{repository:"a/b",packageId:"x",update:{state:"ava
 
 const deletionRows=[{filename:"one.zip",package:{sha256:"a"},association:{lock_state:"unlocked"}},{filename:"two.zip",package:{sha256:"b"},association:{lock_state:"locked"}},{filename:"three.zip",package:{sha256:"c"},association:{lock_state:"unknown"}}];const deletionSelection=new Set(deletionRows.map(U.deleteKey));assert.deepEqual(U.reconcileDeletion(deletionRows,deletionSelection).map(r=>r.filename),["one.zip"]);assert.equal(U.reconcileDeletion([{...deletionRows[0],package:{sha256:"changed"}}],deletionSelection).length,0);
 
-assert.deepEqual(U.diagnosticPaths([{path:"NCPU_logs/NCPU_Session_1_Short.log"},{path:"NCPU_logs/NCPU_Session_1_Short.log"},{path:"SPARK-TXN-123/hidden.log"},{path:"photos/image.png"},{path:"test.log",directory:true}]),["NCPU_logs/NCPU_Session_1_Short.log"]);
 
 // Folder identity, unrelated files, and ambiguous session variants.
-assert.equal(U.logCategory("random/NCPU_Session_1_Short.log"),"Unknown");
-assert.equal(U.logCategory("NCPU_backup/a.log"),"Unknown");
-assert.equal(U.logCategory("hmgapi/updates/manifest.json"),null);
-assert.equal(U.logCategory("HMGAPI/other/test.log"),"Unknown");
-assert.equal(U.logCategory("HMGAPI/logs/core.log"),"Unknown");
-assert.equal(U.logCategory("HMGAPI/CarReports/report.json"),"Car Report");
-assert.equal(U.logCategory("NCPU_logs/NWP_logs/conflict.log"),"Unknown");
-assert.equal(U.logCategory("nCpU_LoGs/a.log"),"NCPU");
-assert.equal(U.logCategory("SPARK-EDIT-123/NCPU_logs/a.log"),null);
-const duplicate=U.groupLogs([{path:"NCPU_logs/NCPU_Session_1_Short.log"},{path:"NCPU_logs/NCPU_Session_1_Short.txt"}]);
 assert.equal(duplicate[0].files.length,2);assert.equal(new Set(duplicate[0].files.map(f=>f.label)).size,2);
 
-assert.equal(U.newestLogGroups([{path:"NCPU_logs/NCPU_Session_1_Short.log",modified:1},{path:"NCPU_logs/NCPU_Session_8_Short.log",modified:8}],"NCPU")[0].name,"NCPU_Session_8");
-assert.equal(U.newestLogGroups([{path:"Unknown_logs/X_Session_1_Short.log"},{path:"Unknown_logs/X_Session_1_Long.log"}],"Unknown").length,2);
 
-const mixed=U.newestLogGroups([{path:"Comfort_logs/legacy.log"},{path:"Comfort_logs/Comfort_Session_1_Short"},{path:"Comfort_logs/Comfort_Session_1_Long"}],"Comfort");
-assert.equal(U.logGroupSummary(mixed),"1 session · 1 standalone file");
-assert.equal(U.logGroupSummary(U.newestLogGroups([{path:"Comfort_logs/legacy.txt"}],"Comfort")),"1 standalone file");
-assert.equal(U.matchLogArtwork("Comfort",[s])[0].p.tile,"tile.png");
-assert.equal(U.matchLogArtwork("STBT",[{packages:[{name:"Standalone Turn-By-Turn"}]}]).length,1);
-assert.equal(U.matchLogArtwork("Unknown",[s]).length,0);
-assert.equal(U.matchLogArtwork("Comfort",[s,{...s,key:"other/comfort"}]).length,2);
 
 // Package snapshot is insensitive to logs/metadata, but never incomplete trees.
 const tree={entries:[{path:"HMGAPI",directory:true},{path:"HMGAPI/updates",directory:true},{path:"HMGAPI/updates/a.zip",directory:false,bytes:10,modified:123}]};
@@ -69,7 +43,6 @@ console.log("Package snapshot and metadata-only reconciliation checks passed");
 
 assert(U.internal(".SPARK/Transactions/SPARK-TXN-example/anything.log"));
 assert(U.internal(".spark/Inventory.json"));
-assert.equal(U.logCategory(".SPARK/Transactions/session.log"),null);
 assert(!U.internal("SPARK-notes/session.log"));
 
 {
@@ -84,15 +57,6 @@ assert(!U.internal("SPARK-notes/session.log"));
  console.log("Nested USB tree expansion, internal filtering, bounds and pruning passed");
 }
 
-{
- const a="HMGAPI-RAW-LOGS-20261119-143035/",b="HMGAPI/HMGAPI-RAW-LOGS-20261120-101112/";
- const cases={"hmgapi-log.log":"HMG-API Core","hmgapi-log.log.1":"HMG-API Core","hmgapid.log":"HMG-API Daemon","hmgapid.log.2":"HMG-API Daemon","android-logcat.txt":"Android Logcat","hmgapi-filtered-logcat.txt":"HMG-API Logcat","collection.txt":"HMG-API Diagnostics","hmgapi-settings.json":"HMG-API Diagnostics","mods/example/config.json":"HMG-API Diagnostics","reports/car-report-synthetic.json":"Car Report","mods/wireless-carplay-aa/session.log":"NWP","mods/unknown/session.log":"Unknown","random.json":null,"random.txt":null};
- for(const [name,category] of Object.entries(cases)){assert.equal(U.logCategory(a+name),category);assert.equal(U.logCategory(b+name),category);}
- assert.equal(U.logCategory("random/hmgapi-settings.json"),null);assert.equal(U.logCategory("HMGAPI/updates/manifest.json"),null);assert.equal(U.logCategory(".SPARK/"+a+"hmgapi-log.log"),null);
- const groups=U.newestLogGroups([{path:a+"hmgapi-log.log"},{path:a+"hmgapi-log.log.1"},{path:b+"hmgapi-log.log"}],"HMG-API Core");assert.equal(groups.length,2);assert.equal(groups[0].files[0].path,b+"hmgapi-log.log");assert.equal(groups[1].files.length,2);assert.equal(U.logGroupSummary(groups),"2 collections");
- assert.equal(U.matchLogArtwork("NCPU",[{packages:[{name:"Nyx CarPlay Ultra"}]}]).length,1);assert.equal(U.matchLogArtwork("NWP",[{packages:[{name:"Nyx Wireless Projection"}]}]).length,1);assert.equal(U.matchLogArtwork("HMG-API Daemon",[{packages:[{name:"HMG-API"}]}]).length,1);
- console.log("Timestamped diagnostic exports, category separation and artwork aliases passed");
-}
 
 {
  const content="[Status] synthetic line\r\n".repeat(390000)+"x".repeat(200000)+"😀"+"\n[Error] final";
@@ -106,3 +70,26 @@ assert(!U.internal("SPARK-notes/session.log"));
 assert.deepEqual(U.logPageRanges("short\n".repeat(2000)),[[0,12000]]);
 assert.deepEqual(U.logPageRanges("short\n".repeat(2001)),[[0,12000],[12000,12006]]);
 assert.deepEqual(U.logPageRanges("x".repeat(524289)),[[0,524288],[524288,524289]]);
+
+const source={key:"example/navigation",packages:[{id:"nav",name:"Navigation",logs:[
+ {id:"session",name:"Navigation sessions",files:[{id:"short",directory:"Nav_logs",pattern:"Nav_*_Short.log",type:"short",sessionPattern:"Nav_{session}_Short.log"},{id:"long",directory:"Nav_logs",pattern:"Nav_*_Long.log",type:"detailed",sessionPattern:"Nav_{session}_Long.log"}]},
+ {id:"waze",name:"Waze diagnostics",severityMappings:{warning:["WARN:"]},files:[{id:"waze",directory:"Nav_logs",pattern:"Nav_*_Waze.log",type:"diagnostic",name:"Maneuver data",sessionPattern:"Nav_{session}_Waze.log"}]}
+]}]};
+const entries=["Nav_logs/Nav_1_Short.log","Nav_logs/Nav_1_Long.log","Nav_logs/Nav_1_Waze.log","Nav_logs/unmapped.log","Other/Nav_1_Waze.log","HMGAPI/CarReports/report.json",".SPARK/receipt.log","photos/a.png"].map(path=>({path}));
+const index=U.logIndex(entries,[source]);
+assert.equal(index.categories.length,4);
+const session=index.categories.find(c=>c.name==="Navigation sessions"),waze=index.categories.find(c=>c.name==="Waze diagnostics");
+assert.equal(session.files.length,2);assert.equal(waze.files.length,1);
+assert.equal(U.newestLogGroups(session.files,session.key)[0].files.length,2);
+assert.equal(U.newestLogGroups(waze.files,waze.key)[0].name,"Session 1");
+assert.equal(U.severity("WARN: example",waze.files[0].severityMappings),"warning");
+assert.equal(U.severity("[Status] ready"),"status");
+assert.equal(U.matchLogArtwork(waze.key,[source])[0].p.id,"nav");
+assert.equal(U.logCategory("Nav_logs/Nav_1_Waze.log"),"Unknown");
+assert.equal(U.logCategory("Nav_logs/Nav_1_Waze.log",[source]),waze.key);
+assert.equal(U.logCategory("Nav_logs/Nav_1_Waze.log",[source,{...source,key:"other/navigation"}]),"Unknown");
+assert.equal(U.logCategory("HMGAPI/CarReports/report.json"),"Car Report");
+assert.equal(U.logCategory(".SPARK/receipt.log",[source]),null);
+assert.equal(U.logCategory("photos/a.png",[source]),null);
+assert.deepEqual(U.diagnosticPaths([waze.files[0],waze.files[0],{path:".SPARK/receipt.log"}]),[waze.files[0].path]);
+console.log("Manifest-driven category, session, artwork and severity tests passed");

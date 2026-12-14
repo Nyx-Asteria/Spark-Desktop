@@ -19,13 +19,13 @@ SPARK Desktop serves automotive package managers such as HMG-API and Nemesis. Av
 - Existing v1 schema already has schemaVersion, versioned relationships, replaces and a restricted framework-update mapping. Do not duplicate these concepts.
 
 ## Immediate next work
-Design the revision 2 wire format and validate compatibility against the actual 1.0 parser. Preserve all approved decisions and do not introduce rejected fields. Native validation remains pending; physically verify Phase 1 fixes in the first RC. Phase 2.5 integrates manifest-driven logs before Phase 3 migrates community manifests. Phase 4 adds auth; Phase 4.5 integrates referenced catalogs before the first RC.
+Design the revision 2 wire format and validate compatibility against the actual 1.0 parser. Preserve all approved decisions and do not introduce rejected fields. Native validation passed (49274631494); physically verify Phase 1 fixes in the first RC. Phase 2.5 integrates manifest-driven logs before Phase 3 migrates community manifests. Phase 4 adds auth; Phase 4.5 integrates referenced catalogs before the first RC.
 
 ## Referenced catalog integration
 Use authoritative per-repository manifest references instead of copied metadata. Support authenticated resolution, mixed inline/reference entries, isolated failures, identity checks, refresh and safe retention of existing source state. Use synthetic public fixtures; external authorized test data is maintained separately.
 
 ## Testing / handoff record
-- CI: Phase 1 cumulative frontend checks passed at b85022b (run 49250977114); native validation only automatically targets main and remains pending.
+- CI: Phase 1 cumulative frontend checks passed at b85022b (run 49250977114); native 49274631494 and frontend 49274588692 passed; legacy parser fixture still pending.
 - RC: none published for 1.1 yet.
 - Manual results: none yet.
 - Known blockers: installer artifact layouts/instructions require actual framework distributions; exact v2 field names not yet approved.
@@ -38,4 +38,7 @@ Repository and package metadata retention is implemented in sources.rs; new fiel
 Added manifest_metadata.rs and connected it to manifest parsing. Known metadata is checked for types, bounds, local references, safe relative paths and log export references; unknown fields remain stored. Added a non-mutating defaults/selected-tag resolver and unit tests. Resolution is not yet wired into UI/transfer decisions. Runtime cross-repository inheritance graphs, actual archive extraction collision checks, scoped mapping semantics, editor integration, and native CI remain pending.
 
 ## Editor checkpoint
-Package removal now cleans both legacy and release-scoped distributions and framework update references, and requires explicit raw JSON reassignment/removal of a framework definition before deleting its package. Unrelated metadata and dependency relationships are retained. Raw editing prevents delayed artwork updates from replacing the user's JSON. Frontend tests pending; advanced revision 2 metadata is editable in raw JSON, dedicated form controls deferred to feature integration.
+Package removal now cleans both legacy and release-scoped distributions and framework update references, and requires explicit raw JSON reassignment/removal of a framework definition before deleting its package. Unrelated metadata and dependency relationships are retained. Raw editing prevents delayed artwork updates from replacing the user's JSON. Frontend tests passed (49274588692); advanced revision 2 metadata is editable in raw JSON, dedicated form controls deferred to feature integration.
+
+## Phase 2.5 initial integration
+Removed package-specific log classification, category lists, artwork aliases and diagnostic grouping from the frontend. Manifest log rules now drive exact-directory classification, session grouping, labels and severity mapping; only Car Report and Unknown are built in. Ambiguous matches go to Unknown. The initial implementation uses existing native supported text formats. Timestamped directory patterns and manifest export-group buttons remain outstanding; legacy definitions must migrate in Phase 3. Frontend CI pending. Phase 2 legacy parser fixture remains outstanding.

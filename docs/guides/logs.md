@@ -12,7 +12,7 @@ A log is a text record of what happened during a test or drive. **Short** logs a
 
 ![A synthetic CarPlay Ultra session showing colored Status, Warning, and Error lines](../assets/readme/logs.webp)
 
-Categories only appear when SPARK finds matching files. If you don’t see yours, check **Unknown** or confirm the files made it onto the USB. Inspect logs before sharing them: remove VINs, serial numbers, phone and network identifiers, credentials, and personal paths.
+Categories only appear when SPARK finds matching files declared by package manifests. Car Report and Unknown are the only built-in categories. If you don’t see yours, check **Unknown** or confirm the files made it onto the USB. Inspect logs before sharing them: remove VINs, serial numbers, phone and network identifiers, credentials, and personal paths.
 
 ## Write compatible logs
 
@@ -27,14 +27,7 @@ USB root/
     └── NCPU_Session_1_Long.txt
 ```
 
-| Folder name SPARK recognizes | Where it appears |
-| --- | --- |
-| `NCPU_logs` or `CPUL_logs` | CarPlay Ultra |
-| `NWP_logs` or `WCP_logs` | Wireless Projection |
-| `STBT_logs` | Standalone Turn By Turn |
-| `Comfort_logs` | Comfort |
-
-Pick a descriptive `YourPackage_logs` folder for another package, but expect **Unknown**. The current app has built-in categories; a manifest can’t add a custom one. HMG-API’s own exports have separate built-in categories for Core, Daemon, Android Logcat, HMG-API Logcat, Diagnostics and Car Report.
+Declare each package's log categories and file rules in its manifest. Multiple categories can use the same directory with distinct filename patterns. Undeclared logs appear in Unknown when recognized as logs. See the [revision 2 draft](../MANIFEST-V2-DRAFT.md#logs). Legacy package-specific categories require migrated manifests.
 
 ### 2. Put the level first, then the message
 
