@@ -379,13 +379,21 @@ function diagnosticIcon(type,label){
  node.className="diagnostic-icon diagnostic-"+type;node.title=label;node.setAttribute("role","img");node.setAttribute("aria-label",label);return node;
 }
 function drawSources(){
- const root=$("source-list");root.replaceChildren();
+ const root=$("source-list");
+ // Preserve the actual visible scroll position on every redraw, including
+ // the busy/progress redraw and the final response. Never scroll another page.
+ const visible=visiblePage()?.contains(root)&&!root.closest("[hidden]");
+ const scroll=visible?main.scrollTop:null;
+ const focused=visible&&root.contains(document.activeElement)?document.activeElement:null;
+ const focusRow=focused?.closest("[data-repository]")?.dataset.repository;
+ const focusKey=focused?.dataset.sourceFocus;
+ root.replaceChildren();
  const keys=new Set(sources.map(s=>s.key));for(const k of expandedSources)if(!keys.has(k))expandedSources.delete(k);
  if(!sources.length)root.append(el("p","No sources configured."));
  for(const s of sources){
   const row=el("article");row.className="source-card";row.classList.toggle("source-disabled",!s.enabled);row.dataset.repository=s.key;
   const header=el("div");header.className="source-header";
-  const toggle=el("button");toggle.className="source-toggle";toggle.type="button";
+  const toggle=el("button");toggle.className="source-toggle";toggle.type="button";toggle.dataset.sourceFocus="expand";
   const arrow=el("span","▸");arrow.className="source-arrow";arrow.setAttribute("aria-hidden","true");
   const identity=el("span");identity.className="source-identity";
   identity.append(el("strong",s.name),el("small",s.key+" · "+s.packages.length+" packages · "+(s.manifest_origin?"Linked manifest":s.imported_snapshot?"Local/imported manifest":s.publisher_manifest?"Publisher manifest":"Generated metadata")+(s.enabled?"":" · Disabled")));
@@ -396,7 +404,7 @@ function drawSources(){
   if(s.discovery&&["format_unknown","mapping_error","no_assets","release_error"].includes(s.discovery.status))icons.append(diagnosticIcon("error",s.discovery.message));
   if(refreshingSource===s.key){const progress=el("progress");progress.className="repository-progress";progress.setAttribute("aria-label","Refreshing "+s.name);icons.append(progress);}
   const artIndicator=diagnosticIcon("warning","Artwork retrieval warnings");artIndicator.classList.add("artwork-failure-indicator");artIndicator.hidden=true;icons.append(artIndicator);toggle.append(arrow,identity,icons);
-  const edit=packageActionIcon("edit","Edit repository "+s.key),remove=packageActionIcon("trash","Remove repository "+s.key);edit.disabled=remove.disabled=sourceBusy||selectionBusy;edit.onclick=()=>{if(!sourceBusy&&!selectionBusy)return openBuilder(s.key);};remove.onclick=()=>{if(!sourceBusy)return sourceAction("change_source",{key:s.key,action:"remove"});};
+  const edit=packageActionIcon("edit","Edit repository "+s.key),remove=packageActionIcon("trash","Remove repository "+s.key);edit.dataset.sourceFocus="edit";remove.dataset.sourceFocus="remove";edit.disabled=remove.disabled=sourceBusy||selectionBusy;edit.onclick=()=>{if(!sourceBusy&&!selectionBusy)return openBuilder(s.key);};remove.onclick=()=>{if(!sourceBusy)return sourceAction("change_source",{key:s.key,action:"remove"});};
   header.append(toggle,edit,remove);row.append(header);
   const body=el("div");body.className="source-diagnostics";
   const bodyId="source-diagnostics-"+Array.from(s.key).map(c=>c.codePointAt(0).toString(16)).join("-");body.id=bodyId;toggle.setAttribute("aria-controls",bodyId);
@@ -409,14 +417,23 @@ function drawSources(){
   }else body.append(el("p","Release discovery pending — refresh this source."));
   const buttons=el("div");buttons.className="actions";
   for(const [label,command,params] of [["Refresh","refresh_source",{key:s.key}],[s.enabled?"Disable":"Enable","change_source",{key:s.key,action:s.enabled?"disable":"enable"}]]){
-   const b=el("button",label);b.disabled=sourceBusy;b.onclick=()=>sourceAction(command,params);buttons.append(b);
+   const b=el("button",label);b.dataset.sourceFocus=command;b.disabled=sourceBusy;b.onclick=()=>sourceAction(command,params);buttons.append(b);
   }
-  if(s.manifest_origin){const linked=el("button","Refresh manifest");linked.disabled=sourceBusy;linked.onclick=()=>sourceAction("refresh_linked_manifest",{key:s.key});buttons.append(linked);body.append(el("p","Manifest origin: "+s.manifest_origin));}
-  const exportBtn=el("button","Export manifest");exportBtn.disabled=sourceBusy;exportBtn.onclick=()=>openBuilder(s.key);buttons.append(exportBtn);const inspectBtn=el("button","Inspect local ZIP");inspectBtn.disabled=sourceBusy;inspectBtn.onclick=inspectArchive;buttons.append(inspectBtn);
-  const artDetails=el("div");artDetails.className="artwork-failure-details";const folder=el("button","Open repository folder");folder.disabled=sourceBusy;folder.onclick=async()=>{try{await invoke("sync_repository_manifest",{repository:s.key});await invoke("open_repository_folder",{repository:s.key});}catch(e){$("source-status").textContent=String(e);}};buttons.append(folder);body.append(artDetails,buttons);row.append(body);setExpanded(expandedSources.has(s.key));root.append(row);updateArtworkIndicators(s.key);
+  if(s.manifest_origin){const linked=el("button","Refresh manifest");linked.dataset.sourceFocus="refresh_linked_manifest";linked.disabled=sourceBusy;linked.onclick=()=>sourceAction("refresh_linked_manifest",{key:s.key});buttons.append(linked);body.append(el("p","Manifest origin: "+s.manifest_origin));}
+  const exportBtn=el("button","Export manifest");exportBtn.dataset.sourceFocus="export";exportBtn.disabled=sourceBusy;exportBtn.onclick=()=>openBuilder(s.key);buttons.append(exportBtn);const inspectBtn=el("button","Inspect local ZIP");inspectBtn.dataset.sourceFocus="inspect";inspectBtn.disabled=sourceBusy;inspectBtn.onclick=inspectArchive;buttons.append(inspectBtn);
+  const artDetails=el("div");artDetails.className="artwork-failure-details";const folder=el("button","Open repository folder");folder.dataset.sourceFocus="folder";folder.disabled=sourceBusy;folder.onclick=async()=>{try{await invoke("sync_repository_manifest",{repository:s.key});await invoke("open_repository_folder",{repository:s.key});}catch(e){$("source-status").textContent=String(e);}};buttons.append(folder);body.append(artDetails,buttons);row.append(body);setExpanded(expandedSources.has(s.key));root.append(row);updateArtworkIndicators(s.key);
  }
  queueMicrotask(()=>{const v=selectedUSB(),cached=v&&usbCache.get(usbKey(v));if(cached?.inventory)renderUSBInventory(cached.inventory);if(activePage==="usb"&&usbTab==="logs")renderUSBExtras();for(const entry of pageStack)entry.node.refreshPackageDetails?.();refreshInstallControls();});
  $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.enabled);$("link-community").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.imported_snapshot&&!s.manifest_origin);drawCatalog();
+ if(scroll!==null){
+  if(focusRow&&focusKey){
+   const row=Array.from(root.querySelectorAll("[data-repository]")).find(r=>r.dataset.repository===focusRow);
+   const target=Array.from(row?.querySelectorAll("[data-source-focus]")||[]).find(b=>b.dataset.sourceFocus===focusKey);
+   if(target&&!target.disabled)target.focus({preventScroll:true});
+   else row?.querySelector(".source-toggle")?.focus({preventScroll:true});
+  }
+  main.scrollTop=scroll;
+ }
 }
 $("link-community").onclick=async()=>{
  if(sourceBusy||selectionBusy||!sourceReady)return;sourceBusy=true;drawSources();
