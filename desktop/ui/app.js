@@ -533,36 +533,51 @@ async function refreshBatch(jobs,{metadataOnly=false,refreshManifest=true}={}){
 }
 $("refresh-all").onclick=()=>refreshBatch(sources.filter(s=>s.enabled));
 $("refresh-pending").onclick=()=>refreshBatch(sources.filter(pendingSource));
-function chooseNewSource(job,index,total){
+function importInterruption(job,error,limited,index,total){
  return new Promise(resolve=>{
   const d=el("dialog");d.className="spark-confirm";
-  d.append(el("h2","Enable imported repository"),el("p",job.name+" · "+job.key+" · "+(index+1)+" / "+total),el("p","Enable and refresh this repository, or leave it disabled for later."));
+  d.append(el("h2",limited?"Import paused — GitHub access limit":"Repository import needs attention"),el("p",job.name+" · "+job.key+" · "+(index+1)+" / "+total),el("p",String(error)));
+  if(limited)d.append(el("p","Wait until GitHub allows requests again before continuing. No automatic retries will be made."));
   const actions=el("div");actions.className="actions";
-  for(const [label,value] of [["Enable & Refresh","enable"],["Skip","skip"],["Enable & Refresh Remaining","all"],["Finish Later","finish"]]){
-   const b=el("button",label);b.type="button";if(value==="enable")b.className="primary-action";b.onclick=()=>d.close(value);actions.append(b);
+  const choices=[["Continue Import","retry"],...(!limited?[["Skip","skip"]]:[]),["Finish Later","finish"]];
+  for(const [label,value] of choices){
+   const b=el("button",label);b.type="button";if(value==="retry")b.className="primary-action";b.onclick=()=>d.close(value);actions.append(b);
   }
   d.append(actions);document.body.append(d);
   d.addEventListener("close",()=>{const result=d.returnValue;d.remove();resolve(result||"finish");},{once:true});d.showModal();
  });
 }
 async function reviewNewSources(jobs){
- let all=false,enabled=0,failed=0,limited=false;
+ let completed=0,skipped=0,stopped=false;
  try{
   for(const [index,job] of jobs.entries()){
-   const choice=all?"enable":await chooseNewSource(job,index,jobs.length);
-   if(choice==="finish")break;
-   if(choice==="skip")continue;
-   if(choice==="all")all=true;
    refreshingSource=job.key;sourceProgress(index,jobs.length);drawSources();
-   $("source-status").textContent="Enabling and refreshing "+job.name;
-   try{
-    sources=await invoke("change_source",{key:job.key,action:"enable"});enabled++;
-    // The newly imported manifest is already current; no duplicate fetch.
-    await refreshRepository(job.key,{refreshManifest:false});
-   }catch(e){failed++;if(rateLimited(e)){limited=true;break;}}
+   for(;;){
+    $("source-status").textContent="Enabling and refreshing "+job.name+" · "+(index+1)+" / "+jobs.length;
+    try{
+     if(!sources.find(s=>s.key===job.key)?.enabled)sources=await invoke("change_source",{key:job.key,action:"enable"});
+     // The imported manifest is already current; avoid a duplicate fetch.
+     await refreshRepository(job.key,{refreshManifest:false});
+     completed++;break;
+    }catch(e){
+     const limited=rateLimited(e);
+     $("source-status").textContent="Import paused · "+job.name;
+     const choice=await importInterruption(job,e,limited,index,jobs.length);
+     if(choice==="retry")continue;
+     if(choice==="skip"){
+      // Keep unsuccessful imports configured but disabled.
+      try{sources=await invoke("change_source",{key:job.key,action:"disable"});}
+      catch(disableError){$("source-status").textContent=String(disableError);stopped=true;break;}
+      skipped++;break;
+     }
+     stopped=true;break;
+    }
+   }
+   if(stopped)break;
+   sourceProgress(index+1,jobs.length);
   }
   await syncLibrary();
-  $("source-status").textContent=enabled+" enabled · "+failed+" refresh failures"+(limited?" · GitHub rate limit or access denial; remaining sources left disabled.":" · Remaining sources left disabled.");
+  $("source-status").textContent=completed+" refreshed · "+skipped+" skipped"+(stopped?" · Import paused; unprocessed sources remain disabled.":" · Import complete.");
  }finally{clearSourceProgress();drawSources();}
 }
 (async()=>{drawSources();try{sources=await invoke("list_sources");sourceReady=true;await syncLibrary();}catch(e){$("source-status").textContent="Sources unavailable: "+String(e);}drawSources();})();
