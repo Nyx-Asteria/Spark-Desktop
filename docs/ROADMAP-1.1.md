@@ -2,6 +2,8 @@
 
 Status: planned; branch 1.1.0 based on 1.0.0. Keep stable release branch and main unchanged during development. Preserve meaningful commits and descriptive messages. No unnecessary history rewriting.
 
+SPARK is a framework-independent desktop companion for automotive package managers such as HMG-API and Nemesis, not an HMG-API-exclusive utility. Framework-specific behavior is selected through manifest metadata where practical.
+
 ## Phase 1 — 1.0 testing fixes
 - [ ] Prevent unintended text selection in popups/modal dialogs; preserve intentional selection/copy in inputs, logs, error details and other explicitly copyable content.
 - [ ] Fix updater false idle blocking from background operations; retain blocking for genuinely conflicting operations. Suppress flashing Windows terminal windows, show immediate check feedback, and deduplicate concurrent requests.

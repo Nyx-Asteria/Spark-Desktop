@@ -7,6 +7,9 @@
 - Roadmap: [SPARK 1.1 roadmap](ROADMAP-1.1.md).
 - Keep 1.0.0 and main untouched. Do not squash history unnecessarily.
 
+## Product scope
+SPARK Desktop serves automotive package managers such as HMG-API and Nemesis. Avoid describing the product as HMG-API-exclusive; retain HMG-API-specific terminology where describing its actual implementation. Do not claim unimplemented support as shipped.
+
 ## Starting points
 - UI: desktop/ui/app.js, desktop/ui/theme.css, desktop/ui/index.html.
 - Updater: desktop/src-tauri/src/app_update*.rs; docs/APP-UPDATER.md; desktop/tests/app-update.test.js.

@@ -12,7 +12,7 @@ New to SPARK? Start here. Pick the article for what you’re trying to do.
 | Find or export a diagnostic log | [Logs Library](guides/logs.md#open-or-export-logs) |
 | Write logs that SPARK groups and colors correctly | [Format logs for SPARK](guides/logs.md#write-compatible-logs) |
 
-**SPARK Desktop** is the computer app. **HMG-API** runs on the head unit. SPARK helps you choose packages and prepare a USB drive. It does not flash firmware or install anything on the car by itself.
+**SPARK Desktop** is the computer app. Package managers such as **HMG-API** and **Nemesis** run on the head unit. Version 1.1 is expanding SPARK beyond its existing HMG-API support. SPARK helps you choose packages and prepare a USB drive. It does not flash firmware or install anything on the car by itself.
 
 [Back to the project README](../README.md).
 

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  SPARK Desktop brings <a href="https://github.com/Open-HMG/HMG-API">HMG-API</a> packages, USB media, and diagnostic logs together.
+  SPARK Desktop brings packages, USB media, and diagnostic logs together for automotive package managers such as <a href="https://github.com/Open-HMG/HMG-API">HMG-API</a> and Nemesis.
   Pick the release you want, keep the build you trust, and find the logs from your next test.
 </p>
 
@@ -33,7 +33,7 @@
 3. **Pick your packages.** Open **Package Hub**, choose the release you want, and connect a backed-up USB drive. Review the destination and selected versions before transferring.
 4. **Check the USB.** Open **USB Library** to review what’s on the drive. Lock a working version if you want SPARK to protect it from deletion or replacement, then safely eject the drive.
 
-SPARK prepares packages on removable media. It does not install mods onto the head unit itself or flash firmware. Follow the instructions for your version of HMG-API and the package you’re using.
+SPARK prepares packages on removable media. It does not install mods onto the head unit itself or flash firmware. Follow the instructions for your package manager, its version, and the package you’re using.
 
 ### Platform setup
 
@@ -133,4 +133,4 @@ The development build produces `desktop/src-tauri/target/release/SPARK.exe`. It 
 
 [Open an issue](https://github.com/Nyx-Asteria/Spark-Desktop/issues) with the SPARK build, operating system and version, steps to reproduce, and what you expected. For a USB or package issue, include the package and release, relevant error text, and a sanitized log if available. Remove personal paths, identifiers, and credentials before posting.
 
-SPARK Desktop is maintained by **Nyx-Asteria** under the [FIZZY License 1.0](LICENSE). It is an independent desktop companion for [Open-HMG’s HMG-API](https://github.com/Open-HMG/HMG-API).
+SPARK Desktop is maintained by **Nyx-Asteria** under the [FIZZY License 1.0](LICENSE). It is an independent desktop companion for automotive package managers, including [Open-HMG’s HMG-API](https://github.com/Open-HMG/HMG-API), with Nemesis and additional framework support planned for 1.1.
