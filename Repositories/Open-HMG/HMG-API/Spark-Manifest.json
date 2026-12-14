@@ -7,7 +7,7 @@
       "name": "HMG-API",
       "author": "Open-HMG",
       "description": "The essential modding framework for Hyundai, Kia and Genesis Gen5W head units.",
-      "longDescription": "**HMG-API is an open-source modding framework for Hyundai, Kia and Genesis Gen5W infotainment systems.**\n\nDeveloped and maintained by the Open-HMG community, HMG-API provides a unified platform for extending the capabilities of your vehicle's infotainment system.\n\n### Features\n\n- Integrated mod management, installation and updates.\n- Runtime hooks into factory infotainment software.\n- Shared APIs for vehicle information, controls and phone projection.\n- Individual mod settings and logging.\n- Custom launcher applications and configurable button actions.\n- Vehicle compatibility reporting.\n- Restoration of modifications when mods are removed.\n\n### Extensibility\n\nHMG-API provides the foundation for community-developed applications, including wireless phone projection, turn-by-turn navigation, cabin comfort automation, ambient lighting customization and interface personalization.\n\nAvailable functionality depends on your vehicle, firmware, installed mods and hook-map support.\n\n### Open-source development\n\nHMG-API is free, community-maintained software licensed under AGPL-3.0.\n\n[Official repository](https://github.com/Open-HMG/HMG-API) · [Documentation](https://github.com/Open-HMG/HMG-API/wiki) · [Support the developers](https://github.com/Open-HMG/HMG-API/wiki/Support)\n\n**Installation:** SPARK targets published HMG-API framework update archives for existing installations. Initial USB installer artifacts are not yet enabled in SPARK's installer wizard. ADB and NEMESIS installers, SDKs and companion mods are excluded from ordinary package distribution.",
+      "longDescription": "**HMG-API is an open-source modding framework for Hyundai, Kia and Genesis Gen5W infotainment systems.**\n\nDeveloped and maintained by the Open-HMG community, HMG-API provides a unified platform for extending the capabilities of your vehicle's infotainment system.\n\n### Features\n\n- Integrated mod management, installation and updates.\n- Runtime hooks into factory infotainment software.\n- Shared APIs for vehicle information, controls and phone projection.\n- Individual mod settings and logging.\n- Custom launcher applications and configurable button actions.\n- Vehicle compatibility reporting.\n- Restoration of modifications when mods are removed.\n\n### Extensibility\n\nHMG-API provides the foundation for community-developed applications, including wireless phone projection, turn-by-turn navigation, cabin comfort automation, ambient lighting customization and interface personalization.\n\nAvailable functionality depends on your vehicle, firmware, installed mods and hook-map support.\n\n### Open-source development\n\nHMG-API is free, community-maintained software licensed under AGPL-3.0.\n\n[Official repository](https://github.com/Open-HMG/HMG-API) · [Documentation](https://github.com/Open-HMG/HMG-API/wiki) · [Support the developers](https://github.com/Open-HMG/HMG-API/wiki/Support)\n\n**Installation:** SPARK targets published HMG-API framework update archives for existing installations. Fresh installation uses the published USB Entry archive when available. ADB and NEMESIS installers, SDKs and companion mods are excluded from ordinary package distribution.",
       "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/HMG-API/artwork/icon.png",
       "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/HMG-API/artwork/tile.png",
       "license": "AGPL-3.0",
@@ -62,12 +62,36 @@
     "usbLayout": {
       "packageDirectory": "HMGAPI/updates",
       "updateDirectory": "HMGAPI/updates"
-    }
+    },
+    "hasUsbInstaller": true
   },
   "frameworkUpdates": [
     {
       "assetPattern": "hmgapi-*-update.zip",
       "package": "hmgapi"
+    }
+  ],
+  "installers": [
+    {
+      "id": "usbentry",
+      "name": "HMG-API USB Entry",
+      "assetPattern": "hmgapi-*-usbentry.zip",
+      "extraction": [
+        {
+          "from": "",
+          "to": ""
+        }
+      ],
+      "mediaLayout": {
+        "filesystem": "exfat",
+        "partitionTable": "mbr"
+      },
+      "warnings": [
+        "Keep the vehicle parked and powered throughout installation.",
+        "Follow the instructions included with the selected release. Do not interrupt installation while it is running.",
+        "The USB Entry route requires an MBR partition table and exFAT filesystem."
+      ],
+      "instructions": "Follow the README.txt included in the selected release archive and the publisher's installation guide. Keep the vehicle in Park throughout installation. Retain any recovery media created by the installer."
     }
   ]
 }
