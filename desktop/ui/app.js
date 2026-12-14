@@ -179,10 +179,22 @@ function revalidateArtwork(repository,path,packageId,kind){
  }
  return artworkRevalidations.get(k)||fetchArtwork(repository,path,packageId,kind);
 }
+function frameworkArtworkBadge(p,kind,repository){
+ const source=sources.find(s=>s.key===repository);
+ const family=source&&SparkFramework.badge(source,p,kind);
+ if(!family)return null;
+ const badge=el("span"),emblem=el("img"),label=family==="hmgapi"?"HMG-API":"NEMESIS";
+ badge.className="framework-art-badge";badge.dataset.framework=family;
+ badge.setAttribute("role","img");badge.setAttribute("aria-label",label);
+ emblem.src="framework-"+family+".svg";emblem.alt="";badge.append(emblem);
+ if(kind==="tile")badge.append(el("span",label));
+ return badge;
+}
 function artwork(p,kind,repository=null,previewIndex=0){
  const box=el("div");box.className="artwork art-"+kind;
  if(kind==="icon"){box.append(el("span",Array.from((p.name||"").trim())[0]?.toUpperCase()||"?"));}
  else {const heading=el("strong",p.name||"Unnamed package");box.append(heading);if(kind==="preview"){const letter=artwork(p,"icon");box.prepend(letter);box.append(el("span",p.description||"No description provided."));}}
+ const badge=frameworkArtworkBadge(p,kind,repository);if(badge)box.append(badge);
  const path=kind==="preview"?SparkManifest.screenshots(p)[previewIndex]?.path:p[kind];
  if(repository&&path?.trim()){
   const failureKey=repository+"\n"+p.id+"\n"+kind+"\n"+path.trim();
@@ -192,7 +204,7 @@ function artwork(p,kind,repository=null,previewIndex=0){
   function display(result){
    if(!box.isConnected||epoch!==artworkEpoch)return;
    const current=++generation,img=el("img");img.alt=p.name+" "+kind;img.className="publisher-art";
-   img.onload=()=>{if(box.isConnected&&epoch===artworkEpoch&&current===generation){box.replaceChildren(img);report(result.warning);}};
+   img.onload=()=>{if(box.isConnected&&epoch===artworkEpoch&&current===generation){box.replaceChildren(img);if(badge)box.append(badge);report(result.warning);}};
    img.onerror=()=>{if(current===generation)report("Artwork could not be displayed");};img.src=result.data;
   }
   fetchArtwork(repository,path.trim(),p.id,kind).then(display).catch(e=>{if(box.isConnected)report("Artwork unavailable: "+String(e));}).finally(()=>{
