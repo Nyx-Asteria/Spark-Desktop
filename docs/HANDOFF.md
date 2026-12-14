@@ -3,7 +3,7 @@
 ## Current state
 - Repository: Nyx-Asteria/Spark-Desktop
 - Working branch: 1.1.0; created directly from 1.0.0 at 1d558da3a42fd5d4b113d996331cc0203401a52e.
-- Current phase: 1 (stability fixes); no implementation changes or new tests run as of this initial handoff.
+- Current phase: 1 (stability fixes); modal selection fix implemented; updater and refresh recovery remain pending. Static regression assertions added; runtime WebView acceptance and CI pending.
 - Roadmap: [SPARK 1.1 roadmap](ROADMAP-1.1.md).
 - Keep 1.0.0 and main untouched. Do not squash history unnecessarily.
 
@@ -18,7 +18,7 @@ SPARK Desktop serves automotive package managers such as HMG-API and Nemesis. Av
 - Existing v1 schema already has schemaVersion, versioned relationships, replaces and a restricted framework-update mapping. Do not duplicate these concepts.
 
 ## Immediate next work
-Inspect and fix modal selection, updater coordination and Windows child-process visibility, then resumable repository refresh. Make focused commits with regression tests. Phase 2 is a user-guided specification decision, not a license to adopt all proposed fields. Phase 3 migrates community manifests; Phase 4 adds auth before the first RC.
+Verify modal selection on Windows/Debian; fix updater coordination and Windows child-process visibility, then resumable repository refresh. Make focused commits with regression tests. Phase 2 is a user-guided specification decision, not a license to adopt all proposed fields. Phase 3 migrates community manifests; Phase 4 adds auth before the first RC.
 
 ## Testing / handoff record
 - CI: not checked for this documentation-only change.

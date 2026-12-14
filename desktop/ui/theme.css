@@ -317,3 +317,7 @@ label:has(>input[type=checkbox]:disabled){cursor:default}
 .app-update-dialog{width:min(440px,90vw)}.app-update-versions{display:grid;gap:8px;border:1px solid var(--line);padding:14px;margin:16px 0}.app-update-versions span{color:var(--muted)}.app-update-versions strong{color:var(--accent)}
 
 .app-update-dialog select,.app-update-dialog progress{width:100%;min-width:0;margin:8px 0}.app-update-dialog progress{accent-color:var(--accent)}.app-update-dialog .confirm-actions{flex-wrap:wrap}
+
+/* Native modal chrome is not selectable; editable and explicitly copyable content remains selectable. Detail pages are not native dialogs. */
+dialog{ -webkit-user-select:none;user-select:none; }
+dialog :is(input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],pre,code,.copyable-text){ -webkit-user-select:text;user-select:text; }

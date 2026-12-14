@@ -533,10 +533,11 @@ async function refreshBatch(jobs,{metadataOnly=false,refreshManifest=true}={}){
 }
 $("refresh-all").onclick=()=>refreshBatch(sources.filter(s=>s.enabled));
 $("refresh-pending").onclick=()=>refreshBatch(sources.filter(pendingSource));
+function copyableText(value){const node=el("p",value);node.classList.add("copyable-text");return node;}
 function importInterruption(job,error,limited,index,total){
  return new Promise(resolve=>{
   const d=el("dialog");d.className="spark-confirm";
-  d.append(el("h2",limited?"Import paused — GitHub access limit":"Repository import needs attention"),el("p",job.name+" · "+job.key+" · "+(index+1)+" / "+total),el("p",String(error)));
+  d.append(el("h2",limited?"Import paused — GitHub access limit":"Repository import needs attention"),copyableText(job.name+" · "+job.key+" · "+(index+1)+" / "+total),copyableText(String(error)));
   if(limited)d.append(el("p","Wait until GitHub allows requests again before continuing. No automatic retries will be made."));
   const actions=el("div");actions.className="actions";
   const choices=[["Continue Import","retry"],...(!limited?[["Skip","skip"]]:[]),["Finish Later","finish"]];
@@ -865,7 +866,7 @@ function chooseModal(title,message,options,action="Continue"){
 function installResult(title,message,details=[]){
  return new Promise(resolve=>{
   const d=el("dialog");d.className="spark-confirm install-result";d.append(el("h2",title),el("p",message));
-  if(details.length){const advanced=el("details");advanced.append(el("summary","Technical details"),...details.map(x=>el("p",x)));d.append(advanced);}
+  if(details.length){const advanced=el("details");advanced.append(el("summary","Technical details"),...details.map(copyableText));d.append(advanced);}
   const actions=el("div");actions.className="actions confirm-actions";const ok=el("button","Close");ok.className="primary-action";ok.onclick=()=>d.close();actions.append(ok);d.append(actions);document.body.append(d);d.addEventListener("close",()=>{d.remove();resolve();},{once:true});d.showModal();
  });
 }
@@ -1711,7 +1712,7 @@ function presentAppUpdate(){
  const title=el("h2","SPARK update available");title.id="app-update-title";d.setAttribute("aria-labelledby",title.id);
  const versions=el("div");versions.className="app-update-versions";
  versions.append(el("span","Installed · "+info.current),el("strong","Available · "+info.available));
- const note=el("p","Prepare a verified update.");note.setAttribute("role","status");
+ const note=el("p","Prepare a verified update.");note.setAttribute("role","status");note.classList.add("copyable-text");
  const automatic=info.canInstall===true;
  const debian=info.distribution==="debian"&&!info.recovery?.needs_review;
  const downloadable=automatic||debian;

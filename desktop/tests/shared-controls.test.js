@@ -51,3 +51,12 @@ assert.match(css,/\.source-card:is\(:hover,:focus-within\)\{background:var\(--se
 assert.match(app,/isLog\)\{name\.type="button";[^}]*name\.onclick=\(\)=>openUSBLog\(v,e\)/);
 assert.doesNotMatch(app,/el\("button","Open log"\)/);
 assert.match(app,/No matching imports\. Use Add to import missing repositories\./);
+
+// Native modal selection policy: do not apply to full detail pages.
+assert.match(css,/dialog\s*\{\s*-webkit-user-select:none;user-select:none;/);
+assert.match(css,/dialog :is\(input,textarea,\[contenteditable="true"\],\[contenteditable="plaintext-only"\],pre,code,\.copyable-text\)\s*\{\s*-webkit-user-select:text;user-select:text;/);
+assert.match(app,/function copyableText\(value\)\{[^}]*classList\.add\("copyable-text"\)/);
+assert.match(app,/copyableText\(String\(error\)\)/);
+assert.match(app,/details\.map\(copyableText\)/);
+assert.match(app,/note\.classList\.add\("copyable-text"\)/);
+console.log("Native modal selection and diagnostic copy contract passed");
