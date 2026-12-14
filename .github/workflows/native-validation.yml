@@ -1,7 +1,7 @@
 name: Native validation
 on:
   push:
-    branches: ['main']
+    branches: ['main', '1.1.0']
     paths:
       - '.github/workflows/native-validation.yml'
       - 'desktop/src-tauri/src/**'
@@ -10,6 +10,8 @@ on:
       - 'desktop/src-tauri/build.rs'
       - 'desktop/src-tauri/tauri.conf.json'
       - 'desktop/ui/spark.svg'
+      - 'docs/examples/Spark-Manifest*.json'
+      - 'docs/examples/Spark-Repositories*.json'
   workflow_dispatch:
 permissions:
   contents: read
