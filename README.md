@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml"><img src="https://img.shields.io/badge/Windows-x64-7B65BE?style=flat-square" alt="Windows x64 test builds"></a>
+  <a href="docs/DEBIAN-DISTRIBUTION.md"><img src="https://img.shields.io/badge/Debian-amd64%20candidate-7B65BE?style=flat-square" alt="Debian amd64 candidate"></a>
   <a href="https://github.com/Nyx-Asteria/Spark-Desktop/blob/main/docs/RC1-ROADMAP.md"><img src="https://img.shields.io/badge/1.0-RC1%20in%20preparation-465C94?style=flat-square" alt="1.0 RC1 in preparation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-FIZZY%201.0-8254B5?style=flat-square" alt="FIZZY License 1.0"></a>
 </p>
@@ -25,14 +26,27 @@
 
 ## Quick start
 
-> **SPARK 1.0 is in preparation.** Windows x64 portable test builds have been tested on physical hardware. The Windows installer, self-updater, and Debian distribution are still release-candidate work. No stable 1.0 build has been published.
+> **SPARK 1.0 is in preparation.** Windows x64 portable test builds have been tested on physical hardware. The Windows portable self-updater and native Debian package are implemented but await release-candidate acceptance. A Windows installer is deferred. No stable 1.0 build has been published.
 
-1. **Get SPARK.** Published builds will appear under [Releases](https://github.com/Nyx-Asteria/Spark-Desktop/releases). If you’re participating in testing, use the [Windows Actions build](https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml) you were asked to test. Extract the executable and compare its SHA-256 with the supplied checksum.
+1. **Get SPARK.** Published builds will appear under [Releases](https://github.com/Nyx-Asteria/Spark-Desktop/releases). If you’re participating in testing, use the [Windows Actions build](https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml) you were asked to test. Compare the downloaded artifact’s SHA-256 with the supplied checksum. Windows uses a standalone executable; Debian uses a native amd64 package.
 2. **Add a source.** In **Repositories**, paste a public GitHub repository URL or a direct manifest URL. You can start with the [community catalog](#community-catalog) or use your own sources.
 3. **Pick your packages.** Open **Package Hub**, choose the release you want, and connect a backed-up USB drive. Review the destination and selected versions before transferring.
 4. **Check the USB.** Open **USB Library** to review what’s on the drive. Lock a working version if you want SPARK to protect it from deletion or replacement, then safely eject the drive.
 
 SPARK prepares packages on removable media. It does not install mods onto the head unit itself or flash firmware. Follow the instructions for your version of HMG-API and the package you’re using.
+
+### Platform setup
+
+| Platform | Planned RC1 artifact | Setup |
+| --- | --- | --- |
+| Windows x64 | `SPARK-windows-x64.exe` | Run the executable as an ordinary user with WebView2 available. No installer required. |
+| Debian amd64 | `SPARK-linux-amd64.deb` | Run `sudo apt install ./SPARK-linux-amd64.deb` to install the application and dependencies, then launch SPARK normally. |
+
+These are planned release filenames, not available downloads. Debian packaging and actual runtime acceptance are still pending. See [Windows distribution](docs/WINDOWS-DISTRIBUTION.md) and [Debian distribution](docs/DEBIAN-DISTRIBUTION.md) for details.
+
+On Windows portable builds, signed application updates can be downloaded and installed through SPARK. On Debian, SPARK verifies and saves the update package for installation through the native package manager. Neither feature has completed production acceptance.
+
+Use mounted USB exFAT media. SPARK does not format drives, change mount permissions, or install packages directly onto the vehicle. Missing package signature material triggers a warning; HMG-API determines whether a vehicle package signature is valid. Archive integrity checks still apply.
 
 ## Inside SPARK
 
@@ -75,7 +89,7 @@ SPARK prepares packages on removable media. It does not install mods onto the he
   </tr>
 </table>
 
-**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub as icons or a list.
+**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub using its available icon, preview and list views.
 
 <details>
   <summary>What do USB locks protect?</summary>
@@ -111,12 +125,12 @@ cargo test --manifest-path desktop/src-tauri/Cargo.toml
 cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
-The current build produces the portable `desktop/src-tauri/target/release/SPARK.exe`.
+The development build produces `desktop/src-tauri/target/release/SPARK.exe`. It is not marked as a release distribution and cannot automatically replace itself. See the Windows distribution guide for packaging.
 
 </details>
 
 ## Help & credits
 
-[Open an issue](https://github.com/Nyx-Asteria/Spark-Desktop/issues) with the SPARK build, Windows version, steps to reproduce, and what you expected. For a USB or package issue, include the package and release, relevant error text, and a sanitized log if available. Remove personal paths, identifiers, and credentials before posting.
+[Open an issue](https://github.com/Nyx-Asteria/Spark-Desktop/issues) with the SPARK build, operating system and version, steps to reproduce, and what you expected. For a USB or package issue, include the package and release, relevant error text, and a sanitized log if available. Remove personal paths, identifiers, and credentials before posting.
 
 SPARK Desktop is maintained by **Nyx-Asteria** under the [FIZZY License 1.0](LICENSE). It is an independent desktop companion for [Open-HMG’s HMG-API](https://github.com/Open-HMG/HMG-API).

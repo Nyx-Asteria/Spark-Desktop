@@ -4,6 +4,8 @@ New to SPARK? Start here. Pick the article for what you’re trying to do.
 
 | I want to… | Go here |
 | --- | --- |
+| Install or update SPARK on Windows | [Windows distribution](WINDOWS-DISTRIBUTION.md) |
+| Install or update SPARK on Debian | [Debian distribution](DEBIAN-DISTRIBUTION.md) |
 | Add my first package and get it onto a USB drive | [Your first USB](guides/first-usb.md) |
 | Add the community catalog or manage my own repositories | [Using repository manifests](guides/repositories.md) |
 | Create a listing for my package | [Manifest examples and field reference](SPARK-MANIFEST.md) |
