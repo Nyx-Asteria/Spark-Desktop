@@ -419,12 +419,12 @@ function drawSources(){
   for(const [label,command,params] of [["Refresh","refresh_source",{key:s.key}],[s.enabled?"Disable":"Enable","change_source",{key:s.key,action:s.enabled?"disable":"enable"}]]){
    const b=el("button",label);b.dataset.sourceFocus=command;b.disabled=sourceBusy;b.onclick=()=>sourceAction(command,params);buttons.append(b);
   }
-  if(s.manifest_origin){const linked=el("button","Refresh manifest");linked.dataset.sourceFocus="refresh_linked_manifest";linked.disabled=sourceBusy;linked.onclick=()=>sourceAction("refresh_linked_manifest",{key:s.key});buttons.append(linked);body.append(el("p","Manifest origin: "+s.manifest_origin));}
+  if(s.manifest_origin)body.append(el("p","Manifest origin: "+s.manifest_origin));
   const exportBtn=el("button","Export manifest");exportBtn.dataset.sourceFocus="export";exportBtn.disabled=sourceBusy;exportBtn.onclick=()=>openBuilder(s.key);buttons.append(exportBtn);const inspectBtn=el("button","Inspect local ZIP");inspectBtn.dataset.sourceFocus="inspect";inspectBtn.disabled=sourceBusy;inspectBtn.onclick=inspectArchive;buttons.append(inspectBtn);
   const artDetails=el("div");artDetails.className="artwork-failure-details";const folder=el("button","Open repository folder");folder.dataset.sourceFocus="folder";folder.disabled=sourceBusy;folder.onclick=async()=>{try{await invoke("sync_repository_manifest",{repository:s.key});await invoke("open_repository_folder",{repository:s.key});}catch(e){$("source-status").textContent=String(e);}};buttons.append(folder);body.append(artDetails,buttons);row.append(body);setExpanded(expandedSources.has(s.key));root.append(row);updateArtworkIndicators(s.key);
  }
  queueMicrotask(()=>{const v=selectedUSB(),cached=v&&usbCache.get(usbKey(v));if(cached?.inventory)renderUSBInventory(cached.inventory);if(activePage==="usb"&&usbTab==="logs")renderUSBExtras();for(const entry of pageStack)entry.node.refreshPackageDetails?.();refreshInstallControls();});
- $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.enabled);$("link-community").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.imported_snapshot&&!s.manifest_origin);drawCatalog();
+ $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.enabled);$("refresh-pending").disabled=sourceBusy||!sourceReady||!sources.some(pendingSource);$("link-community").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.imported_snapshot&&!s.manifest_origin);drawCatalog();
  if(scroll!==null){
   if(focusRow&&focusKey){
    const row=Array.from(root.querySelectorAll("[data-repository]")).find(r=>r.dataset.repository===focusRow);
@@ -469,7 +469,7 @@ $("link-community").onclick=async()=>{
 };
 async function sourceAction(command,params){
  if(sourceBusy||selectionBusy||!sourceReady)return;sourceBusy=true;const refreshing=["refresh_source","refresh_linked_manifest"].includes(command);if(refreshing){refreshingSource=params.key;sourceProgress(0,0);}drawSources();$("source-status").textContent=refreshing?"Refreshing repository…":"Working…";
- try{sources=await invoke(command,params);if(command==="refresh_source"||command==="refresh_linked_manifest"){invalidateArtwork([params.key]);}if(command==="add_source"||command==="refresh_source"||command==="refresh_linked_manifest")await syncLibrary();$("source-status").textContent="Sources updated";if(command==="add_source")$("source-url").value="";}
+ try{if(command==="refresh_source"){await refreshRepository(params.key);}else sources=await invoke(command,params);if(command==="refresh_linked_manifest"){invalidateArtwork([params.key]);}if(command==="add_source"||command==="refresh_source"||command==="refresh_linked_manifest")await syncLibrary();$("source-status").textContent="Sources updated";if(command==="add_source")$("source-url").value="";}
  catch(e){$("source-status").textContent=String(e);}
  finally{clearSourceProgress();sourceBusy=false;drawSources();}
 }
@@ -499,31 +499,87 @@ $("source-form").addEventListener("submit",async e=>{
   const accepted=await reviewImport(incoming);
   if(!accepted){status.textContent="Add canceled";return;}
   sources=await invoke("import_manifest",{data,origin:target.url});await syncLibrary();
-  // Preserve existing import trust policy: import never implicitly enables a source.
-  // Metadata discovery is deliberately separate from enabling or downloading packages.
-  field.value="";status.textContent=added.length+" "+(added.length===1?"repository":"repositories")+" added disabled. Enable and refresh to use.";
+  field.value="";status.textContent=added.length+" repositories imported.";await reviewNewSources(added);
  }catch(e){status.textContent=String(e);}
  finally{sourceBusy=false;drawSources();}
 });
-$("refresh-all").onclick=async()=>{
- if(sourceBusy||selectionBusy||!sourceReady)return;
- const jobs=sources.filter(s=>s.enabled);if(!jobs.length)return;
- sourceBusy=true;const failures=[];let done=0;
- sourceProgress(done,jobs.length);
+function pendingSource(s){return s.enabled&&(!s.discovery||s.discovery.status==="release_error");}
+function rateLimited(message){return /rate.limit|HTTP 429|HTTP 403|access denied/i.test(String(message||""));}
+async function refreshRepository(key,{metadataOnly=false,refreshManifest=true}={}){
+ const old=sources.find(s=>s.key===key);
+ if(refreshManifest&&old?.manifest_origin)sources=await invoke("refresh_linked_manifest",{key});
+ sources=await invoke("refresh_source",{key,metadataOnly});
+ const current=sources.find(s=>s.key===key);
+ invalidateArtwork([key]);
+ if(current?.discovery?.status==="release_error"||sourceWarning(current||{}))throw Error(sourceWarning(current||{})||current.discovery.message);
+}
+async function refreshBatch(jobs,{metadataOnly=false,refreshManifest=true}={}){
+ if(sourceBusy||selectionBusy||!sourceReady||!jobs.length)return;
+ sourceBusy=true;const failures=[];let done=0,limited=false;
+ sourceProgress(0,jobs.length);
  try{
   for(const job of jobs){
    refreshingSource=job.key;drawSources();
    $("source-status").textContent="Refreshing "+job.name+" · "+done+" / "+jobs.length;
-   try{sources=await invoke("refresh_source",{key:job.key,metadataOnly:true});const current=sources.find(s=>s.key===job.key);if(current?.discovery?.status==="release_error"||sourceWarning(current||{}))failures.push(job.name);}
-   catch(e){failures.push(job.name+": "+String(e));}
+   try{await refreshRepository(job.key,{metadataOnly,refreshManifest});}
+   catch(e){failures.push(job.name+": "+String(e));limited=rateLimited(e);}
    sourceProgress(++done,jobs.length);
+   if(limited)break;
   }
-  invalidateArtwork(jobs.map(job=>job.key));
   await syncLibrary();
-  $("source-status").textContent=failures.length?"Refresh finished · "+failures.length+" need attention: "+failures.join("; "):"Refreshed "+done+" repositories";
+  $("source-status").textContent=limited?"GitHub rate limit or access denial · stopped after "+done+" / "+jobs.length+". Retry remaining repositories later.":failures.length?"Refresh finished · "+failures.length+" need attention: "+failures.join("; "):"Refreshed "+done+" repositories";
  }catch(e){$("source-status").textContent=String(e);}
  finally{clearSourceProgress();sourceBusy=false;drawSources();}
-};
+}
+$("refresh-all").onclick=()=>refreshBatch(sources.filter(s=>s.enabled));
+$("refresh-pending").onclick=()=>refreshBatch(sources.filter(pendingSource));
+function importInterruption(job,error,limited,index,total){
+ return new Promise(resolve=>{
+  const d=el("dialog");d.className="spark-confirm";
+  d.append(el("h2",limited?"Import paused — GitHub access limit":"Repository import needs attention"),el("p",job.name+" · "+job.key+" · "+(index+1)+" / "+total),el("p",String(error)));
+  if(limited)d.append(el("p","Wait until GitHub allows requests again before continuing. No automatic retries will be made."));
+  const actions=el("div");actions.className="actions";
+  const choices=[["Continue Import","retry"],...(!limited?[["Skip","skip"]]:[]),["Finish Later","finish"]];
+  for(const [label,value] of choices){
+   const b=el("button",label);b.type="button";if(value==="retry")b.className="primary-action";b.onclick=()=>d.close(value);actions.append(b);
+  }
+  d.append(actions);document.body.append(d);
+  d.addEventListener("close",()=>{const result=d.returnValue;d.remove();resolve(result||"finish");},{once:true});d.showModal();
+ });
+}
+async function reviewNewSources(jobs){
+ let completed=0,skipped=0,stopped=false;
+ try{
+  for(const [index,job] of jobs.entries()){
+   refreshingSource=job.key;sourceProgress(index,jobs.length);drawSources();
+   for(;;){
+    $("source-status").textContent="Enabling and refreshing "+job.name+" · "+(index+1)+" / "+jobs.length;
+    try{
+     if(!sources.find(s=>s.key===job.key)?.enabled)sources=await invoke("change_source",{key:job.key,action:"enable"});
+     // The imported manifest is already current; avoid a duplicate fetch.
+     await refreshRepository(job.key,{refreshManifest:false});
+     completed++;break;
+    }catch(e){
+     const limited=rateLimited(e);
+     $("source-status").textContent="Import paused · "+job.name;
+     const choice=await importInterruption(job,e,limited,index,jobs.length);
+     if(choice==="retry")continue;
+     if(choice==="skip"){
+      // Keep unsuccessful imports configured but disabled.
+      try{sources=await invoke("change_source",{key:job.key,action:"disable"});}
+      catch(disableError){$("source-status").textContent=String(disableError);stopped=true;break;}
+      skipped++;break;
+     }
+     stopped=true;break;
+    }
+   }
+   if(stopped)break;
+   sourceProgress(index+1,jobs.length);
+  }
+  await syncLibrary();
+  $("source-status").textContent=completed+" refreshed · "+skipped+" skipped"+(stopped?" · Import paused; unprocessed sources remain disabled.":" · Import complete.");
+ }finally{clearSourceProgress();drawSources();}
+}
 (async()=>{drawSources();try{sources=await invoke("list_sources");sourceReady=true;await syncLibrary();}catch(e){$("source-status").textContent="Sources unavailable: "+String(e);}drawSources();})();
 
 function confirmAction(title,message,action){
@@ -1145,7 +1201,7 @@ function renderUSBInventory(result){
  if(!rows.length){const empty=el("div");empty.className="usb-empty";const plus=el("button","+");plus.className="usb-add";plus.type="button";plus.setAttribute("aria-label","Add packages");plus.onclick=()=>{leaveUSB("hub");hubTab(false);};empty.append(plus,el("h2","No packages found"),el("p","Add packages from Package Hub"));out.append(empty);}
  const groups=SparkUsbLibrary.updateGroups(updateRows);
  if(rows.length){const toolbar=el("div");toolbar.className="usb-package-toolbar";const actions=el("div");actions.className="actions usb-update-actions";
-  const check=el("button","Check for updates");check.dataset.usbCheck="true";check.disabled=sourceBusy||selectionBusy||usbBusy||!sourceReady;check.onclick=async()=>{await $("refresh-all").onclick();};
+  const check=el("button","Check for updates");check.dataset.usbCheck="true";check.disabled=sourceBusy||selectionBusy||usbBusy||!sourceReady;check.onclick=async()=>{await refreshBatch(sources.filter(s=>s.enabled),{metadataOnly:true,refreshManifest:false});};
   const all=el("button","Update All");all.dataset.usbMutation="true";all.dataset.requiresSources="true";all.dataset.blocked=String(!groups.length||result.metadata.status==="invalid");all.disabled=sourceBusy||selectionBusy||usbBusy||all.dataset.blocked==="true"||!usbCache.get(usbKey(result.volume))?.enabled;all.onclick=()=>runUSBUpdates(result,groups);
   const updateCount=el("span",groups.length?groups.length+" package"+(groups.length===1?"":"s")+" with updates available":"No confirmed newer releases");updateCount.className="usb-update-count";actions.append(check,all,updateCount);
   const deletionActions=el("div");deletionActions.className="actions usb-delete-actions";
