@@ -457,3 +457,15 @@ Added two-package retirement fixture covering five exact checkpoint layouts from
 
 ## Action icon refinement
 Owner requested reversible red center-out hover fill on trash button, white open can on hover and red closed can at rest; disabled state remains neutral. Locked state uses distinct amber, unlocked neutral; Hyundai Light gets darker contrast colors. Keyboard focus mirrors hover and reduced-motion is honored. Native validation compiled successfully with 119/121 tests passing; two replacement fixtures incorrectly marked incoming replacement locked, contrary to journal requirements. Corrected fixture metadata without weakening production validation. Subsequent CI pending.
+
+
+## Artwork cache audit
+Windows native validation succeeded at fa89b94. Artwork frontend now separates pending requests from bounded completed image cache, avoids retaining revalidation data URLs indefinitely, retries failed requests, and clears pending references on explicit refresh; warnings use normalized path keys and tolerate absent indicator nodes. Native cache reads are bounded and reject symlink/reparse objects, with valid PNG/corruption/replacement test. Native and frontend validation of this patch pending. Remaining: verify actual publisher/community artwork in integrated build, refresh generation race and visual layout as needed.
+
+
+## Artwork refresh ordering
+Native and frontend validation passed at 1b1ba34. Added shared invalidation helper, generation guards for stale warning/image callbacks, per-artwork request serialization across refresh so an older cache write cannot overtake a newer one, and a frontend VM regression test exercising actual app cache functions. This does not cancel already-running HTTP requests; newer same-key requests wait for the prior one. New CI pending. Physical visual verification remains part of test pass 5.
+
+
+## Cross-page integration audit — USB and diagnostics
+Artwork refresh frontend regression passed at 5091919. Opening USB now explicitly renders cached inventory; log reads are deferred until Logs is visible, source refresh invalidates log artwork view via artwork epoch, read failures expose Retry, disconnect clears deletion and log selection. Legacy standalone files are counted separately from session groups; temporary 1.0 log artwork association recognizes hyphenated names and HMG-API, ambiguous sources retain fallback. Added frontend tests for mixed legacy/session count and artwork identity. Physical legacy export folder coverage remains unverified; manifest-driven diagnostics remains 1.1. Latest frontend CI pending.

@@ -73,7 +73,7 @@ function enterUSB(){
  mainReturn.node.hidden=true;activePage="usb";$("usb").hidden=false;main.scrollTop=0;
  $("navigation-shell").classList.add("usb-open");$("main-nav").inert=true;$("usb-nav").inert=false;
  $("window-back").hidden=true;$("window-page-title").hidden=true;
- selectUSBTab("packages");animateUSBPage(false);
+ selectUSBTab("packages");showCachedUSB(selectedUSB());animateUSBPage(false);
  if(!usbDiscovered&&!usbBusy&&!selectionBusy)refreshUSB();
 }
 function leaveUSB(target){
@@ -104,6 +104,21 @@ let collectionState={schema_version:1,collections:[]},collectionsReady=false,col
 let selectionBusy=false;
 function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
 const artworkRequests=new Map(),artworkErrors=new Map();
+// Keep in-flight requests separate from the bounded completed image cache.
+const artworkInFlight=new Map(),artworkSerial=new Map();
+let artworkEpoch=0;
+function invalidateArtwork(repositories){
+ artworkEpoch++;artworkRequests.clear();artworkInFlight.clear();artworkRevalidations.clear();artworkWarmed.clear();artworkErrors.clear();
+ for(const repository of repositories)refreshArtwork.add(repository);
+}
+function requestArtwork(k,args){
+ const previous=artworkSerial.get(k);
+ const run=()=>queueArtwork(()=>invoke("load_artwork",args));
+ const request=previous?previous.then(run,run):run();
+ artworkSerial.set(k,request);
+ const finish=()=>{if(artworkSerial.get(k)===request)artworkSerial.delete(k);};
+ request.then(finish,finish);return request;
+}
 let activeArtwork=0;const artworkQueue=[];
 function queueArtwork(task){return new Promise((resolve,reject)=>{artworkQueue.push({task,resolve,reject});pumpArtwork();});}
 function pumpArtwork(){while(activeArtwork<3&&artworkQueue.length){const {task,resolve,reject}=artworkQueue.shift();activeArtwork++;Promise.resolve().then(task).then(resolve,reject).finally(()=>{activeArtwork--;pumpArtwork();});}}
@@ -113,25 +128,36 @@ function warmArtwork(){
  for(const s of sources)for(const p of s.packages)for(const kind of ["icon","tile"]){
   const path=p[kind]?.trim();if(!path)continue;
   const k=[s.key,p.id,kind,path].join("\n");if(artworkWarmed.has(k))continue;artworkWarmed.add(k);
-  fetchArtwork(s.key,path,p.id,kind).then(result=>{if(result.warning)artworkErrors.set(k,result.warning);else artworkErrors.delete(k);updateArtworkIndicators(s.key);}).catch(e=>{artworkErrors.set(k,String(e));updateArtworkIndicators(s.key);});
+  const epoch=artworkEpoch;
+  fetchArtwork(s.key,path,p.id,kind).then(result=>{if(epoch!==artworkEpoch)return;if(result.warning)artworkErrors.set(k,result.warning);else artworkErrors.delete(k);updateArtworkIndicators(s.key);}).catch(e=>{if(epoch!==artworkEpoch)return;artworkWarmed.delete(k);artworkErrors.set(k,String(e));updateArtworkIndicators(s.key);});
  }
 }
 function fetchArtwork(repository,path,packageId,kind){
  const k=[repository,packageId,kind,path].join("\n");
- if(!artworkRequests.has(k)){
-  if(artworkRequests.size>=48)artworkRequests.delete(artworkRequests.keys().next().value);
-  artworkRequests.set(k,queueArtwork(()=>invoke("load_artwork",{repository,path,packageId,kind,refresh:refreshArtwork.has(repository)})));
- }
- return artworkRequests.get(k);
+ if(artworkRequests.has(k))return artworkRequests.get(k);
+ if(artworkInFlight.has(k))return artworkInFlight.get(k);
+ const refresh=refreshArtwork.has(repository);
+ const request=requestArtwork(k,{repository,path,packageId,kind,refresh});
+ artworkInFlight.set(k,request);
+ request.then(result=>{
+  if(artworkInFlight.get(k)!==request)return;
+  artworkInFlight.delete(k);rememberArtwork(k,result);
+ },()=>{if(artworkInFlight.get(k)===request)artworkInFlight.delete(k);});
+ return request;
+}
+function rememberArtwork(k,result){
+ artworkRequests.delete(k);
+ while(artworkRequests.size>=48)artworkRequests.delete(artworkRequests.keys().next().value);
+ artworkRequests.set(k,Promise.resolve(result));
 }
 function revalidateArtwork(repository,path,packageId,kind){
  const k=[repository,packageId,kind,path].join("\n");
  if(!artworkRevalidations.has(k)){
   if(artworkRevalidations.size>=256)artworkRevalidations.delete(artworkRevalidations.keys().next().value);
-  const request=queueArtwork(()=>invoke("load_artwork",{repository,path,packageId,kind,refresh:true})).then(result=>{if(artworkRevalidations.get(k)===request)artworkRequests.set(k,Promise.resolve(result));return result;});
+  const request=requestArtwork(k,{repository,path,packageId,kind,refresh:true}).then(result=>{if(artworkRevalidations.get(k)===request){rememberArtwork(k,result);artworkRevalidations.set(k,null);}return result;},err=>{if(artworkRevalidations.get(k)===request)artworkRevalidations.delete(k);throw err;});
   artworkRevalidations.set(k,request);
  }
- return artworkRevalidations.get(k);
+ return artworkRevalidations.get(k)||fetchArtwork(repository,path,packageId,kind);
 }
 function artwork(p,kind,repository=null,previewIndex=0){
  const box=el("div");box.className="artwork art-"+kind;
@@ -139,19 +165,20 @@ function artwork(p,kind,repository=null,previewIndex=0){
  else {const heading=el("strong",p.name||"Unnamed package");box.append(heading);if(kind==="preview"){const letter=artwork(p,"icon");box.prepend(letter);box.append(el("span",p.description||"No description provided."));}}
  const path=kind==="preview"?SparkManifest.screenshots(p)[previewIndex]?.path:p[kind];
  if(repository&&path?.trim()){
-  const failureKey=repository+"\n"+p.id+"\n"+kind+"\n"+path;
-  function report(message){if(message)artworkErrors.set(failureKey,message);else artworkErrors.delete(failureKey);box.title=message||"";updateArtworkIndicators(repository);}
+  const failureKey=repository+"\n"+p.id+"\n"+kind+"\n"+path.trim();
+  const epoch=artworkEpoch;
+  function report(message){if(epoch!==artworkEpoch)return;if(message)artworkErrors.set(failureKey,message);else artworkErrors.delete(failureKey);box.title=message||"";updateArtworkIndicators(repository);}
   let generation=0;
   function display(result){
-   if(!box.isConnected)return;
+   if(!box.isConnected||epoch!==artworkEpoch)return;
    const current=++generation,img=el("img");img.alt=p.name+" "+kind;img.className="publisher-art";
-   img.onload=()=>{if(box.isConnected&&current===generation){box.replaceChildren(img);report(result.warning);}};
+   img.onload=()=>{if(box.isConnected&&epoch===artworkEpoch&&current===generation){box.replaceChildren(img);report(result.warning);}};
    img.onerror=()=>{if(current===generation)report("Artwork could not be displayed");};img.src=result.data;
   }
   fetchArtwork(repository,path.trim(),p.id,kind).then(display).catch(e=>{if(box.isConnected)report("Artwork unavailable: "+String(e));}).finally(()=>{
    // Show the cached image first, then revalidate silently once per session.
    // Explicit refresh already requests fresh bytes and clears both request maps.
-   if(refreshArtwork.has(repository))return;
+   if(epoch!==artworkEpoch||refreshArtwork.has(repository)||!box.isConnected)return;
    revalidateArtwork(repository,path.trim(),p.id,kind).then(display).catch(e=>{if(box.isConnected)report("Artwork refresh unavailable: "+String(e));});
   });
  }
@@ -162,7 +189,7 @@ function updateArtworkIndicators(repository){
  for(const row of document.querySelectorAll(".source-card")){
   if(row.dataset.repository!==repository)continue;
   const errors=artworkWarnings(repository),indicator=row.querySelector(".artwork-failure-indicator"),details=row.querySelector(".artwork-failure-details");
-  indicator.hidden=!errors.length;indicator.title=errors.join("; ");details.replaceChildren(...errors.map(x=>el("p","⚠ "+x)));
+  if(indicator){indicator.hidden=!errors.length;indicator.title=errors.join("; ");}if(details)details.replaceChildren(...errors.map(x=>el("p","⚠ "+x)));
  }
 }
 function updateSelectionToolbar(){
@@ -330,7 +357,7 @@ function drawSources(){
   const exportBtn=el("button","Export manifest");exportBtn.disabled=sourceBusy;exportBtn.onclick=()=>openBuilder(s.key);buttons.append(exportBtn);const inspectBtn=el("button","Inspect local ZIP");inspectBtn.disabled=sourceBusy;inspectBtn.onclick=inspectArchive;buttons.append(inspectBtn);
   const artDetails=el("div");artDetails.className="artwork-failure-details";const folder=el("button","Open repository folder");folder.disabled=sourceBusy;folder.onclick=async()=>{try{await invoke("sync_repository_manifest",{repository:s.key});await invoke("open_repository_folder",{repository:s.key});}catch(e){$("source-status").textContent=String(e);}};buttons.append(folder);body.append(artDetails,buttons);row.append(body);setExpanded(expandedSources.has(s.key));root.append(row);updateArtworkIndicators(s.key);
  }
- queueMicrotask(()=>{const v=selectedUSB(),cached=v&&usbCache.get(usbKey(v));if(cached?.inventory)renderUSBInventory(cached.inventory);for(const entry of pageStack)entry.node.refreshPackageDetails?.();refreshInstallControls();});
+ queueMicrotask(()=>{const v=selectedUSB(),cached=v&&usbCache.get(usbKey(v));if(cached?.inventory)renderUSBInventory(cached.inventory);if(activePage==="usb"&&usbTab==="logs")renderUSBExtras();for(const entry of pageStack)entry.node.refreshPackageDetails?.();refreshInstallControls();});
  $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.enabled);$("link-community").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.imported_snapshot&&!s.manifest_origin);drawCatalog();
 }
 $("link-community").onclick=async()=>{
@@ -344,13 +371,13 @@ $("link-community").onclick=async()=>{
   update();cancel.onclick=()=>d.close("cancel");apply.onclick=()=>d.close("apply");actions.append(cancel,apply);d.append(el("h2","Link community manifests"),el("p","Existing enable states and package references are preserved. Changed metadata will be replaced only for selected repositories."),list,actions);document.body.append(d);d.showModal();
   const accepted=await new Promise(resolve=>d.addEventListener("close",()=>{resolve(d.returnValue==="apply");d.remove();},{once:true}));if(!accepted)return;
   const choices=rows.filter(r=>selected.has(r.key)).map(({key,expected,proposed})=>({key,expected,proposed}));
-  sources=await invoke("apply_community_migration",{choices,confirmed:true});for(const c of choices)refreshArtwork.add(c.key);artworkRequests.clear();artworkRevalidations.clear();artworkWarmed.clear();await syncLibrary();$("source-status").textContent=choices.length+" repositories linked";
+  sources=await invoke("apply_community_migration",{choices,confirmed:true});invalidateArtwork(choices.map(c=>c.key));await syncLibrary();$("source-status").textContent=choices.length+" repositories linked";
  }catch(e){await installResult("Manifest migration needs review",String(e));}
  finally{sourceBusy=false;drawSources();}
 };
 async function sourceAction(command,params){
  if(sourceBusy||selectionBusy||!sourceReady)return;sourceBusy=true;const refreshing=["refresh_source","refresh_linked_manifest"].includes(command);if(refreshing){refreshingSource=params.key;sourceProgress(0,0);}drawSources();$("source-status").textContent=refreshing?"Refreshing repository…":"Working…";
- try{sources=await invoke(command,params);if(command==="refresh_source"||command==="refresh_linked_manifest"){artworkRequests.clear();artworkRevalidations.clear();artworkErrors.clear();artworkWarmed.clear();refreshArtwork.add(params.key);}if(command==="add_source"||command==="refresh_source"||command==="refresh_linked_manifest")await syncLibrary();$("source-status").textContent="Sources updated";if(command==="add_source")$("source-url").value="";}
+ try{sources=await invoke(command,params);if(command==="refresh_source"||command==="refresh_linked_manifest"){invalidateArtwork([params.key]);}if(command==="add_source"||command==="refresh_source"||command==="refresh_linked_manifest")await syncLibrary();$("source-status").textContent="Sources updated";if(command==="add_source")$("source-url").value="";}
  catch(e){$("source-status").textContent=String(e);}
  finally{clearSourceProgress();sourceBusy=false;drawSources();}
 }
@@ -399,7 +426,7 @@ $("refresh-all").onclick=async()=>{
    catch(e){failures.push(job.name+": "+String(e));}
    sourceProgress(++done,jobs.length);
   }
-  artworkRequests.clear();artworkRevalidations.clear();artworkErrors.clear();artworkWarmed.clear();for(const job of jobs)refreshArtwork.add(job.key);
+  invalidateArtwork(jobs.map(job=>job.key));
   await syncLibrary();
   $("source-status").textContent=failures.length?"Refresh finished · "+failures.length+" need attention: "+failures.join("; "):"Refreshed "+done+" repositories";
  }catch(e){$("source-status").textContent=String(e);}
@@ -994,9 +1021,7 @@ function openUSBLog(v,e){
  logTab=SparkUsbLibrary.logCategory(e.path);logSelection=e.path;logViewKey=null;selectUSBTab("logs");
 }
 function logArtwork(category){
- const aliases={NCPU:["carplay ultra","ncpu","cpul"],NWP:["wireless projection","wireless carplay","nwp","wcp"],STBT:["standalone turn by turn","standalone tbt","stbt"],Comfort:["comfort"]};
- const names=aliases[category]||[];
- const matches=sources.flatMap(s=>s.packages.filter(p=>names.some(n=>[p.name,p.id].some(x=>String(x||"").toLowerCase()===n))).map(p=>({s,p})));
+ const matches=SparkUsbLibrary.matchLogArtwork(category,sources);
  if(matches.length===1)return artwork(matches[0].p,"tile",matches[0].s.key);
  return artwork({name:SparkUsbLibrary.labels[category]},"tile");
 }
@@ -1012,7 +1037,7 @@ function embeddedLogViewer(v,e){
   raw.onclick=()=>{logRaw=!logRaw;raw.textContent=logRaw?"Severity view":"Raw view";draw();};
   copy.onclick=async()=>{try{await invoke("copy_log_text",{text:content});status.textContent=e.path+" · Copied";}catch(err){status.textContent=String(err);}};
   save.onclick=async()=>{save.disabled=true;try{if(await invoke("export_usb_log",{id:v.id,root:v.root,relative:e.path}))status.textContent=e.path+" · Exported";}catch(err){status.textContent=String(err);}finally{save.disabled=false;}};
- }).catch(err=>{if(panel.isConnected)body.textContent="Could not read log: "+String(err);});
+ }).catch(err=>{if(panel.isConnected){body.textContent="Could not read log: "+String(err);const retry=el("button","Retry");retry.onclick=()=>{logViewKey=null;renderUSBExtras();};actions.append(retry);}});
  return panel;
 }
 function renderLogLibrary(v,tree,entries){
@@ -1021,7 +1046,7 @@ function renderLogLibrary(v,tree,entries){
  const categories=SparkUsbLibrary.visibleCategories(entries);
  if(!categories.includes(logTab)){logTab=null;logSelection=null;}
  const files=entries.filter(e=>!e.directory&&SparkUsbLibrary.logCategory(e.path));
- const key=JSON.stringify([usbKey(v),tree.fingerprint,logTab,logSelection]);
+ const key=JSON.stringify([usbKey(v),tree.fingerprint,logTab,logSelection,artworkEpoch]);
  if(logViewKey===key&&logs.childNodes.length)return;logViewKey=key;logs.replaceChildren();
  if(!categories.length){logs.append(el("p","No logs found on this USB."));return;}
  const header=el("div");header.className="actions";
@@ -1030,14 +1055,14 @@ function renderLogLibrary(v,tree,entries){
   header.append(logBundleButton(v,files,"Export all detected logs"));logs.append(header);
   for(const category of categories){
    const items=files.filter(e=>SparkUsbLibrary.logCategory(e.path)===category),groups=SparkUsbLibrary.newestLogGroups(items,category);
-   const row=el("button"),info=el("div");row.type="button";row.className="log-library-row";info.append(el("strong",SparkUsbLibrary.labels[category]),el("p",groups.length+" "+(["Car Report","Unknown","Other HMG-API Official"].includes(category)?"files":"sessions")+" · "+items.length+" logs"));row.append(logArtwork(category),info,el("span","›"));
+   const row=el("button"),info=el("div");row.type="button";row.className="log-library-row";info.append(el("strong",SparkUsbLibrary.labels[category]),el("p",SparkUsbLibrary.logGroupSummary(groups)+" · "+items.length+" logs"));row.append(logArtwork(category),info,el("span","›"));
    row.onclick=()=>{logTab=category;logSelection=null;logViewKey=null;renderUSBExtras();};logs.append(row);
   }return;
  }
  const items=files.filter(e=>SparkUsbLibrary.logCategory(e.path)===logTab),groups=SparkUsbLibrary.newestLogGroups(items,logTab);
  const back=el("button","All logs");back.onclick=()=>{resetLogPage();renderUSBExtras();};header.append(back,el("h2",SparkUsbLibrary.labels[logTab]),logBundleButton(v,items,"Export all"));logs.append(header);
  if(!items.some(e=>e.path===logSelection))logSelection=groups[0]?.files[0]?.path||null;
- logViewKey=JSON.stringify([usbKey(v),tree.fingerprint,logTab,logSelection]);
+ logViewKey=JSON.stringify([usbKey(v),tree.fingerprint,logTab,logSelection,artworkEpoch]);
  const layout=el("div"),sessions=el("div"),viewer=el("div");layout.className="log-page-layout";sessions.className="log-session-list";viewer.className="log-page-view";
  for(const group of groups){const button=el("button",group.name);button.type="button";button.title=group.files[0]?.path||"";button.setAttribute("aria-pressed",String(group.files.some(e=>e.path===logSelection)));button.onclick=()=>{logSelection=group.files[0].path;logViewKey=null;renderUSBExtras();};sessions.append(button);}
  const group=groups.find(g=>g.files.some(e=>e.path===logSelection));
@@ -1058,7 +1083,7 @@ function renderUSBExtras(){
  contents.replaceChildren();crumb.replaceChildren();
  if(!tree){renderLogLibrary(v,null,[]);contents.append(el("p","Connect a USB to view contents."));return;}
  const entries=tree.entries.filter(e=>!SparkUsbLibrary.internal(e.path)||$("usb-show-internal").checked);
- renderLogLibrary(v,tree,entries);
+ if(activePage==="usb"&&usbTab==="logs")renderLogLibrary(v,tree,entries);
  if(usbFolder&&!entries.some(e=>e.directory&&e.path===usbFolder))usbFolder="";
  const segments=usbFolder?usbFolder.split("/"):[];
  for(let i=0;i<=segments.length;i++){const path=segments.slice(0,i).join("/"),b=el("button",i?segments[i-1]:"USB");b.onclick=()=>{usbFolder=path;renderUSBExtras();};crumb.append(b);}
@@ -1071,7 +1096,7 @@ function renderUSBExtras(){
 }
 $("usb-show-internal").onchange=renderUSBExtras;
 function showCachedUSB(v){
- if(!v){usbDestination=null;$("usb-inventory").replaceChildren();$("usb-recovery").replaceChildren();$("usb-recovery").hidden=true;capacity(null);$("usb-status").textContent="No eligible mounted exFAT USB volumes.";usbFolder="";renderUSBExtras();return;}
+ if(!v){usbDestination=null;usbDeleteSelection.clear();resetLogPage();$("usb-inventory").replaceChildren();$("usb-recovery").replaceChildren();$("usb-recovery").hidden=true;capacity(null);$("usb-status").textContent="No eligible mounted exFAT USB volumes.";usbFolder="";renderUSBExtras();return;}
  if(usbDestination?.id!==v.id||usbDestination?.root!==v.root||usbDestination?.capacity!==v.capacity){usbFolder="";usbDeleteSelection.clear();resetLogPage();}
  usbDestination={id:v.id,root:v.root,capacity:v.capacity};
  const cache=usbCache.get(usbKey(v));
