@@ -1,0 +1,48 @@
+name: Resolve release dependency lock
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: spark-release-lock-main
+  cancel-in-progress: false
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve and validate Cargo dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f desktop/src-tauri/Cargo.lock ]]; then
+            cargo generate-lockfile --manifest-path desktop/src-tauri/Cargo.toml
+          fi
+          cargo metadata --locked --format-version 1 --manifest-path desktop/src-tauri/Cargo.toml > /dev/null
+          sha256sum desktop/src-tauri/Cargo.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spark-release-lockfile
+          path: desktop/src-tauri/Cargo.lock
+          if-no-files-found: error
+      - name: Commit validated lockfile only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- desktop/src-tauri/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Dependency lockfile already committed; nothing to change."
+            exit 0
+          fi
+          test "$(git diff --cached --name-only)" = "desktop/src-tauri/Cargo.lock"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Pin validated SPARK release dependencies"
+          # A concurrent change to main must fail, never be overwritten.
+          git push origin HEAD:refs/heads/main
