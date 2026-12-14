@@ -28,13 +28,14 @@ SPARK is a framework-independent desktop companion for automotive package manage
 ## Phase 3 — Community manifests
 - [x] Populate categories and tags for all reviewed manifests as future discovery metadata. In 1.1, expose only framework selection (HMG-API, NEMESIS or both) using structured framework identity/compatibility; no general category or tag browsing/filtering.
 - [x] Update community manifests to agreed v2 schema; split into one authoritative manifest per community-maintained repository, alongside its artwork.
-- [ ] Support relative manifest references and bounded directory inclusion from the catalog repository at the same ref. Maintain a generated flattened legacy catalog at the existing URL for 1.0 clients; avoid duplicate hand-maintained metadata.
+- [x] Support relative manifest references and bounded directory inclusion from the catalog repository at the same ref. Maintain a generated flattened legacy catalog at the existing URL for 1.0 clients; avoid duplicate hand-maintained metadata.
 - [x] Match imported repository URLs to existing community manifests automatically, rather than generate generic metadata; preserve existing user source configuration.
 
 - [x] Final Phase 3 UI pass before GitHub authentication: render framework badges dynamically on original icons and tiles only for distinct framework editions of a package; restore Comfort base artwork references after badge renderer is ready. Match approved Comfort tile badge design. Keep separate package IDs and framework selection.
 - [x] Package Hub List view: tile spans listing interior height, maintains 3:1 aspect ratio, touches top/bottom and left bounds, clipped to outer corners; preserve compact existing row density and text/control padding. Review actual sizing in RC A, including narrow windows and all themes.
 
-- [ ] Final regression audit, legacy compatibility, framework filter release-specific rules and inheritance; RC A physical layout acceptance pending.
+- [x] Final regression audit, legacy compatibility, framework filter release-specific rules and inheritance.
+- [ ] RC A live catalog import, physical layout acceptance and future relative-art legacy projection fixtures.
 
 ## Phase 4 — GitHub authentication
 - [ ] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
