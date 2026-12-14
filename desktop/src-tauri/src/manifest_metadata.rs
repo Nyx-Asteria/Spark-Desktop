@@ -198,6 +198,13 @@ pub(crate) fn validate(raw: &Value) -> Result<()> {
             if rules.is_empty(){return Err(bad("empty extraction"));}
             let mut destinations=HashSet::new();
             for rule in rules {let r=object(rule,"extraction rule")?;safe_path(required(r,"from")?)?;let to=required(r,"to")?;safe_path(to)?;if !destinations.insert(to.as_str().unwrap_or("").to_ascii_lowercase()){return Err(bad("duplicate extraction destination"));}}
+            if let Some(v)=i.get("mediaLayout"){
+                let media=object(v,"installer media layout")?;
+                if media.keys().any(|k|!["filesystem","partitionTable"].contains(&k.as_str())){return Err(bad("installer media layout field"));}
+                if let Some(v)=media.get("filesystem"){choice(v,"installer filesystem",&["exfat"])?;}
+                if let Some(v)=media.get("partitionTable"){choice(v,"installer partition table",&["mbr"])?;}
+                if media.is_empty(){return Err(bad("empty installer media layout"));}
+            }
             if let Some(v)=i.get("minUsbBytes"){if !v.as_u64().is_some_and(|n|n>0&&n<=9_007_199_254_740_991){return Err(bad("minimum USB capacity"));}}
             if let Some(v)=i.get("warnings"){strings(v,"installer warnings",4096)?;}
             if let Some(v)=i.get("instructions"){text(v,"installer instructions",65536)?;}
@@ -242,6 +249,13 @@ mod tests {
         }
         let m=json!({"packages":[{"id":"a","name":"A","logs":[{"id":"a","name":"A","files":[{"id":"short","directory":"A_logs","pattern":"*.log","type":"short"}],"exportGroups":[{"id":"session","name":"Session","files":["missing"]}]}]}]});
         assert!(validate(&m).is_err());
+    }
+    #[test] fn validates_installer_media_layout(){
+        let mut m=json!({"packages":[{"id":"a","name":"A"}],"framework":{"id":"a","package":"a","hasUsbInstaller":true},"installers":[{"id":"usb","name":"USB","assetPattern":"a-*-usb.zip","extraction":[{"from":"","to":""}],"mediaLayout":{"filesystem":"exfat","partitionTable":"mbr"}}]});
+        validate(&m).unwrap();
+        m["installers"][0]["mediaLayout"]["partitionTable"]=json!("gpt");assert!(validate(&m).is_err());
+        m["installers"][0]["mediaLayout"]["partitionTable"]=json!("mbr");
+        m["installers"][0]["mediaLayout"]["filesystem"]=json!("unknown");assert!(validate(&m).is_err());
     }
     #[test] fn rejects_bad_checksum_and_identity_override(){
         let mut m=json!({"packages":[{"id":"a","name":"A"}],"artifactChecksums":[{"tag":"v1","asset":"a.zip","sha256":"invalid"}]});
