@@ -329,6 +329,267 @@
             "open-hmg",
             "hmg-api",
             "package-manager"
+          ],
+          "logs": [
+            {
+              "id": "core",
+              "name": "HMG-API Core",
+              "files": [
+                {
+                  "id": "file-0-0",
+                  "directory": "HMGAPI/logs",
+                  "pattern": "hmgapi-log.log",
+                  "name": "Core log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-0-1",
+                  "directory": "HMGAPI/logs",
+                  "pattern": "hmgapi-log.log.1",
+                  "name": "Core log (previous)",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-0",
+                  "directory": "HMGAPI/hmgapi_logs",
+                  "pattern": "hmgapi-log.log",
+                  "name": "Core log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-1",
+                  "directory": "HMGAPI/hmgapi_logs",
+                  "pattern": "hmgapi-log.log.1",
+                  "name": "Core log (previous)",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-2-0",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-log.log",
+                  "name": "Core log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-2-1",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-log.log.1",
+                  "name": "Core log (previous)",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-3-0",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-log.log",
+                  "name": "Core log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-3-1",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-log.log.1",
+                  "name": "Core log (previous)",
+                  "type": "diagnostic"
+                }
+              ]
+            },
+            {
+              "id": "daemon",
+              "name": "HMG-API Daemon",
+              "files": [
+                {
+                  "id": "file-0-0",
+                  "directory": "HMGAPI/logs",
+                  "pattern": "hmgapid.log",
+                  "name": "Daemon log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-0-1",
+                  "directory": "HMGAPI/logs",
+                  "pattern": "hmgapid.log.1",
+                  "name": "Daemon log (previous)",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-0",
+                  "directory": "HMGAPI/hmgapi_logs",
+                  "pattern": "hmgapid.log",
+                  "name": "Daemon log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-1",
+                  "directory": "HMGAPI/hmgapi_logs",
+                  "pattern": "hmgapid.log.1",
+                  "name": "Daemon log (previous)",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-2-0",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapid.log",
+                  "name": "Daemon log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-2-1",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapid.log.1",
+                  "name": "Daemon log (previous)",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-3-0",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapid.log",
+                  "name": "Daemon log",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-3-1",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapid.log.1",
+                  "name": "Daemon log (previous)",
+                  "type": "diagnostic"
+                }
+              ]
+            },
+            {
+              "id": "android-logcat",
+              "name": "Android Logcat",
+              "files": [
+                {
+                  "id": "file-0-0",
+                  "directory": "HMGAPI/logs",
+                  "pattern": "android-logcat.txt",
+                  "name": "Android logcat",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-0",
+                  "directory": "HMGAPI/hmgapi_logs",
+                  "pattern": "android-logcat.txt",
+                  "name": "Android logcat",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-2-0",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "android-logcat.txt",
+                  "name": "Android logcat",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-3-0",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "android-logcat.txt",
+                  "name": "Android logcat",
+                  "type": "diagnostic"
+                }
+              ]
+            },
+            {
+              "id": "hmgapi-logcat",
+              "name": "HMG-API Logcat",
+              "files": [
+                {
+                  "id": "file-0-0",
+                  "directory": "HMGAPI/logs",
+                  "pattern": "hmgapi-filtered-logcat.txt",
+                  "name": "Filtered logcat",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-0",
+                  "directory": "HMGAPI/hmgapi_logs",
+                  "pattern": "hmgapi-filtered-logcat.txt",
+                  "name": "Filtered logcat",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-2-0",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-filtered-logcat.txt",
+                  "name": "Filtered logcat",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-3-0",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-filtered-logcat.txt",
+                  "name": "Filtered logcat",
+                  "type": "diagnostic"
+                }
+              ]
+            },
+            {
+              "id": "diagnostics",
+              "name": "HMG-API Diagnostics",
+              "files": [
+                {
+                  "id": "file-0-0",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "collection.txt",
+                  "name": "Collection summary",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-0-1",
+                  "directory": "HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-settings.json",
+                  "name": "Framework settings",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-0",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "collection.txt",
+                  "name": "Collection summary",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "file-1-1",
+                  "directory": "HMGAPI/HMGAPI-RAW-LOGS-{session}",
+                  "pattern": "hmgapi-settings.json",
+                  "name": "Framework settings",
+                  "type": "diagnostic"
+                }
+              ]
+            },
+            {
+              "id": "problem-reports",
+              "name": "HMG-API Problem Reports",
+              "files": [
+                {
+                  "id": "file-0-0",
+                  "directory": "HMG-API reports",
+                  "pattern": "problem-*.txt",
+                  "name": "Problem report",
+                  "type": "diagnostic"
+                }
+              ]
+            },
+            {
+              "id": "installer",
+              "name": "HMG-API Installer",
+              "files": [
+                {
+                  "id": "usbentry",
+                  "directory": "",
+                  "pattern": "HMGAPI-usbentry.log",
+                  "type": "diagnostic",
+                  "name": "USB Entry installation log"
+                },
+                {
+                  "id": "legacy",
+                  "directory": "HMGAPI",
+                  "pattern": "install.log",
+                  "type": "diagnostic",
+                  "name": "Legacy installation log"
+                }
+              ]
+            }
           ]
         }
       ],
