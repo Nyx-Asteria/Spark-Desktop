@@ -4,6 +4,8 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),"utf8");
 const cargo=read("../src-tauri/Cargo.toml").match(/^version = "([^"]+)"$/m)[1];
 const config=JSON.parse(read("../src-tauri/tauri.conf.json"));
 assert.equal(config.version,cargo);
+const lock=read("../src-tauri/Cargo.lock");
+assert.equal(lock.match(/name = "spark-desktop"\nversion = "([^"]+)"/)[1],cargo);
 const app=read("../ui/app.js"),html=read("../ui/index.html"),rust=read("../src-tauri/src/main.rs");
 assert.match(html,/id="window-version"/);
 assert.match(rust,/fn local_app_version\(\).*env!\("CARGO_PKG_VERSION"\)/);

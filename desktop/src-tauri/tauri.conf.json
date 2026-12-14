@@ -1,6 +1,6 @@
 {
   "productName": "SPARK",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "identifier": "io.github.nyxasteria.spark",
   "build": {
     "frontendDist": "../ui"

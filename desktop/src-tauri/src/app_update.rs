@@ -570,6 +570,8 @@ mod tests{
   assert_eq!(check("1.0.0",&[r("v2.0.0-rc.1",true,false),r("v3.0.0",false,true),r("v1.0.1",false,false)]).as_deref(),Some("1.0.1"));
  }
  #[test]fn candidate_can_upgrade_to_stable_or_newer_candidate(){
+  assert_eq!(check("1.0.0-rc.1",&[r("v1.0.0-rc.1",true,false),r("v1.0.0",false,false)]).as_deref(),Some("1.0.0"));
+  assert_eq!(check("1.0.0-rc.1",&[r("v1.0.0",false,true)]),None);
   assert_eq!(check("1.0.0-rc.2",&[r("v1.0.0-rc.10",true,false)]).as_deref(),Some("1.0.0-rc.10"));
   assert_eq!(check("1.0.0-rc.2",&[r("v1.0.0-rc.10",true,false),r("v1.0.0",false,false)]).as_deref(),Some("1.0.0"));
  }
