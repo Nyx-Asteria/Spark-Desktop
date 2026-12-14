@@ -9,8 +9,8 @@
       "author": "lemoyneiv",
       "description": "Automate seat heating, ventilation, steering wheel heating and startup notice dismissal!",
       "longDescription": "Automatic seat heating, ventilation and steering wheel heating with adjustable thresholds, passenger detection and support for equipped vehicle features. Includes parked startup notice dismissal. This edition uses the signed HMG-API mod archive.",
-      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon-hmgapi.png",
-      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile-hmgapi.png",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile.png",
       "previews": [],
       "categories": [
         "lemoyneiv",
@@ -67,8 +67,8 @@
       "author": "lemoyneiv",
       "description": "Automate seat heating, ventilation, steering wheel heating and startup notice dismissal!",
       "longDescription": "Standalone NEMESIS edition of Comfort & Startup, introduced in 1.2.0. Automates equipped seat heating, ventilation and steering wheel heating using adjustable thresholds and passenger detection. Does not require HMG-API. SPARK transfer support for native NEMESIS packages is pending.",
-      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon-nemesis.png",
-      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile-nemesis.png",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile.png",
       "previews": [],
       "categories": [
         "lemoyneiv",
