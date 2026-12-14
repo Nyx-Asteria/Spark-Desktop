@@ -21,6 +21,25 @@ Names are provisional until packaging is finalized. GitHub Actions preview artif
 7. Portable replacement, installed Windows update and Debian package update have separate execution paths. Preserve app identifier, config and recovery data; failed updates must leave a runnable previous version.
 8. No update execution until these conditions have been implemented and tested.
 
+## Proposed signature wire format
+
+Ed25519 detached signature over the exact UTF-8 text below, with LF line endings and a final LF. Version is canonical SemVer without a v prefix. Size is decimal bytes and SHA-256 is lowercase hexadecimal. Signature is standard padded base64, optionally followed by one LF. Proposed sidecar name is the artifact filename plus .sig.
+
+```text
+SPARK application update v1
+repository=Nyx-Asteria/Spark-Desktop
+version=1.0.1
+asset=SPARK-windows-x64.exe
+size=123
+sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+```
+
+The verification primitive uses ed25519-dalek strict verification. The owner-provisioned production public key is stored in desktop/update-public-key.txt and embedded at compile time. Test-only deterministic keys are never trusted. The owner confirmed creation of the SPARK_UPDATE_PRIVATE_KEY repository Actions secret; its contents are not accessible to this chat. The signature binds the artifact digest and size, which must independently match downloaded bytes. The native preparation pipeline now re-fetches release metadata, checks the displayed version and platform filename, verifies the bounded same-release .sig sidecar digest and publisher signature before downloading payload bytes, and retains an owned stage with re-verification. It is not exposed over IPC. Execution remains unwired.
+
 ## Owner decisions remaining
 
 Choose signing key custody and release signing workflow, installed vs portable detection and Debian update mechanism. Stable channel excludes prereleases; RC channel can upgrade to newer candidates or stable. No automatic downgrade. Current notification uses Later / Copy release link pending verified installation.
+
+## Release signing tooling
+
+`python desktop/scripts/sign-update.py 1.0.1 path/to/SPARK-windows-x64.exe` signs one explicit artifact using OpenSSL and the environment secret SPARK_UPDATE_PRIVATE_KEY. It checks that the private key matches the embedded public key, verifies its generated signature, refuses existing sidecars and writes only the public .sig file. Run exclusively on trusted release jobs with the secret scoped to the signing step. Do not sign pull requests or preview artifacts. Workflow integration and actual secret-backed signing validation are pending; no release has been created.
