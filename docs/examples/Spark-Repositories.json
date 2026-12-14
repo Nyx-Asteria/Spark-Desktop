@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "kind": "spark-repositories",
+  "repositories": [
+    {
+      "schemaVersion": 1,
+      "repository": "https://github.com/example/ambient-demo",
+      "packages": [
+        {
+          "id": "ambient-demo",
+          "name": "Ambient Demo"
+        }
+      ],
+      "distribution": [
+        {
+          "assetPattern": "ambient-demo-*.zip",
+          "format": "standalone",
+          "packages": [
+            "ambient-demo"
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "repository": "https://github.com/example/another-mod",
+      "packages": [
+        {
+          "id": "another-mod",
+          "name": "Another Mod"
+        }
+      ]
+    }
+  ]
+}

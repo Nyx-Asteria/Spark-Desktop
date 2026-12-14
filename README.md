@@ -1,58 +1,109 @@
-# SPARK Desktop
+<p align="center">
+  <img src="docs/assets/readme/spark-banner.svg" width="100%" alt="SPARK Desktop · Software Package Administration &amp; Repository Kit">
+</p>
 
-**Software Package Administration & Repository Kit**
+<p align="center">
+  <a href="https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml"><img src="https://img.shields.io/badge/Windows-x64-7B65BE?style=flat-square" alt="Windows x64 test builds"></a>
+  <a href="https://github.com/Nyx-Asteria/Spark-Desktop/blob/main/docs/RC1-ROADMAP.md"><img src="https://img.shields.io/badge/1.0-RC1%20in%20preparation-465C94?style=flat-square" alt="1.0 RC1 in preparation"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-FIZZY%201.0-8254B5?style=flat-square" alt="FIZZY License 1.0"></a>
+</p>
 
-[![License: FIZZY 1.0](https://img.shields.io/badge/license-FIZZY%201.0-8254b5)](https://github.com/Nyx-Asteria/FIZZY-License)
+<p align="center">
+  SPARK Desktop brings <a href="https://github.com/Open-HMG/HMG-API">HMG-API</a> packages, USB media, and diagnostic logs together.
+  Pick the release you want, keep the build you trust, and find the logs from your next test.
+</p>
 
-SPARK is a desktop companion for the [HMG-API](https://github.com/Open-HMG/HMG-API) modding ecosystem. Browse packages, organize your own collections, prepare and maintain removable media, and inspect diagnostic logs from one application.
+<p align="center">
+  <a href="docs/README.md">User guide</a> · <a href="#quick-start">Quick start</a> · <a href="#inside-spark">Inside SPARK</a> ·
+  <a href="#community-catalog">Community catalog</a> · <a href="#for-package-authors">For package authors</a>
+</p>
 
-> **Development status:** preparing SPARK 1.0.0 RC1. Windows portable builds have been physically tested; the installer, self-updater and Debian support are still release-candidate work. A stable 1.0 release has not been published.
+<p align="center">
+  <img src="docs/assets/readme/hub.webp" width="100%" alt="SPARK Desktop Package Hub with release choices and package artwork">
+  <br><sub>Package Hub on Windows, shown in the Genesis theme from a development build.</sub>
+</p>
 
-## Features
+## Quick start
 
-| Area | What SPARK does |
-| --- | --- |
-| Package Hub | Browse GitHub releases and imported manifests, view artwork and changelogs, select releases and install packages to USB. |
-| Collections | Group packages, retain independent version selections and install a collection together. |
-| USB Library | Inspect installed archives, lock versions against deletion, review updates and manage removable media. |
-| Contents | Expand nested folders, inspect files and open supported logs. |
-| Logs | Browse package sessions and HMG-API diagnostic categories, view raw or severity-colored text, copy and export logs. |
-| Repositories | Import repository URLs and manifests, refresh metadata, edit local manifests and manage community links. |
-| Appearance | Kia, Hyundai Light, Hyundai Dark and Genesis themes. |
+> **SPARK 1.0 is in preparation.** Windows x64 portable test builds have been tested on physical hardware. The Windows installer, self-updater, and Debian distribution are still release-candidate work. No stable 1.0 build has been published.
 
-SPARK prepares package archives on USB; it is not a head-unit installer or firmware flashing tool. Follow the applicable HMG-API and package instructions for installation in the vehicle.
+1. **Get SPARK.** Published builds will appear under [Releases](https://github.com/Nyx-Asteria/Spark-Desktop/releases). If you’re participating in testing, use the [Windows Actions build](https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml) you were asked to test. Extract the executable and compare its SHA-256 with the supplied checksum.
+2. **Add a source.** In **Repositories**, paste a public GitHub repository URL or a direct manifest URL. You can start with the [community catalog](#community-catalog) or use your own sources.
+3. **Pick your packages.** Open **Package Hub**, choose the release you want, and connect a backed-up USB drive. Review the destination and selected versions before transferring.
+4. **Check the USB.** Open **USB Library** to review what’s on the drive. Lock a working version if you want SPARK to protect it from deletion or replacement, then safely eject the drive.
 
-## Getting started
+SPARK prepares packages on removable media. It does not install mods onto the head unit itself or flash firmware. Follow the instructions for your version of HMG-API and the package you’re using.
 
-1. Obtain a Windows test build through [GitHub Actions](https://github.com/Nyx-Asteria/Spark-Desktop/actions/workflows/windows.yml) if you are participating in testing. Stable downloads will be listed under [Releases](https://github.com/Nyx-Asteria/Spark-Desktop/releases) when available.
-2. Extract the portable executable and accompanying checksum. Verify the SHA-256 before running.
-3. Launch SPARK. Open **Repositories**, then add a repository or import a manifest.
-4. Browse **Package Hub**, select a release and connect a backed-up exFAT USB drive.
-5. Use **USB Library** to inspect the result, manage versions and review diagnostic logs. Safely eject the drive before disconnecting it.
+## Inside SPARK
 
-### Community catalog
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/readme/package-detail.webp"><img src="docs/assets/readme/package-detail.webp" alt="Package details with artwork and release selection"></a>
+      <br><strong>Package details</strong><br>
+      Browse artwork, changelogs, and GitHub releases. Choose a specific build instead of defaulting to the newest.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/readme/collections.webp"><img src="docs/assets/readme/collections.webp" alt="Collections in the Package Hub"></a>
+      <br><strong>Collections</strong><br>
+      Group packages you use together, choose versions independently, and prepare the collection in one batch.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/readme/usb.webp"><img src="docs/assets/readme/usb.webp" alt="USB Library with locked builds and available updates"></a>
+      <br><strong>USB Library</strong><br>
+      Keep multiple builds of a package, lock the ones you want to preserve, and review updates before changing the drive.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/readme/usb-contents.webp"><img src="docs/assets/readme/usb-contents.webp" alt="Expandable folders and files in the USB Contents tree"></a>
+      <br><strong>USB Contents</strong><br>
+      Expand folders in place, inspect what’s on the drive, and open recognized logs directly from the file tree.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/readme/logs.webp"><img src="docs/assets/readme/logs.webp" alt="SPARK viewer showing a synthetic session with color-coded statuses"></a>
+      <br><strong>Logs Library</strong><br>
+      Group diagnostics by package and session. Switch between short and long logs, copy text, or export a session ZIP.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/readme/settings.webp"><img src="docs/assets/readme/settings.webp" alt="SPARK Desktop settings for appearance and the USB Library"></a>
+      <br><strong>Settings</strong><br>
+      Choose a theme, set your default Package Hub view, and decide how SPARK handles USB updates.
+    </td>
+  </tr>
+</table>
 
-Paste this direct manifest URL into the normal repository Add field:
+**Make it yours.** Switch between Kia, Hyundai Light, Hyundai Dark, and Genesis themes, and browse Package Hub as icons or a list.
+
+<details>
+  <summary>What do USB locks protect?</summary>
+  <p>Locks apply to individual archives and are enforced by SPARK. They don’t prevent manual deletion in File Explorer. Adding another version is different from updating a specific existing archive: an explicit update may retire an unlocked build after review. Keep a backup and check the intended build and vehicle compatibility before using it. A transfer checksum is not proof of publisher authenticity.</p>
+</details>
+
+## Community catalog
+
+Paste this URL into **Repositories → Add**:
 
 ```text
 https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spark-Repositories.json
 ```
 
-[Browse the community manifest](https://github.com/Nyx-Asteria/Spark-Desktop/blob/Custom-Manifests/Spark-Repositories.json).
+**Add** imports repositories and can add missing entries. **Link existing imports** matches repositories already in SPARK to the community manifest for metadata updates. It doesn’t import missing repositories or restore ones you removed. You can [browse the manifest on GitHub](https://github.com/Nyx-Asteria/Spark-Desktop/blob/Custom-Manifests/Spark-Repositories.json) first.
 
-Adding a catalog imports missing repositories. Linking existing community imports is a separate operation: it associates matching existing local imports with the catalog, and changed metadata requires review. It does not restore deleted repositories.
+## Guides
 
-### USB and package safety
-
-Back up important files before testing. Review the destination, package identity and selected release before transferring. Locks protect existing archives; explicit update operations may retire verified superseded unlocked archives. SPARK checks archive integrity and destination conflicts, but a checksum alone does not establish publisher trust or vehicle compatibility. Use packages appropriate for your own vehicle and HMG-API version.
+[Using your first USB](docs/guides/first-usb.md) · [Using repository manifests](docs/guides/repositories.md) · [Opening and writing logs](docs/guides/logs.md)
 
 ## For package authors
 
-See the [SPARK manifest specification](docs/SPARK-MANIFEST.md) for package metadata, distribution rules and artwork. Publishers can provide their own manifests rather than relying on the community catalog.
+[SPARK manifest documentation](docs/SPARK-MANIFEST.md) covers package metadata, artwork, and release assets. You can maintain a publisher manifest in your own repository rather than relying on the community catalog.
 
-## Building from source (Windows)
+<details>
+  <summary>Build from source on Windows</summary>
 
-Install Rust stable, Visual Studio C++ Build Tools and WebView2. From the repository root:
+Install Rust stable, Visual Studio C++ Build Tools, and WebView2. From the repository root:
 
 ```powershell
 cargo run --manifest-path desktop/src-tauri/Cargo.toml
@@ -60,25 +111,12 @@ cargo test --manifest-path desktop/src-tauri/Cargo.toml
 cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
-The portable release executable is generated at `desktop/src-tauri/target/release/SPARK.exe`. The current build does not generate an installer.
+The current build produces the portable `desktop/src-tauri/target/release/SPARK.exe`.
 
-Frontend checks use Node.js:
+</details>
 
-```powershell
-Get-ChildItem desktop/ui/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
-Get-ChildItem desktop/tests/*.test.js | ForEach-Object { node $_.FullName; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
-```
+## Help & credits
 
-## Feedback and development
+[Open an issue](https://github.com/Nyx-Asteria/Spark-Desktop/issues) with the SPARK build, Windows version, steps to reproduce, and what you expected. For a USB or package issue, include the package and release, relevant error text, and a sanitized log if available. Remove personal paths, identifiers, and credentials before posting.
 
-Report reproducible issues through [GitHub Issues](https://github.com/Nyx-Asteria/Spark-Desktop/issues). Include the SPARK version/build, OS, expected and actual behavior, and reproduction steps. For USB issues include the filesystem and operation involved. Remove personal information and secrets from logs before sharing.
-
-- [RC1 roadmap](docs/RC1-ROADMAP.md)
-- [Test Pass 6 acceptance matrix](docs/TEST-PASS-6.md)
-- [Development specification](docs/SPECIFICATION.md)
-
-## Credits and license
-
-SPARK is developed by Nyx Asteria. HMG-API is developed by Open-HMG and its contributors. Third-party packages remain the work of their respective authors and are subject to their own licenses. SPARK is an independent companion application, not an official Hyundai, Kia or Genesis product.
-
-SPARK is licensed under [FIZZY License 1.0](https://github.com/Nyx-Asteria/FIZZY-License).
+SPARK Desktop is maintained by **Nyx-Asteria** under the [FIZZY License 1.0](LICENSE). It is an independent desktop companion for [Open-HMG’s HMG-API](https://github.com/Open-HMG/HMG-API).
