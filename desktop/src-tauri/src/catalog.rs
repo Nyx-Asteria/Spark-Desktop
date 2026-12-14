@@ -31,7 +31,11 @@ fn raw_url(repo:&str,sha:&str,path:&str)->Result<Url,String>{
     Url::parse(&format!("https://raw.githubusercontent.com/{repo}/{sha}/{path}")).map_err(|e|e.to_string())
 }
 #[derive(Deserialize)]
-struct Commit{sha:String}
+struct Commit{sha:String,commit:CommitDetails}
+#[derive(Deserialize)]
+struct CommitDetails{tree:TreeRef}
+#[derive(Deserialize)]
+struct TreeRef{sha:String}
 #[derive(Deserialize)]
 struct Tree{truncated:bool,tree:Vec<Entry>}
 #[derive(Deserialize)]
@@ -112,11 +116,13 @@ pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>)->Result<Vec<u8>,String>{
     let commit:Commit=github_json(c,api_path(&repo,&["commits",&reference])?).await?;
     if commit.sha.len()!=40||!commit.sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid GitHub commit SHA".into())}
     let sha=&commit.sha;
-    let mut budget=0;
+    let mut budget=b.len();
     let pinned=get(c,raw_url(&repo,sha,&index)?,&mut budget).await?;
     let v:Value=serde_json::from_slice(&pinned).map_err(|e|e.to_string())?;
     if v.get("schemaVersion").and_then(Value::as_u64)!=Some(1)||v.get("kind").and_then(Value::as_str)!=Some("spark-repositories")||!modular(&v){return Err("Catalog changed or has unsupported schema; retry".into())}
-    let mut tree_url=api_path(&repo,&["git","trees",sha])?;
+    let tree_sha=&commit.commit.tree.sha;
+    if tree_sha.len()!=40||!tree_sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid GitHub tree SHA".into())}
+    let mut tree_url=api_path(&repo,&["git","trees",tree_sha])?;
     tree_url.query_pairs_mut().append_pair("recursive","1");
     let tree:Tree=github_json(c,tree_url).await?;
     if tree.truncated{return Err("GitHub catalog tree truncated".into())}
