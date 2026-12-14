@@ -13,3 +13,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/generate_catalog.py --check
+      - run: python3 tools/test_generate_catalog.py

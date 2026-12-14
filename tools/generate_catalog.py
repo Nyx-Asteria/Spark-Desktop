@@ -9,6 +9,28 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 2 * 1024 * 1024
 IDENTITY = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.I)
 
+def legacy_projection(item):
+    """Keep native NEMESIS packages exclusive to the full 1.1+ catalog."""
+    framework = item.get("framework", {})
+    if framework.get("id", "").lower() == "nemesis":
+        return None
+    defaults = item.get("defaults", {}).get("compatibleFrameworks", [])
+    def nemesis_only(package):
+        declared = package.get("compatibleFrameworks", defaults)
+        families = {entry["id"].lower() for entry in declared}
+        return families == {"nemesis"}
+    excluded = {p["id"] for p in item["packages"] if nemesis_only(p)}
+    item["packages"] = [p for p in item["packages"] if p["id"] not in excluded]
+    # Never project a legacy bundle with a removed package/member.
+    item["distribution"] = [
+        rule for rule in item.get("distribution", [])
+        if not excluded.intersection(rule.get("packages", []))
+    ]
+    mapped = {p for rule in item["distribution"] for p in rule.get("packages", [])}
+    if mapped:
+        item["packages"] = [p for p in item["packages"] if p["id"] in mapped]
+    return item if item["packages"] else None
+
 def render():
     paths = sorted((ROOT / "Repositories").glob("*/*/Spark-Manifest.json"))
     if not 1 <= len(paths) <= 256:
@@ -31,15 +53,9 @@ def render():
         if not identity or identity != expected or identity in seen:
             raise ValueError(f"Invalid or duplicate repository identity: {path}")
         seen.add(identity)
-        # Keep additive metadata readable by newer clients at the legacy URL.
-        # Individual authors must retain only safe schema-1 distribution rules.
-        # SPARK 1.0 treats every unmapped sibling in a mapped repository as
-        # a fatal repository-wide mapping error. Keep such editions in the
-        # full modular catalog only. Preserve wholly catalog-only repositories.
-        mapped = {package for rule in item.get("distribution", []) for package in rule.get("packages", [])}
-        if mapped:
-            item["packages"] = [p for p in item["packages"] if p["id"] in mapped]
-        repositories.append(item)
+        projected = legacy_projection(item)
+        if projected is not None:
+            repositories.append(projected)
     output = json.dumps({"schemaVersion": 1, "kind": "spark-repositories", "repositories": repositories}, ensure_ascii=False, indent=2) + "\n"
     if len(output.encode("utf-8")) > LIMIT:
         raise ValueError("Generated catalog exceeds legacy input limit")
