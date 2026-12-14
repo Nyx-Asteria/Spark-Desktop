@@ -42,3 +42,6 @@ Package removal now cleans both legacy and release-scoped distributions and fram
 
 ## Phase 2.5 initial integration
 Removed package-specific log classification, category lists, artwork aliases and diagnostic grouping from the frontend. Manifest log rules now drive exact-directory classification, session grouping, labels and severity mapping; only Car Report and Unknown are built in. Ambiguous matches go to Unknown. The initial implementation uses existing native supported text formats. Timestamped directory patterns and manifest export-group buttons remain outstanding; legacy definitions must migrate in Phase 3. Frontend CI pending. Phase 2 legacy parser fixture remains outstanding.
+
+## Modular catalog decision
+Phase 3 includes relative references and directory inclusion for one manifest per community package, plus generated flattened legacy catalog at the existing URL. The catalog's actual repository/ref and child manifest provenance must be retained. Phase 4.5 still covers authenticated publisher references. Frontend run 49281002179 failed because the navigation VM fixture excluded the new logLabel helper; fixture extraction corrected. Revalidation pending.

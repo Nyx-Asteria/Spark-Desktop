@@ -25,7 +25,8 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [ ] Validate log discovery, overlap handling and exports before community manifest migration.
 
 ## Phase 3 — Community manifests
-- [ ] Update community manifests to agreed v2 schema.
+- [ ] Update community manifests to agreed v2 schema; split into one authoritative manifest per community-maintained repository, alongside its artwork.
+- [ ] Support relative manifest references and bounded directory inclusion from the catalog repository at the same ref. Maintain a generated flattened legacy catalog at the existing URL for 1.0 clients; avoid duplicate hand-maintained metadata.
 - [ ] Match imported repository URLs to existing community manifests automatically, rather than generate generic metadata; preserve existing user source configuration.
 
 ## Phase 4 — GitHub authentication
