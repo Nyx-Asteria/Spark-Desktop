@@ -338,10 +338,11 @@ fn manifest_url(url:&str)->Result<Url,String>{
  if u.scheme()!="https" || u.host_str().is_none() || !u.username().is_empty() || u.password().is_some() || u.port().is_some() || u.fragment().is_some(){return Err("Enter a direct HTTPS manifest URL".into())}
  Ok(u)
 }
-const COMMUNITY_MANIFEST:&str="https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spark-Repositories.json";
+const COMMUNITY_MANIFEST:&str="https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spark-Catalog.json";
+const PREVIOUS_COMMUNITY_MANIFEST:&str="https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Spark-Repositories.json";
 const LEGACY_COMMUNITY_MANIFEST:&str="https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Spark-Repositories.json";
 // Only migrate our exact former catalog URL; other user-provided origins are untouched.
-fn canonical_community_origin(url:&str)->&str{if url==LEGACY_COMMUNITY_MANIFEST{COMMUNITY_MANIFEST}else{url}}
+fn canonical_community_origin(url:&str)->&str{if url==LEGACY_COMMUNITY_MANIFEST||url==PREVIOUS_COMMUNITY_MANIFEST{COMMUNITY_MANIFEST}else{url}}
 #[tauri::command]
 pub fn preview_manifest(data:String)->Result<Vec<Source>,String>{decode_import(data.as_bytes())}
 #[tauri::command]
@@ -1134,6 +1135,7 @@ mod renamed_catalog_tests{
  use super::*;
  #[test]fn exact_legacy_catalog_migrates_without_redirects(){
   assert_eq!(canonical_community_origin(LEGACY_COMMUNITY_MANIFEST),COMMUNITY_MANIFEST);
+  assert_eq!(canonical_community_origin(PREVIOUS_COMMUNITY_MANIFEST),COMMUNITY_MANIFEST);
   assert_eq!(canonical_community_origin(COMMUNITY_MANIFEST),COMMUNITY_MANIFEST);
   let unrelated="https://example.com/HMG-API-Utilities/Custom-Manifests/Spark-Repositories.json";assert_eq!(canonical_community_origin(unrelated),unrelated);
  }
