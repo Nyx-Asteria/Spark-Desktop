@@ -76,12 +76,13 @@ pub(crate) struct PortableTransaction{
 impl PortableTransaction{
  #[cfg(windows)]
  pub(crate) fn prepare_for_process(handoff:ValidatedHandoff,process:&crate::app_update_process::OriginalProcess)->Result<Self,String>{
+  if crate::app_update::distribution()!=crate::app_update::Distribution::Portable{return Err("Helper is not a portable distribution".into())}
   // Destination comes from the OS process handle, never a launch argument.
   Self::prepare(handoff,&process.image_path()?)
  }
  fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
-  if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")){
-   return Err("Expected absolute SPARK.exe location".into())
+  if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")||n.eq_ignore_ascii_case("SPARK-windows-x64.exe")){
+   return Err("Expected absolute portable SPARK executable location".into())
   }
   let destination=HeldDirectory::open(current.parent().ok_or("Missing executable parent")?)?;
   let current=destination.path().join(current.file_name().ok_or("Missing executable name")?);
@@ -117,6 +118,7 @@ impl PortableTransaction{
  #[cfg(windows)]
  pub(crate) fn wait_and_publish(&self,process:&crate::app_update_process::OriginalProcess,timeout:std::time::Duration)->Result<(),String>{
   if !process.wait(timeout)?{return Err("Original SPARK process did not exit; replacement withheld".into())}
+  let _instance=crate::app_update_process::InstanceLease::acquire()?;
   self.publish_after_exit()
  }
  fn publish_after_exit(&self)->Result<(),String>{
@@ -132,6 +134,84 @@ impl PortableTransaction{
   let (old,new)=self.receipt.identities();
   replace::rollback_published(&self.current,&self.backup,&self.failed,old,new)?;
   self.destination.check()
+ }
+ // Restart only the verified published image, never a path from IPC.
+ #[cfg(windows)]
+ pub(crate) fn restart_and_supervise(&self)->Result<(),String>{
+  use crate::app_update_health::{Acknowledgement,Decision,Supervision};
+  use std::{process::{Command,Stdio},sync::mpsc,time::Duration};
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  if self.recovery_state()?!=replace::Recovery::NewPublished{return Err("Replacement is not fully published".into())}
+  let token=self.handoff.record.token.clone();
+  let mut child=match Command::new(&self.current).arg("--spark-update-health")
+   .current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn(){
+    Ok(child)=>child,
+    Err(error)=>{
+     let _instance=crate::app_update_process::InstanceLease::acquire()?;
+     self.rollback_after_exit()?;
+     if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
+     drop(_instance);
+     self.restart_previous()?;
+     return Err(format!("Updated executable failed to launch; previous version restarted: {error}"))
+    }
+   };
+  let pid=child.id();
+  let mut input=child.stdin.take().ok_or("Missing health input")?;
+  let output=child.stdout.take().ok_or("Missing health output")?;
+  let (tx,rx)=mpsc::sync_channel(1);
+  let expected_token=token.clone();
+  std::thread::spawn(move||{
+   let result=(||{crate::app_update_helper::write_frame(&mut input,&token)?;drop(input);crate::app_update_helper::read_frame::<Acknowledgement>(output)})();
+   let _=tx.send(result);
+  });
+  let mut supervisor=Supervision::new(child,Duration::from_secs(60))?;
+  let mut acknowledged=false;
+  loop{
+   if let Ok(Ok(ack))=rx.try_recv(){acknowledged=ack.matches(&expected_token,self.receipt.version(),&new.sha256,pid);}
+   match supervisor.observe(acknowledged){
+    Decision::Wait=>std::thread::sleep(Duration::from_millis(100)),
+    Decision::Accept=>return self.finalize_accepted(),
+    Decision::RollbackAfterExit=>{
+     let _instance=crate::app_update_process::InstanceLease::acquire()?;
+     self.rollback_after_exit()?;
+     if replace::identity(&self.current)?!=*old{return Err("Restored image changed".into())}
+     drop(_instance);
+     self.restart_previous()?;
+     return Err("Updated SPARK exited before startup confirmation; previous version restarted".into())
+    }
+    Decision::ReviewRequired=>return Err("Startup not confirmed; previous executable retained for recovery".into()),
+   }
+  }
+ }
+ #[cfg(windows)]
+ fn restart_previous(&self)->Result<(),String>{
+  use std::process::{Command,Stdio};
+  let mut child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+  let mut input=child.stdin.take().ok_or("Missing rollback restart pipe")?;
+  crate::app_update_helper::write_frame(&mut input,&self.handoff.record.token)?;
+  Ok(())
+ }
+ // Called only after the exact restarted child acknowledged readiness.
+ // Leave the signed stage and acceptance record for subsequent recovery
+ // inspection; remove only verified transaction siblings.
+ #[cfg(windows)]
+ fn finalize_accepted(&self)->Result<(),String>{
+  self.check()?;
+  let (old,new)=self.receipt.identities();
+  if self.recovery_state()?!=replace::Recovery::NewPublished||replace::identity(&self.current)?!=*new||replace::identity(&self.backup)?!=*old{return Err("Accepted update requires cleanup review".into())}
+  replace::require_absent(&self.failed)?;
+  let path=self.handoff.directory.path().join("accepted.json");
+  self.receipt.save(&path)?;
+  self.check()?;
+  if replace::identity(&self.backup)?!=*old{return Err("Backup changed before cleanup".into())}
+  fs::remove_file(&self.backup).map_err(|e|format!("Update accepted; backup cleanup pending: {e}"))?;
+  self.destination.check()?;
+  // The reservation was created by this transaction and checked above.
+  // Recheck its contents immediately before removing it.
+  self.check()?;
+  fs::remove_file(self.destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Update accepted; reservation cleanup pending: {e}"))?;
+  Ok(())
  }
  pub(crate) fn recovery_state(&self)->Result<replace::Recovery,String>{
   self.check()?;Ok(self.receipt.classify(&self.current,&self.candidate,&self.backup))

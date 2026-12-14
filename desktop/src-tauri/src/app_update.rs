@@ -163,6 +163,82 @@ impl PreparationLease<'_>{
 impl Drop for PreparationLease<'_>{
  fn drop(&mut self){if !self.finished{if let Ok(mut state)=self.state.inner.lock(){if matches!(*state,Preparation::Preparing){*state=Preparation::Idle;}}}}
 }
+// Distribution is a compile-time packaging contract, not inferred from a
+// writable marker, filename, or frontend selection. Unmarked builds use
+// manual updates until release packaging explicitly sets the mode.
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize)]
+#[serde(rename_all="snake_case")]
+pub(crate) enum Distribution{Portable,Installed,Debian,Unknown}
+fn distribution_for(platform:&str,marker:Option<&str>)->Distribution{
+ match (platform,marker){
+  ("windows",Some("portable"))=>Distribution::Portable,
+  ("windows",Some("installed"))=>Distribution::Installed,
+  ("linux",Some("debian"))=>Distribution::Debian,
+  _=>Distribution::Unknown,
+ }
+}
+pub(crate) fn distribution()->Distribution{
+ distribution_for(std::env::consts::OS,option_env!("SPARK_DISTRIBUTION"))
+}
+#[tauri::command]
+pub(crate) fn app_update_distribution()->Distribution{distribution()}
+// Eligibility is deliberately explicit. Other distributions remain manual
+// until their installer/package-manager flows are connected.
+#[tauri::command]
+pub(crate) fn app_update_can_install()->bool{
+ if distribution()!=Distribution::Portable{return false}
+ let Ok(exe)=std::env::current_exe()else{return false};
+ let Some(parent)=exe.parent()else{return false};
+ if !exe.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")||n.eq_ignore_ascii_case("SPARK-windows-x64.exe")){return false}
+ ["SPARK.update-reservation","SPARK.next","SPARK.previous","SPARK.failed"].iter().all(|name|crate::app_update_replace::require_absent(&parent.join(name)).is_ok())
+}
+// Internal activation consumes the reviewed stage. Preserve it before any
+// helper spawn, including ambiguous failures; never let TempDir remove a
+// transaction that another process may still own.
+#[cfg(windows)]
+pub(crate) fn activate_portable(state:&UpdateState,session:&crate::media::InstallSession,version:&str)->Result<(),String>{
+ use crate::app_update_replace as replace;
+ if !app_update_can_install(){return Err("Automatic portable replacement unavailable; check distribution and pending recovery files".into())}
+ let mut guard=state.inner.lock().map_err(|_|"Update state unavailable")?;
+ let Preparation::Ready(update)=&*guard else{return Err("No verified update staged".into())};
+ if update.version!=version||update.asset.name!="SPARK-windows-x64.exe"{return Err("Selected update is not the staged portable image".into())}
+ update.verify()?;
+ let original=std::env::current_exe().map_err(|e|e.to_string())?;
+ let old=replace::identity(&original)?;
+ let new=replace::Identity{bytes:update.asset.size,sha256:update.asset.sha256.clone()};
+ let token=crate::app_update_helper::fresh_token()?;
+ session.reserve_update_shutdown()?;
+ let result=(||{
+  let Preparation::Ready(update)=std::mem::replace(&mut *guard,Preparation::Preparing) else{return Err("Staged update changed".into())};
+  let stage=update.staged.preserve();
+  crate::app_update_handoff::write_handoff(&stage,token.clone(),update.version,old,new,update.signature)?;
+  let helper=crate::app_update_helper::launch(&stage,token)?;
+  let _child=helper.authorize()?;
+  Ok(())
+ })();
+ if result.is_err(){*guard=Preparation::Idle;session.release_shutdown();}
+ result
+}
+#[tauri::command]
+pub(crate) async fn install_app_update(app:tauri::AppHandle,version:String,confirmed:bool)->Result<(),String>{
+ if !confirmed{return Err("Explicit application update confirmation required".into())}
+ #[cfg(windows)]
+ {
+  use tauri::Manager;
+  let worker=app.clone();
+  tauri::async_runtime::spawn_blocking(move||{
+   let state=worker.state::<UpdateState>();
+   let session=worker.state::<std::sync::Arc<crate::media::InstallSession>>();
+   activate_portable(&state,&session,&version)
+  }).await.map_err(|e|e.to_string())??;
+  // The exact helper has acknowledged authorization and is waiting on
+  // this process. Exit only now, with USB writes reserved against entry.
+  app.exit(0);
+  Ok(())
+ }
+ #[cfg(not(windows))]
+ {let _=(app,version);Err("Use the native package manager to update this distribution".into())}
+}
 #[derive(Clone,Serialize)]
 pub(crate) struct UpdateProgress{received:u64,total:u64}
 #[tauri::command]
@@ -290,6 +366,8 @@ mod download {
  #[allow(dead_code)]
  impl StagedUpdate{
   pub(super) fn verify(&self)->Result<(),String>{verify(&self.directory.path().join("payload.part"),&self.asset)}
+  #[cfg(windows)]
+  pub(super) fn preserve(self)->std::path::PathBuf{self.directory.keep()}
  }
  // Only called with an asset obtained from native official release discovery.
  // No user-provided URLs, destinations or executable filenames are accepted.
@@ -342,6 +420,14 @@ mod download {
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn distribution_is_explicit_and_platform_specific(){
+  assert_eq!(distribution_for("windows",Some("portable")),Distribution::Portable);
+  assert_eq!(distribution_for("windows",Some("installed")),Distribution::Installed);
+  assert_eq!(distribution_for("linux",Some("debian")),Distribution::Debian);
+  assert_eq!(distribution_for("windows",None),Distribution::Unknown);
+  assert_eq!(distribution_for("linux",Some("portable")),Distribution::Unknown);
+  assert_eq!(distribution_for("windows",Some("unknown")),Distribution::Unknown);
+ }
  fn r(tag:&str,pre:bool,draft:bool)->Release{Release{tag_name:tag.into(),draft,prerelease:pre,assets:vec![]}}
  fn check(current:&str,releases:&[Release])->Option<String>{discover(&Version::parse(current).unwrap(),releases).available}
  #[test]fn stable_channel_ignores_prereleases_and_drafts(){
