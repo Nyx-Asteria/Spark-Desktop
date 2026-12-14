@@ -312,3 +312,6 @@ label:has(>input[type=checkbox]:disabled){cursor:default}
 .source-toggle:is(:hover,:focus-within){background:transparent;border-color:transparent}
 .store-action-pair .store-collect{font-size:25px;line-height:1;padding:0;min-height:38px;color:var(--accent)}
 .store-controls select{white-space:nowrap;text-overflow:ellipsis}
+
+/* Application update notice uses the active theme and existing modal controls. */
+.app-update-dialog{width:min(440px,90vw)}.app-update-versions{display:grid;gap:8px;border:1px solid var(--line);padding:14px;margin:16px 0}.app-update-versions span{color:var(--muted)}.app-update-versions strong{color:var(--accent)}
