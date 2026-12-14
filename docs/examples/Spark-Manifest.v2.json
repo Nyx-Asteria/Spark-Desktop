@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "manifestVersion": 2,
+  "repository": "https://github.com/example/ambient-demo",
+  "packages": [
+    {
+      "id": "ambient-demo",
+      "name": "Ambient Demo",
+      "compatibleFrameworks": [
+        {
+          "id": "example-framework"
+        }
+      ]
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "ambient-demo-*.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-demo"
+      ]
+    }
+  ]
+}

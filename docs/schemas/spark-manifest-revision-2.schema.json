@@ -1,0 +1,1287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SPARK Manifest revision 2 (draft)",
+  "description": "Structural validation only; runtime validates repository identity, relationships, archive paths, asset mapping, provenance and compatibility.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/manifest"
+    },
+    {
+      "$ref": "#/$defs/catalog"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "\\S"
+    },
+    "markdown": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "pattern": "\\S"
+    },
+    "tag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "\\S"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "\\S"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^https://github\\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/?$"
+    },
+    "https": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 2048
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^(?:[^/\\\\:*?\"<>|\\u0000-\\u001f]+(?:/[^/\\\\:*?\"<>|\\u0000-\\u001f]+)*)?$"
+    },
+    "filename": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$"
+    },
+    "glob": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^/\\\\:\"<>|\\u0000-\\u001f]+$"
+    },
+    "category": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "artwork": {
+      "type": "object",
+      "properties": {
+        "icon": {
+          "$ref": "#/$defs/text"
+        },
+        "tile": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_0": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_1": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_2": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_3": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_4": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_5": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_6": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_7": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_8": {
+          "$ref": "#/$defs/text"
+        },
+        "preview_9": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "relation": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "version": {
+              "$ref": "#/$defs/version"
+            },
+            "reason": {
+              "$ref": "#/$defs/text"
+            },
+            "repository": {
+              "$ref": "#/$defs/repository"
+            },
+            "bundled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      ]
+    },
+    "compatibility": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "url": {
+          "$ref": "#/$defs/https"
+        }
+      },
+      "required": [
+        "label",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "lifecycle": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "active",
+            "experimental",
+            "maintenance",
+            "deprecated",
+            "discontinued"
+          ]
+        },
+        "explanation": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "alternative": {
+      "type": "object",
+      "properties": {
+        "anyOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relation"
+          },
+          "minItems": 2,
+          "maxItems": 256
+        },
+        "reason": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "anyOf"
+      ],
+      "additionalProperties": false
+    },
+    "replacement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "repository": {
+          "$ref": "#/$defs/repository"
+        },
+        "reason": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/text"
+        },
+        "license": {
+          "$ref": "#/$defs/text"
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/category"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "compatibleFrameworks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/compatibility"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "requiredEquipment": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "documentation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "support": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "preferredReleaseChannel": {
+          "enum": [
+            "stable",
+            "prerelease"
+          ]
+        },
+        "visibility": {
+          "enum": [
+            "normal",
+            "development",
+            "hidden"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "releaseOverride": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "$ref": "#/$defs/tag"
+        },
+        "fields": {
+          "type": "object",
+          "properties": {
+            "compatibleFrameworks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/compatibility"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "requiredEquipment": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/text"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "requires": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/relation"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/relation"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "replaces": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "optionalDependencies": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/relation"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "alternativeDependencies": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/alternative"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "installationWarnings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/text"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "setupInstructions": {
+              "$ref": "#/$defs/markdown"
+            },
+            "lifecycle": {
+              "$ref": "#/$defs/lifecycle"
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      },
+      "required": [
+        "tag",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "logFile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "directory": {
+          "$ref": "#/$defs/path"
+        },
+        "pattern": {
+          "$ref": "#/$defs/glob"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "enum": [
+            "short",
+            "detailed",
+            "diagnostic",
+            "crash",
+            "other"
+          ]
+        },
+        "sessionPattern": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[^/\\\\{}]*\\{session\\}[^/\\\\{}]*$"
+        }
+      },
+      "required": [
+        "id",
+        "directory",
+        "pattern",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "logGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "log": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/logFile"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "severityMappings": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "\\S"
+              },
+              "minItems": 1,
+              "maxItems": 256
+            },
+            "warning": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "\\S"
+              },
+              "minItems": 1,
+              "maxItems": 256
+            },
+            "error": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "\\S"
+              },
+              "minItems": 1,
+              "maxItems": 256
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "exportGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/logGroup"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "license": {
+          "$ref": "#/$defs/text"
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/category"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "compatibleFrameworks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/compatibility"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "requiredEquipment": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "documentation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "support": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "preferredReleaseChannel": {
+          "enum": [
+            "stable",
+            "prerelease"
+          ]
+        },
+        "visibility": {
+          "enum": [
+            "normal",
+            "development",
+            "hidden"
+          ]
+        },
+        "internalId": {
+          "$ref": "#/$defs/id"
+        },
+        "forkBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upstreamRepository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/repository"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "longDescription": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/markdown"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preferredArtwork": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_3": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_4": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_5": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_6": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_7": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_8": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_9": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "artwork": {
+          "$ref": "#/$defs/artwork"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relation"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relation"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "optionalDependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relation"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "alternativeDependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/alternative"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "excludedReleases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tag"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "recommendedReplacement": {
+          "$ref": "#/$defs/replacement"
+        },
+        "installationWarnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "setupInstructions": {
+          "$ref": "#/$defs/markdown"
+        },
+        "logs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/log"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "releaseOverrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/releaseOverride"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "framework": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "package": {
+          "$ref": "#/$defs/id"
+        },
+        "inherits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "hasUsbInstaller": {
+          "type": "boolean"
+        },
+        "usbLayout": {
+          "type": "object",
+          "properties": {
+            "packageDirectory": {
+              "$ref": "#/$defs/path"
+            },
+            "updateDirectory": {
+              "$ref": "#/$defs/path"
+            }
+          },
+          "required": [
+            "packageDirectory"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "package"
+      ],
+      "additionalProperties": false
+    },
+    "installer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "assetPattern": {
+          "$ref": "#/$defs/glob"
+        },
+        "extraction": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/path"
+              },
+              "to": {
+                "$ref": "#/$defs/path"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "minUsbBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "artwork": {
+          "$ref": "#/$defs/artwork"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "instructions": {
+          "$ref": "#/$defs/markdown"
+        },
+        "releaseTags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tag"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "assetPattern",
+        "extraction"
+      ],
+      "additionalProperties": false
+    },
+    "distribution": {
+      "type": "object",
+      "properties": {
+        "assetPattern": {
+          "$ref": "#/$defs/glob"
+        },
+        "format": {
+          "enum": [
+            "standalone",
+            "wrapper",
+            "bundle",
+            "framework-update"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "package": {
+                "$ref": "#/$defs/id"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 1024,
+                "pattern": "^(?:[^/\\\\:*?\"<>|\\u0000-\\u001f]+(?:/[^/\\\\:*?\"<>|\\u0000-\\u001f]+)*)?$",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "package",
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "assetPattern",
+        "format",
+        "packages"
+      ]
+    },
+    "scopedDistribution": {
+      "type": "object",
+      "properties": {
+        "assetPattern": {
+          "$ref": "#/$defs/glob"
+        },
+        "format": {
+          "enum": [
+            "standalone",
+            "wrapper",
+            "bundle"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "package": {
+                "$ref": "#/$defs/id"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 1024,
+                "pattern": "^(?:[^/\\\\:*?\"<>|\\u0000-\\u001f]+(?:/[^/\\\\:*?\"<>|\\u0000-\\u001f]+)*)?$",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "package",
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "releaseTags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tag"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "assetPattern",
+        "format",
+        "packages",
+        "releaseTags"
+      ],
+      "additionalProperties": false
+    },
+    "frameworkUpdate": {
+      "type": "object",
+      "properties": {
+        "assetPattern": {
+          "$ref": "#/$defs/glob"
+        },
+        "package": {
+          "$ref": "#/$defs/id"
+        },
+        "releaseTags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tag"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "assetPattern",
+        "package"
+      ],
+      "additionalProperties": false
+    },
+    "checksum": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "$ref": "#/$defs/tag"
+        },
+        "asset": {
+          "$ref": "#/$defs/filename"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "tag",
+        "asset",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "manifestVersion": {
+          "const": 2
+        },
+        "repository": {
+          "$ref": "#/$defs/repository"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maintainer": {
+          "$ref": "#/$defs/text"
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        },
+        "framework": {
+          "$ref": "#/$defs/framework"
+        },
+        "installers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/installer"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "frameworkUpdates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frameworkUpdate"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "artifactChecksums": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/checksum"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "packageDistributions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scopedDistribution"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/package"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "distribution": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/distribution"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "packages"
+      ],
+      "not": {
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "catalog": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "manifestVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "spark-repositories"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/manifest"
+              },
+              {
+                "required": [
+                  "repository"
+                ]
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "repositories"
+      ]
+    }
+  }
+}

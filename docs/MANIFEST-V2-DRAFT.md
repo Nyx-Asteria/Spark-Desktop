@@ -80,3 +80,12 @@ Proposed `packageDistributions` (repository array): existing distribution rule s
 Use existing 2 MiB input and 256 package/rule bounds; define bounded arrays, text and paths in formal schema and runtime validation. Validate references, unique IDs, exact tags, glob overlaps on actual release assets, cycles and destination confinement at runtime. JSON Schema is structural, not a substitute for those checks. Prefer additive changes to typed storage and explicit field preservation across publisher discovery, linked refresh, import, local override, export, artwork sync and community migration. Do not automatically execute links or Markdown content. No rejected fields from the decision record.
 
 Acceptance: legacy individual/aggregate import; revision-2 individual/aggregate import in old parser; safe legacy asset discovery; new-field roundtrip and editor removal references; same-name forks; invalid paths and ambiguous mappings; release overrides and defaults; actual installer archive fixtures. No claims of full legacy behavior until tests pass. Field names and exact-tag override/scoping choices are draft design decisions; implementation and formal JSON Schema follow.
+
+## Draft schema and examples
+
+- [JSON Schema](schemas/spark-manifest-revision-2.schema.json)
+- [Minimal package](examples/Spark-Manifest.v2.json)
+- [Comprehensive package metadata](examples/Spark-Manifest.v2.full.json)
+- [Two same-identity framework publishers and a compatible package](examples/Spark-Repositories.v2.json)
+
+All revision-2 examples are synthetic, not deployable packages or real installer layouts. The example checksum is a placeholder. Schema checks structure only; runtime and old-client transfer safety tests remain required. Existing v1 examples are unchanged.

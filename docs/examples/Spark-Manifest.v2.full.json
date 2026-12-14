@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/example/ambient-demo",
+  "author": "Example Studio",
+  "packages": [
+    {
+      "id": "ambient-demo",
+      "name": "Ambient Demo",
+      "internalId": "example.ambient",
+      "author": "Original Author",
+      "forkBy": "Example Studio",
+      "upstreamRepository": "https://github.com/example-upstream/ambient-demo",
+      "description": "A sample package listing.",
+      "longDescription": "## What it does\n\nA sample listing with **Markdown** and screenshots.",
+      "preferredArtwork": "tile",
+      "icon": "assets/icon.png",
+      "tile": "assets/tile.png",
+      "preview_0": "assets/preview-0.webp",
+      "preview_1": "assets/preview-1.webp",
+      "preview_2": "assets/preview-2.webp",
+      "preview_3": "assets/preview-3.webp",
+      "preview_4": "assets/preview-4.webp",
+      "preview_5": "assets/preview-5.webp",
+      "preview_6": "assets/preview-6.webp",
+      "preview_7": "assets/preview-7.webp",
+      "preview_8": "assets/preview-8.webp",
+      "preview_9": "assets/preview-9.webp",
+      "requires": [
+        {
+          "id": "example.palette",
+          "version": ">=1.0 <2.0",
+          "reason": "Supplies the palette used by this package.",
+          "repository": "https://github.com/example/ambient-demo",
+          "bundled": false
+        }
+      ],
+      "conflicts": [
+        "example.legacy >=1.0"
+      ],
+      "replaces": [
+        "example.old-ambient"
+      ],
+      "license": "MIT",
+      "categories": [
+        "appearance"
+      ],
+      "tags": [
+        "lighting"
+      ],
+      "requiredEquipment": [
+        "Ambient lighting"
+      ],
+      "compatibleFrameworks": [
+        {
+          "id": "example-framework",
+          "version": ">=2.0"
+        },
+        {
+          "id": "another-framework"
+        }
+      ],
+      "lifecycle": {
+        "status": "experimental",
+        "explanation": "Example only."
+      },
+      "visibility": "development",
+      "preferredReleaseChannel": "prerelease",
+      "excludedReleases": [
+        "v0.0.1"
+      ],
+      "optionalDependencies": [
+        {
+          "id": "example.diagnostics",
+          "reason": "Adds diagnostic reporting."
+        }
+      ],
+      "alternativeDependencies": [
+        {
+          "anyOf": [
+            "example.provider-a",
+            "example.provider-b"
+          ],
+          "reason": "Choose one provider."
+        }
+      ],
+      "recommendedReplacement": {
+        "id": "example.successor",
+        "repository": "https://github.com/example/successor",
+        "reason": "Future successor."
+      },
+      "documentation": [
+        {
+          "label": "Usage",
+          "url": "https://example.org/usage"
+        }
+      ],
+      "support": [
+        {
+          "label": "Support",
+          "url": "https://example.org/support"
+        }
+      ],
+      "installationWarnings": [
+        "Synthetic example; do not deploy."
+      ],
+      "setupInstructions": "Open the package settings after installation.",
+      "logs": [
+        {
+          "id": "ambient",
+          "name": "Ambient Demo",
+          "files": [
+            {
+              "id": "short",
+              "directory": "Ambient_logs",
+              "pattern": "Ambient_Session_*_Short.log",
+              "type": "short",
+              "name": "Session summary",
+              "sessionPattern": "Ambient_Session_{session}_Short.log"
+            },
+            {
+              "id": "long",
+              "directory": "Ambient_logs",
+              "pattern": "Ambient_Session_*_Long.log",
+              "type": "detailed",
+              "name": "Detailed session",
+              "sessionPattern": "Ambient_Session_{session}_Long.log"
+            }
+          ],
+          "severityMappings": {
+            "status": [
+              "[Status]",
+              "INFO:"
+            ],
+            "warning": [
+              "[Warning]"
+            ],
+            "error": [
+              "[Error]"
+            ]
+          },
+          "exportGroups": [
+            {
+              "id": "session",
+              "name": "Session logs",
+              "files": [
+                "short",
+                "long"
+              ]
+            }
+          ]
+        }
+      ],
+      "releaseOverrides": [
+        {
+          "tag": "v1.2.0",
+          "fields": {
+            "compatibleFrameworks": [
+              {
+                "id": "example-framework",
+                "version": ">=2.1"
+              }
+            ],
+            "installationWarnings": [
+              "Example release-specific warning."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ambient-palette",
+      "name": "Ambient Palette",
+      "internalId": "example.palette"
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "ambient-demo-1.2.0.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-demo"
+      ]
+    },
+    {
+      "assetPattern": "ambient-demo-1.2.0-usb.zip",
+      "format": "wrapper",
+      "packages": [
+        "ambient-demo"
+      ],
+      "members": [
+        {
+          "package": "ambient-demo",
+          "path": "HMGAPI/updates/ambient-demo-1.2.0.zip"
+        }
+      ]
+    },
+    {
+      "assetPattern": "ambient-suite-1.2.0.zip",
+      "format": "bundle",
+      "packages": [
+        "ambient-demo",
+        "ambient-palette"
+      ],
+      "members": [
+        {
+          "package": "ambient-demo",
+          "path": "HMGAPI/updates/ambient-demo-1.2.0.zip"
+        },
+        {
+          "package": "ambient-palette",
+          "path": "HMGAPI/updates/ambient-palette-1.1.0.zip"
+        }
+      ]
+    },
+    {
+      "assetPattern": "ambient-palette-1.1.0.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-palette"
+      ]
+    }
+  ],
+  "manifestVersion": 2,
+  "maintainer": "Example Catalog Maintainer",
+  "defaults": {
+    "author": "Example Studio",
+    "license": "MIT",
+    "categories": [
+      "appearance"
+    ],
+    "tags": [
+      "ambient"
+    ],
+    "compatibleFrameworks": [
+      {
+        "id": "example-framework",
+        "version": ">=2.0"
+      }
+    ],
+    "requiredEquipment": [
+      "Ambient lighting"
+    ],
+    "documentation": [
+      {
+        "label": "Guide",
+        "url": "https://example.org/guide"
+      }
+    ],
+    "support": [
+      {
+        "label": "Issues",
+        "url": "https://github.com/example/ambient-demo/issues"
+      }
+    ],
+    "preferredReleaseChannel": "stable",
+    "visibility": "normal"
+  },
+  "artifactChecksums": [
+    {
+      "tag": "v1.2.0",
+      "asset": "ambient-demo-1.2.0.zip",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "packageDistributions": [
+    {
+      "assetPattern": "ambient-palette-1.1.0.zip",
+      "format": "standalone",
+      "packages": [
+        "ambient-palette"
+      ],
+      "releaseTags": [
+        "v1.2.0"
+      ]
+    }
+  ]
+}

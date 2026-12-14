@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "manifestVersion": 2,
+  "kind": "spark-repositories",
+  "repositories": [
+    {
+      "schemaVersion": 1,
+      "manifestVersion": 2,
+      "repository": "https://github.com/example/example-framework",
+      "author": "Example Developer",
+      "framework": {
+        "id": "example-framework",
+        "package": "example-core",
+        "inherits": [],
+        "hasUsbInstaller": true,
+        "usbLayout": {
+          "packageDirectory": "packages",
+          "updateDirectory": "updates"
+        }
+      },
+      "installers": [
+        {
+          "id": "usb-installer",
+          "name": "Example Framework Installer",
+          "assetPattern": "framework-*-usb.zip",
+          "minUsbBytes": 8000000000,
+          "extraction": [
+            {
+              "from": "",
+              "to": ""
+            }
+          ],
+          "artwork": {
+            "icon": "assets/installer-icon.png",
+            "tile": "assets/installer-tile.png",
+            "preview_0": "assets/installer-preview.png"
+          },
+          "warnings": [
+            "Synthetic example; do not deploy."
+          ],
+          "instructions": "Insert the prepared USB only in a supported test environment.",
+          "releaseTags": [
+            "v2.0.0"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "example-core",
+          "name": "Example Framework",
+          "internalId": "example-core",
+          "author": "Example Developer",
+          "categories": [
+            "framework"
+          ]
+        }
+      ],
+      "frameworkUpdates": [
+        {
+          "assetPattern": "framework-*-update.zip",
+          "package": "example-core",
+          "releaseTags": [
+            "v2.0.0"
+          ]
+        }
+      ],
+      "distribution": []
+    },
+    {
+      "schemaVersion": 1,
+      "manifestVersion": 2,
+      "repository": "https://github.com/example-fork/example-framework",
+      "author": "Example Fork Maintainer",
+      "framework": {
+        "id": "example-framework",
+        "package": "example-core",
+        "inherits": [],
+        "hasUsbInstaller": true,
+        "usbLayout": {
+          "packageDirectory": "packages",
+          "updateDirectory": "updates"
+        }
+      },
+      "installers": [
+        {
+          "id": "usb-installer",
+          "name": "Example Framework Installer",
+          "assetPattern": "fork-*-usb.zip",
+          "minUsbBytes": 8000000000,
+          "extraction": [
+            {
+              "from": "",
+              "to": ""
+            }
+          ],
+          "artwork": {
+            "icon": "assets/installer-icon.png",
+            "tile": "assets/installer-tile.png",
+            "preview_0": "assets/installer-preview.png"
+          },
+          "warnings": [
+            "Synthetic example; do not deploy."
+          ],
+          "instructions": "Insert the prepared USB only in a supported test environment.",
+          "releaseTags": [
+            "v2.0.0"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "example-core",
+          "name": "Example Framework",
+          "internalId": "example-core",
+          "author": "Example Fork Maintainer",
+          "categories": [
+            "framework"
+          ]
+        }
+      ],
+      "frameworkUpdates": [
+        {
+          "assetPattern": "fork-*-update.zip",
+          "package": "example-core",
+          "releaseTags": [
+            "v2.0.0"
+          ]
+        }
+      ],
+      "distribution": []
+    },
+    {
+      "schemaVersion": 1,
+      "manifestVersion": 2,
+      "repository": "https://github.com/example/ambient-demo",
+      "packages": [
+        {
+          "id": "ambient-demo",
+          "name": "Ambient Demo",
+          "compatibleFrameworks": [
+            {
+              "id": "example-framework"
+            }
+          ]
+        }
+      ],
+      "distribution": [
+        {
+          "assetPattern": "ambient-demo-*.zip",
+          "format": "standalone",
+          "packages": [
+            "ambient-demo"
+          ]
+        }
+      ]
+    }
+  ]
+}
