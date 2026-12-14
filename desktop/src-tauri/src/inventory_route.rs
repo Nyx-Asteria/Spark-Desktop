@@ -20,21 +20,31 @@ pub(crate) fn child(parent:&Path,name:&str)->Result<Option<PathBuf>,String>{
  Ok(found)
 }
 pub(crate) fn hash(bytes:&[u8])->String{use sha2::{Digest,Sha256};format!("{:x}",Sha256::digest(bytes))}
+// Enumerate reserved entries once per directory, including duplicate
+// case variants even when the other inventory is absent.
+fn reserved(parent:&Path,names:&[&str],strict:bool)->Result<Vec<Option<PathBuf>>,String>{
+ let mut result=vec![None;names.len()];
+ for e in fs::read_dir(parent).map_err(|e|e.to_string())?{
+  let e=e.map_err(|e|e.to_string())?;let n=e.file_name();let n=n.to_string_lossy();
+  if let Some(index)=names.iter().position(|x|n.eq_ignore_ascii_case(x)){
+   if result[index].is_some(){return Err("Ambiguous SPARK layout name".into())}
+   result[index]=Some(e.path());
+  }else if strict{return Err("Unrecognized managed storage entry; preserved".into())}
+ }
+ Ok(result)
+}
 pub(crate) fn inspect(root:&HeldDirectory)->Result<Layout,String>{
  root.check()?;
- let Some(path)=child(root.path(),DIRECTORY)? else{return Ok(Layout::Legacy)};
- let managed=HeldDirectory::open(&path)?;
+ let slots=reserved(root.path(),&[DIRECTORY,LEGACY_INVENTORY],false)?;
+ let Some(path)=&slots[0] else{return Ok(Layout::Legacy)};
+ let managed=HeldDirectory::open(path)?;
  if !root.same_volume(&managed){return Err("SPARK layout crosses volume boundary".into())}
- let Some(marker)=child(managed.path(),OWNER)? else{return Ok(Layout::Conflict)};
- if publication::observe(&marker,&hash(OWNER_BYTES),OWNER_BYTES.len() as u64)!=crate::transaction::Observed::Exact{return Ok(Layout::Conflict)}
- let Some(path)=child(managed.path(),TRANSACTIONS)? else{return Ok(Layout::Conflict)};
- let stages=HeldDirectory::open(&path)?;
+ let entries=match reserved(managed.path(),&[OWNER,TRANSACTIONS,INVENTORY],true){Ok(e)=>e,Err(_)=>return Ok(Layout::Conflict)};
+ let (Some(marker),Some(path))=(&entries[0],&entries[1])else{return Ok(Layout::Conflict)};
+ if publication::observe(marker,&hash(OWNER_BYTES),OWNER_BYTES.len() as u64)!=crate::transaction::Observed::Exact{return Ok(Layout::Conflict)}
+ let stages=HeldDirectory::open(path)?;
  if !root.same_volume(&stages){return Err("SPARK transactions cross volume boundary".into())}
- for entry in fs::read_dir(managed.path()).map_err(|e|e.to_string())?{
-  let e=entry.map_err(|e|e.to_string())?;let n=e.file_name();let n=n.to_string_lossy();
-  if ![OWNER,TRANSACTIONS,INVENTORY].iter().any(|x|n.eq_ignore_ascii_case(x)){return Ok(Layout::Conflict)}
- }
- if child(root.path(),LEGACY_INVENTORY)?.is_some()&&child(managed.path(),INVENTORY)?.is_some(){return Ok(Layout::Conflict)}
+ if slots[1].is_some()&&entries[2].is_some(){return Ok(Layout::Conflict)}
  root.check()?;managed.check()?;stages.check()?;
  Ok(Layout::Managed)
 }
@@ -51,8 +61,10 @@ impl ManagedLayout{
  pub(crate) fn check(&self,root:&HeldDirectory)->Result<(),String>{
   root.check()?;self.directory.check()?;self.transactions.check()?;
   if !root.same_volume(&self.directory)||!root.same_volume(&self.transactions)||self.directory.path().parent()!=Some(root.path())||self.transactions.path().parent()!=Some(self.directory.path()){return Err("SPARK storage identity changed".into())}
+  let slots=reserved(root.path(),&[DIRECTORY,LEGACY_INVENTORY],false)?;
+  let entries=reserved(self.directory.path(),&[OWNER,TRANSACTIONS,INVENTORY],true)?;
+  if slots[0].as_deref()!=Some(self.directory.path())||entries[1].as_deref()!=Some(self.transactions.path())||entries[0].is_none()||slots[1].is_some()&&entries[2].is_some(){return Err("SPARK storage layout changed".into())}
   publication::relative_verify(&self.directory,OWNER,&hash(OWNER_BYTES),OWNER_BYTES.len() as u64)?;
-  if inspect(root)?!=Layout::Managed{return Err("SPARK storage layout changed".into())}
   Ok(())
  }
  pub(crate) fn inventory_dir(&self)->&HeldDirectory{&self.directory}
@@ -210,4 +222,40 @@ mod cleanup_tests{
   remove_empty_stage(&root,HeldDirectory::open(&path).unwrap()).unwrap();
   assert!(stage_path(&root,&name).unwrap().is_none());layout.check(&root).unwrap();
  }
+}
+
+// Only call with a stage whose local receipt and marker have been verified.
+// Unknown/unowned root entries remain untouched.
+pub(crate) fn relocate_verified_stage(root:&HeldDirectory,stage:HeldDirectory)->Result<(),String>{
+ let name=stage.path().file_name().and_then(|n|n.to_str()).ok_or("Invalid migration stage")?.to_owned();
+ check_stage(root,&stage,&name)?;
+ if stage.path().parent()!=Some(root.path()){return Ok(())}
+ let layout=ManagedLayout::open(root)?;
+ publication::relative_move_directory(root,stage,layout.transactions_dir(),&mut ||layout.check(root))?;
+ let path=stage_path(root,&name)?.ok_or("Missing relocated transaction")?;
+ if path.parent()!=Some(layout.transactions_dir().path()){return Err("Unexpected migrated stage location".into())}
+ Ok(())
+}
+#[cfg(test)]
+mod relocation_tests{
+ use super::*;
+ #[test]fn verified_stage_relocation_preserves_bytes_and_is_idempotent(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  let name=format!("SPARK-TXN-{}","d".repeat(64));let stage=create_stage(&root,&name).unwrap();
+  fs::write(stage.path().join("receipt"),b"exact evidence").unwrap();
+  let layout=initialize(&root).unwrap();
+  relocate_verified_stage(&root,stage).unwrap();
+  let path=stage_path(&root,&name).unwrap().unwrap();
+  assert_eq!(path.parent(),Some(layout.transactions_dir().path()));
+  assert_eq!(fs::read(path.join("receipt")).unwrap(),b"exact evidence");
+  assert!(!root.path().join(&name).exists());
+  relocate_verified_stage(&root,HeldDirectory::open(&path).unwrap()).unwrap();
+ }
+}
+
+#[cfg(all(test,target_os="linux"))]
+#[test]fn duplicate_managed_inventory_names_fail_even_without_legacy_inventory(){
+ let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();let layout=initialize(&root).unwrap();
+ fs::write(layout.inventory_dir().path().join(INVENTORY),b"one").unwrap();fs::write(layout.inventory_dir().path().join("inventory.json"),b"two").unwrap();
+ assert_eq!(inspect(&root).unwrap(),Layout::Conflict);assert!(layout.check(&root).is_err());
 }
