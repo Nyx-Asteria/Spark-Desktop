@@ -766,18 +766,31 @@ fn map_assets(s:&Source,releases:&[Release])->(Vec<AssetMapping>,Vec<String>){
             if matches.len()>1{issues.push(format!("{} / {}: ambiguous overlapping distribution rules",release.tag_name,asset.name));continue;}
             if let Some(r)=matches.first(){
                 for package in &r.packages{
+                    if s.packages.iter().find(|p|&p.id==package).and_then(|p|p.extra.get("excludedReleases")).and_then(|v|v.as_array()).is_some_and(|tags|tags.iter().any(|v|v.as_str()==Some(release.tag_name.as_str()))){continue;}
                     mappings.push(AssetMapping{tag:release.tag_name.clone(),asset:asset.name.clone(),package:package.clone(),format:r.format.clone(),member:r.members.iter().find(|m|&m.package==package).map(|m|m.path.clone())});
                 }
             }
         }
     }
-    if !rules.is_empty(){for p in &s.packages{if !mappings.iter().any(|m|m.package==p.id){issues.push(format!("{}: no matching published assets",p.name));}}}
+    // Catalog-only editions may coexist with transferable packages. Missing assets
+    // for one edition must not invalidate valid mappings for another.
+    // Structural rule errors and overlapping mappings still fail closed.
     (mappings,issues)
 }
 #[cfg(test)]
 mod mapping_tests{
  use super::*;
  #[test]fn framework_mapping_excludes_installers(){let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"}],"distribution":[{"assetPattern":"hmgapi-*-update.zip","format":"framework-update","packages":["hmgapi"]}]}"#).unwrap().remove(0);let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:["hmgapi-1-update.zip","hmgapi-1-usb.zip","hmgapi-1-adb.zip","hmgapi-1-nemesis.zip"].iter().map(|n|Asset{name:n.to_string(),size:10,digest:None,browser_download_url:None}).collect()};let (m,e)=map_assets(&s,&[r]);assert!(e.is_empty());assert_eq!(m.len(),1);assert_eq!(m[0].asset,"hmgapi-1-update.zip");}
+ #[test]fn catalog_only_sibling_does_not_block_native_update(){
+  let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"},{"id":"hmgapi-nemesis","name":"HMG-API (NEMESIS)","internalId":"hmgapi"}],"distribution":[{"assetPattern":"hmgapi-*-update.zip","format":"framework-update","packages":["hmgapi"]}]}"#).unwrap().remove(0);
+  let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"hmgapi-1-update.zip".into(),size:10,digest:None,browser_download_url:None}]};
+  let d=classify(&s,vec![r]);assert_eq!(d.status,"mapping_pending");assert_eq!(d.mappings.len(),1);assert_eq!(d.mappings[0].package,"hmgapi");
+ }
+ #[test]fn excluded_release_is_not_mapped(){
+  let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A","excludedReleases":["v2"]}],"distribution":[{"assetPattern":"a-*.zip","format":"standalone","packages":["a"]}]}"#).unwrap().remove(0);
+  let releases:Vec<_>=["v1","v2"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"a-release.zip".into(),size:10,digest:None,browser_download_url:None}]}).collect();
+  let (m,e)=map_assets(&s,&releases);assert!(e.is_empty());assert_eq!(m.len(),1);assert_eq!(m[0].tag,"v1");
+ }
  #[test]fn wildcard(){assert!(glob("a-*.zip","a-1.zip"));assert!(!glob("a-*.zip","b-1.zip"));assert!(glob("a?.zip","a1.zip"));}
  #[test]fn paths(){for p in ["../a.zip","a/../b.zip","C:/a.zip","/a.zip","a\\b.zip","a//b.zip"]{assert!(!safe_member(p));}assert!(safe_member("nested/a.zip"));}
  #[test]fn declared_bundle(){

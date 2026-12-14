@@ -3,12 +3,12 @@ on:
   push:
     branches: ['**']
     paths:
-      - 'desktop/ui/**/*.js'
+      - 'desktop/ui/**'
       - 'desktop/tests/**'
       - '.github/workflows/frontend.yml'
   pull_request:
     paths:
-      - 'desktop/ui/**/*.js'
+      - 'desktop/ui/**'
       - 'desktop/tests/**'
       - '.github/workflows/frontend.yml'
   workflow_dispatch:
