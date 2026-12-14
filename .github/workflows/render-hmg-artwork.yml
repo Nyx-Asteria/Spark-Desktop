@@ -21,22 +21,22 @@ jobs:
           from PIL import Image
           from pathlib import Path
           p=Path('Repositories/Open-HMG/HMG-API/artwork')
-          for name,size in [('icon',(256,256)),('tile',(600,200))]:
+          for name,size in [('installer',(600,200))]:
               cairosvg.svg2png(url=str(p/(name+'.svg')),write_to=str(p/(name+'.png')))
               with Image.open(p/(name+'.png')) as im:
                   assert im.size==size
                   if name=='icon':
                       assert im.mode=='RGBA' and im.getpixel((0,0))[3]==0
                   else:
-                      im.convert('RGB').save(p/'tile.tmp.png')
-              if name=='tile':
-                  (p/'tile.tmp.png').replace(p/'tile.png')
+                      im.convert('RGB').save(p/(name+'.tmp.png'))
+              if name!='icon':
+                  (p/(name+'.tmp.png')).replace(p/(name+'.png'))
           PY
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Repositories/Open-HMG/HMG-API/artwork/icon.png Repositories/Open-HMG/HMG-API/artwork/tile.png
+          git add Repositories/Open-HMG/HMG-API/artwork/installer.png
           if ! git diff --cached --quiet; then
-            git commit -m "Render approved HMG-API 2.0 community artwork"
+            git commit -m "Render approved HMG-API installer tile"
             git push origin HEAD:Custom-Manifests
           fi
