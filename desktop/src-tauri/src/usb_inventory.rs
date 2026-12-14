@@ -17,7 +17,7 @@ pub struct Build{
  pub filename:String,pub id:String,pub version:String,pub sha256:String,pub locked:bool,
  #[serde(default)]pub provenance:Option<Provenance>,
 }
-#[derive(Debug,Serialize,Deserialize)]
+#[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct Manifest{pub schema_version:u32,pub builds:Vec<Build>}
 #[derive(Debug,Serialize)]
@@ -39,20 +39,59 @@ fn validate(m:&Manifest)->Result<(),String>{
   }
  }Ok(())
 }
-fn parse(bytes:&[u8])->Result<Manifest,String>{
+pub(crate) fn parse(bytes:&[u8])->Result<Manifest,String>{
  if bytes.len() as u64>MAX_BYTES{return Err("Inventory exceeds 1 MiB".into())}
  let m:Manifest=serde_json::from_slice(bytes).map_err(|e|format!("Invalid inventory: {e}"))?;validate(&m)?;Ok(m)
 }
+// Build the next inventory in memory. Existing records, including unknown
+// or unmatched claims, remain unchanged; never promote their lock state.
+pub(crate) fn append_verified(prior:Option<&[u8]>,additions:&[Build])->Result<Vec<u8>,String>{
+ let mut next=match prior{Some(bytes)=>parse(bytes)?,None=>Manifest{schema_version:1,builds:vec![]}};
+ for build in additions{
+  if next.builds.iter().any(|b|b.filename.eq_ignore_ascii_case(&build.filename)){return Err("Inventory record already exists; preserve it for review".into())}
+  next.builds.push(build.clone());
+ }
+ validate(&next)?;
+ let bytes=serde_json::to_vec_pretty(&next).map_err(|e|e.to_string())?;
+ if bytes.len() as u64>MAX_BYTES{return Err("Next inventory exceeds 1 MiB".into())}
+ Ok(bytes)
+}
+// Validate that proposed bytes are strictly an append of the transaction's
+// exact new package records, never a change to any existing lock/provenance.
+pub(crate) fn validate_transaction_inventory(r:&crate::transaction_journal::IntentRecord,p:&crate::transaction_journal::InventoryPayload)->Result<(),String>{
+ p.validate(r)?;
+ let old=match &p.previous{Some(b)=>parse(b)?,None=>Manifest{schema_version:1,builds:vec![]}};
+ let new=parse(&p.next)?;
+ if new.builds.len()!=old.builds.len()+r.entries.len(){return Err("Inventory count differs from transaction".into())}
+ for (a,b) in old.builds.iter().zip(&new.builds){
+  if serde_json::to_value(a).map_err(|e|e.to_string())?!=serde_json::to_value(b).map_err(|e|e.to_string())?{return Err("Existing inventory records changed".into())}
+ }
+ for e in &r.entries{
+  if !new.builds[old.builds.len()..].iter().any(|b|b.filename==e.filename&&b.id==e.package_id&&b.version==e.version&&b.sha256==e.sha256&&b.locked==e.locked){
+   return Err("New inventory record differs from exact transaction identity".into())
+  }
+ }
+ Ok(())
+}
 fn status(status:&str,message:impl Into<String>,manifest:Option<Manifest>)->MetadataStatus{MetadataStatus{status:status.into(),message:message.into(),manifest}}
-pub fn read(root:&Path)->MetadataStatus{
- let result=(||->Result<Option<Manifest>,String>{
+pub(crate) fn read_exact(root:&Path)->Result<Option<Vec<u8>>,String>{
   let mut matches=vec![];
   for e in fs::read_dir(root).map_err(|e|e.to_string())?{let e=e.map_err(|e|e.to_string())?;if e.file_name().to_string_lossy().eq_ignore_ascii_case(FILENAME){matches.push(e)}}
   if matches.is_empty(){return Ok(None)}if matches.len()!=1{return Err("Ambiguous inventory filename".into())}
-  let e=matches.pop().unwrap();let kind=e.file_type().map_err(|e|e.to_string())?;
-  if !kind.is_file()||kind.is_symlink(){return Err("Inventory is not a regular file".into())}
-  let mut b=vec![];fs::File::open(e.path()).map_err(|e|e.to_string())?.take(MAX_BYTES+1).read_to_end(&mut b).map_err(|e|e.to_string())?;parse(&b).map(Some)
- })();
+  let e=matches.pop().unwrap();let meta=fs::symlink_metadata(e.path()).map_err(|e|e.to_string())?;
+  if !meta.is_file()||meta.file_type().is_symlink(){return Err("Inventory is not a regular file".into())}
+  #[cfg(windows)]{use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return Err("Inventory is a reparse point".into())}}
+  if meta.len()>MAX_BYTES{return Err("Inventory exceeds 1 MiB".into())}
+  let mut b=vec![];fs::File::open(e.path()).map_err(|e|e.to_string())?.take(MAX_BYTES+1).read_to_end(&mut b).map_err(|e|e.to_string())?;
+  if b.len() as u64!=meta.len(){return Err("Inventory changed during read".into())}
+  parse(&b)?;Ok(Some(b))
+}
+pub(crate) fn status_from_bytes(bytes:Option<&[u8]>)->MetadataStatus{
+ let result=bytes.map(parse).transpose();
+ match result{Ok(Some(m))=>status("present","Portable metadata parsed; origin claims are not authenticated.",Some(m)),Ok(None)=>status("missing","No portable metadata; existing builds have unknown lock state.",None),Err(e)=>status("invalid",format!("Inventory unavailable: {e}. Do not authorize destructive changes."),None)}
+}
+pub fn read(root:&Path)->MetadataStatus{
+ let result=read_exact(root).and_then(|bytes|bytes.as_deref().map(parse).transpose());
  match result{Ok(Some(m))=>status("present","Portable metadata parsed; origin claims are not authenticated.",Some(m)),Ok(None)=>status("missing","No portable metadata; existing builds have unknown lock state.",None),Err(e)=>status("invalid",format!("Inventory unavailable: {e}. Do not authorize destructive changes."),None)}
 }
 #[derive(Debug,Serialize)]
@@ -75,5 +114,18 @@ mod tests{
  #[test]fn corrupt_metadata_preserved(){let d=tempfile::tempdir().unwrap();let p=d.path().join(FILENAME);fs::write(&p,b"invalid").unwrap();assert_eq!(read(d.path()).status,"invalid");assert_eq!(fs::read(p).unwrap(),b"invalid");}
  #[test]fn duplicate_case_rejected(){let mut m=fixture();let mut b=m.builds[0].clone();b.filename="EXAMPLE.ZIP".into();m.builds.push(b);assert!(validate(&m).is_err());}
  #[test]fn traversal_rejected(){let mut m=fixture();m.builds[0].filename="../example.zip".into();assert!(validate(&m).is_err());}
+ #[test]fn append_preserves_prior(){
+  let prior=serde_json::to_vec(&fixture()).unwrap();let mut new=fixture().builds.remove(0);
+  new.filename="other.zip".into();new.id="other".into();new.locked=false;
+  let bytes=append_verified(Some(&prior),&[new]).unwrap();let m=parse(&bytes).unwrap();
+  assert_eq!(m.builds.len(),2);assert!(m.builds[0].locked);assert!(!m.builds[1].locked);
+  assert_eq!(serde_json::to_value(&m.builds[0]).unwrap(),serde_json::to_value(&fixture().builds[0]).unwrap());
+ }
+ #[test]fn append_refuses_collision_or_corruption(){
+  let m=fixture();let prior=serde_json::to_vec(&m).unwrap();
+  assert!(append_verified(Some(&prior),&m.builds).is_err());
+  assert!(append_verified(Some(b"invalid"),&m.builds).is_err());
+  assert!(append_verified(None,&m.builds).is_ok());
+ }
  #[test]fn roundtrip(){let m=fixture();assert!(parse(&serde_json::to_vec(&m).unwrap()).is_ok());}
 }
