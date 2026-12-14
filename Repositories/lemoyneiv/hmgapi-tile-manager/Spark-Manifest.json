@@ -8,10 +8,55 @@
       "name": "Home Screen Tile Manager",
       "author": "lemoyneiv",
       "description": "Hide apps and mod shortcuts you don't wanna see!",
-      "longDescription": "Customize the Gen5W home screen and menu editor without modifying system files.\n\n- Hide factory apps and mod shortcuts, then restore them to their saved positions.\n- Keep intentional empty spaces or collapse gaps on demand.\n- Open the native Edit Home Icons screen to rearrange tiles.\n- Preserve layouts for individual driver profiles.\n\nRequires HMG-API 1.0.0 or newer and mapped launcher/menu-editor hooks.",
-      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/lemoyneiv/hmgapi-tile-manager/artwork/icon.png",
-      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/lemoyneiv/hmgapi-tile-manager/artwork/tile.png",
-      "previews": []
+      "longDescription": "Customize the Gen5W home screen and menu editor without modifying system files.\n\n- Hide factory apps and mod shortcuts, then restore them to their saved positions.\n- Keep intentional empty spaces or collapse gaps on demand.\n- Open the native Edit Home Icons screen to rearrange tiles.\n- Preserve layouts for individual driver profiles.\n\nRequires HMG-API 1.0.0 or newer and mapped launcher/menu-editor hooks.\n\nNEMESIS downloads are installation wrappers for the HMG-API mod, not an independent NEMESIS edition. Diagnostics are collected through HMG-API.",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-tile-manager/artwork/icon.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-tile-manager/artwork/tile.png",
+      "previews": [],
+      "categories": [
+        "lemoyneiv",
+        "hmg-api",
+        "customization"
+      ],
+      "tags": [
+        "Home Screen",
+        "Launcher",
+        "Tiles",
+        "Apps",
+        "Profiles"
+      ],
+      "license": "AGPL-3.0",
+      "lifecycle": {
+        "status": "active"
+      },
+      "compatibleFrameworks": [
+        {
+          "id": "hmgapi",
+          "version": ">=1.0.0"
+        }
+      ],
+      "requiredEquipment": [
+        "Compatible HMG-API launcher and menu-editor hooks"
+      ],
+      "documentation": [
+        {
+          "label": "Official documentation",
+          "url": "https://github.com/lemoyneiv/hmgapi-tile-manager#readme"
+        },
+        {
+          "label": "Release downloads",
+          "url": "https://github.com/lemoyneiv/hmgapi-tile-manager/releases"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/lemoyneiv/hmgapi-tile-manager/issues"
+        }
+      ],
+      "installationWarnings": [
+        "Requires HMG-API and compatible launcher/menu-editor hooks, including when installed through a NEMESIS wrapper.",
+        "Use the built-in restore controls to recover hidden tiles; take care when hiding management applications."
+      ]
     }
   ],
   "distribution": [
@@ -175,5 +220,7 @@
         }
       ]
     }
-  ]
+  ],
+  "manifestVersion": 2,
+  "maintainer": "Nyx-Asteria"
 }
