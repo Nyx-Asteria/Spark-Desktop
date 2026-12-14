@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "manifestVersion": 2,
+  "repository": "https://github.com/xwtk/hmg_nemesis",
+  "maintainer": "Nyx-Asteria",
+  "packages": [
+    {
+      "id": "nemesis",
+      "name": "NEMESIS",
+      "author": "xwtk",
+      "description": "A package manager and modification framework for compatible Hyundai, Kia and Genesis infotainment systems.",
+      "longDescription": "**NEMESIS** provides package management, LivePatch, service management and an on-device package store for compatible head units.\n\n### Features\n- Install, update and remove packages from USB or the online store.\n- Manage compatible runtime modifications through LivePatch.\n- Configure services, shortcuts and diagnostic logging.\n\n[Official repository](https://github.com/xwtk/hmg_nemesis) · [Package Store](https://xwtk.cloud/services/nemesis#package-store)",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/xwtk/hmg_nemesis/artwork/icon.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/xwtk/hmg_nemesis/artwork/tile.png",
+      "categories": [
+        "xwtk",
+        "nemesis",
+        "package-manager"
+      ],
+      "license": "AGPL-3.0",
+      "lifecycle": {
+        "status": "active"
+      },
+      "documentation": [
+        {
+          "label": "Official documentation and installation guide",
+          "url": "https://github.com/xwtk/hmg_nemesis#installation-guidance"
+        },
+        {
+          "label": "Package documentation",
+          "url": "https://github.com/xwtk/hmg_nemesis/blob/v1.17.3/05-Packages.md"
+        },
+        {
+          "label": "Release downloads",
+          "url": "https://github.com/xwtk/hmg_nemesis/releases"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/xwtk/hmg_nemesis/issues"
+        },
+        {
+          "label": "Support development",
+          "url": "https://github.com/sponsors/xwtk"
+        }
+      ],
+      "installationWarnings": [
+        "Follow the publisher's compatibility and migration guidance before installing.",
+        "Version 1.17.1 was withdrawn by the publisher due to a critical installation issue. Do not use it.",
+        "HMG-API 2.0 is intended to operate separately from NEMESIS. Older HMG-API installations require release-specific compatibility checks."
+      ],
+      "logs": [
+        {
+          "id": "nemesis-core",
+          "name": "NEMESIS",
+          "files": [
+            {
+              "id": "core",
+              "directory": "NEMESIS-logs",
+              "pattern": "nemesis.log",
+              "type": "diagnostic",
+              "name": "NEMESIS log"
+            },
+            {
+              "id": "temporary",
+              "directory": "NEMESIS-logs",
+              "pattern": "nemesis.log.tmp",
+              "type": "diagnostic",
+              "name": "Temporary NEMESIS log"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "distribution": [],
+  "framework": {
+    "id": "nemesis",
+    "package": "nemesis",
+    "hasUsbInstaller": true,
+    "usbLayout": {
+      "packageDirectory": "packages",
+      "updateDirectory": ""
+    }
+  },
+  "installers": [
+    {
+      "id": "usb-update",
+      "name": "USB Update",
+      "assetPattern": "nemesis-usb-update-package.7z",
+      "archiveFormat": "7z",
+      "extraction": [
+        {
+          "from": "",
+          "to": ""
+        }
+      ],
+      "mediaLayout": {
+        "filesystem": "exfat"
+      },
+      "artwork": {
+        "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/xwtk/hmg_nemesis/artwork/icon.png",
+        "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/xwtk/hmg_nemesis/artwork/installer.png"
+      },
+      "warnings": [
+        "Keep the vehicle parked and follow the selected release's official instructions.",
+        "Do not interrupt an installation in progress."
+      ],
+      "instructions": "## Install NEMESIS — USB Update\n\nUse the prepared USB stick and keep the vehicle parked.\n\n1. Insert the stick into the head unit USB port. Wait up to 15 seconds; an unsupported-files message may appear.\n2. Remove the stick and restart the head unit using its documented reset control.\n3. Wait until boot completes. An Updating screen may briefly appear. Wait until the disclaimer buttons are available, then proceed to the home screen.\n4. Leave the head unit idle until the NEMESIS installation interface appears.\n5. Follow the on-screen installation instructions without interrupting the installation.\n\nIf you close the installer accidentally, the publisher documents that it appears again at boot. Select Decline to cancel and restore the system as described in the official guide.\n\n[Publisher installation guidance](https://github.com/xwtk/hmg_nemesis#installation-guidance)"
+    },
+    {
+      "id": "dsp-ota",
+      "name": "DSP OTA",
+      "assetPattern": "ota_package.tar",
+      "operation": "copy",
+      "copyTo": "ota_package.tar",
+      "mediaLayout": {
+        "filesystem": "exfat"
+      },
+      "artwork": {
+        "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/xwtk/hmg_nemesis/artwork/icon.png",
+        "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/xwtk/hmg_nemesis/artwork/installer.png"
+      },
+      "warnings": [
+        "Keep the vehicle parked. This method requires access to the publisher-supported DSP update interface.",
+        "Do not interrupt an installation in progress."
+      ],
+      "instructions": "## Install NEMESIS — DSP OTA\n\nUse the prepared USB stick. The TAR archive must remain intact at the USB root.\n\nFollow Option 1 in the [publisher's official installation guide](https://github.com/xwtk/hmg_nemesis#installation-guidance) for the supported DSP update interface and wait for installation and restart to complete."
+    }
+  ],
+  "frameworkUpdates": [
+    {
+      "assetPattern": "nemesis-update-*.zip",
+      "package": "nemesis",
+      "companionAssets": [
+        "NEMESIS.data"
+      ]
+    }
+  ]
+}
