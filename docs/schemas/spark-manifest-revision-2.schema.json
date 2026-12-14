@@ -989,6 +989,19 @@
           },
           "minItems": 1,
           "maxItems": 256
+        },
+        "mediaLayout": {
+          "type": "object",
+          "properties": {
+            "filesystem": {
+              "const": "exfat"
+            },
+            "partitionTable": {
+              "const": "mbr"
+            }
+          },
+          "minProperties": 1,
+          "additionalProperties": false
         }
       },
       "required": [
