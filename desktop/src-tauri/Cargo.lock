@@ -3624,6 +3624,7 @@ dependencies = [
  "arboard",
  "base64 0.22.1",
  "ed25519-dalek",
+ "gtk",
  "image",
  "libc",
  "reqwest 0.12.28",
