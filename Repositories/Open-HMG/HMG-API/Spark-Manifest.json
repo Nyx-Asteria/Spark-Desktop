@@ -42,6 +42,11 @@
         "Available mod features depend on the installed hook map and vehicle configuration.",
         "A head-unit firmware update removes HMG-API system files; follow the publisher's reinstall guidance.",
         "HMG-API 1.1.0 is the last release checked with NEMESIS 1.17.1. HMG-API 2.0 separates from NEMESIS; follow the publisher's migration guidance before changing either installation."
+      ],
+      "categories": [
+        "open-hmg",
+        "hmg-api",
+        "package-manager"
       ]
     }
   ],
