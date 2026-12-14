@@ -1164,7 +1164,8 @@
           "const": 1
         },
         "manifestVersion": {
-          "const": 2
+          "type": "integer",
+          "minimum": 1
         },
         "repository": {
           "$ref": "#/$defs/repository"
@@ -1254,7 +1255,8 @@
           "const": 1
         },
         "manifestVersion": {
-          "const": 2
+          "type": "integer",
+          "minimum": 1
         },
         "kind": {
           "const": "spark-repositories"

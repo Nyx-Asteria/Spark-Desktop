@@ -118,7 +118,7 @@ fn parse_manifest(bytes:&[u8])->Result<Manifest,String>{
     normalize_artwork(&mut raw);
     let m:Manifest=serde_json::from_value(raw).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     if m.schema_version!=1 || m.packages.is_empty() || m.packages.len()>256 {return Err("Unsupported manifest schema or package count".into())}
-    if let Some(revision)=m.extra.get("manifestVersion"){if revision.as_u64()!=Some(2){return Err("Unsupported manifest feature revision".into())}}
+    if let Some(revision)=m.extra.get("manifestVersion"){if !revision.as_u64().is_some_and(|v|v>=1){return Err("Invalid manifest feature revision".into())}}
     let mut ids=HashSet::new();
     for p in &m.packages {
         if p.requires.len()>256||p.conflicts.len()>256||!p.requires.iter().chain(&p.conflicts).all(Relation::validate){return Err(format!("Invalid dependency or conflict declaration for {}",p.id))}
@@ -1128,6 +1128,20 @@ mod revision_metadata_tests {
     }
    }
   }
+ }
+ #[test]fn feature_revisions_are_additive_but_wire_schema_is_a_boundary(){
+  for revision in [1,2,3,100]{
+   let data=serde_json::json!({"schemaVersion":1,"manifestVersion":revision,"repository":"https://github.com/example/test","packages":[{"id":"a","name":"A","futureMetadata":{"example":true}}]});
+   let source=decode_import(&serde_json::to_vec(&data).unwrap()).unwrap().remove(0);
+   let exported=serde_json::to_value(manifest_for(&source)).unwrap();
+   assert_eq!(exported["manifestVersion"],revision);
+   assert_eq!(exported["packages"][0]["futureMetadata"]["example"],true);
+  }
+  for revision in [serde_json::json!(0),serde_json::json!("3"),serde_json::json!(-1),serde_json::json!(null)]{
+   let data=serde_json::json!({"schemaVersion":1,"manifestVersion":revision,"packages":[{"id":"a","name":"A"}]});
+   assert!(parse_manifest(&serde_json::to_vec(&data).unwrap()).is_err());
+  }
+  assert!(parse_manifest(br#"{"schemaVersion":2,"manifestVersion":3,"packages":[{"id":"a","name":"A"}]}"#).is_err());
  }
  #[test]fn opaque_metadata_is_not_local_source_state(){
   let data=br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/example/test","enabled":true,"key":"different/repo","packages":[{"id":"a","name":"A","futureMetadata":{"example":true}}]}"#;

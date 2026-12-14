@@ -85,3 +85,6 @@ The user explicitly requires SPARK 1.0 and earlier clients to read newer manifes
 - Defaults and overrides need deterministic precedence; version-specific metadata must match the selected release. Preserve unknown fields when editing/exporting in 1.1 where practical.
 - Existing v1 relationships, replaces, artwork, distribution formats and repository catalogs remain supported. Prefer extending existing structures over duplicating fields.
 - Phase 2 finalizes field definitions, compatibility contract, JSON Schema, examples, parser/storage and validation. Features integrate alongside dependent phases; Phase 7 completes anything outstanding. Do not claim implementation just because the scope is approved.
+
+## Long-term evolution policy
+Feature scope can anticipate future applications or features that may never ship. Recognizing or retaining a field does not require implementing its behavior in SPARK 1.1. Nearly all fields are optional; adding a bare repository URL continues to generate a basic manifest/listing. Feature revisions are additive and must not be rejected solely for being newer. Reserve schemaVersion increments for genuinely incompatible wire changes. Known fields keep their semantics within a wire schema; unknown fields remain inert and should survive roundtrips where practical.

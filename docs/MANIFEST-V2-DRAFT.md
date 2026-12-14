@@ -4,7 +4,7 @@ Status: proposed field definitions for the approved scope. Not yet implemented. 
 
 ## Compatibility and identity
 
-Keep `schemaVersion: 1` in individual manifests and aggregate catalogs. Add optional integer `manifestVersion: 2` to each revised individual manifest; absent means revision 1. The aggregate keeps its existing kind and repository array; its optional manifestVersion describes the catalog envelope, not a substitute for the inner revisions. Existing required id/name/package array and legacy field types remain unchanged. A revised client must accept legacy manifests and preserve unknown fields through supported edits. An old client can import the legacy projection but ignores additions, cannot enforce new metadata, and can discard it when exporting. Unknown future revisions may be browsed through their legacy projection but must not enable unrecognized distribution actions.
+Keep `schemaVersion: 1` in individual manifests and aggregate catalogs. Add optional integer `manifestVersion: 2` to each revised individual manifest; absent means revision 1. The aggregate keeps its existing kind and repository array; its optional manifestVersion describes the catalog envelope, not a substitute for the inner revisions. Existing required id/name/package array and legacy field types remain unchanged. A revised client must accept legacy manifests and preserve unknown fields through supported edits. An old client can import the legacy projection but ignores additions, cannot enforce new metadata, and can discard it when exporting. Future positive integer feature revisions remain readable: consume supported fields, preserve unknown fields and never activate unrecognized distribution actions. Increment schemaVersion only for intentionally incompatible changes. Feature revisions do not themselves gate access. Almost all metadata is optional; a pasted repository URL without a publisher manifest continues to generate a basic listing.
 
 Catalog identity is canonical repository URL + package id. Internal ID remains archive identity. Framework id is a compatibility family, not a repository identity; installer selection always uses repository + installer id + exact release tag + asset. Forks can share framework identity or declare inheritance. Multiple repositories with the same name and internal ID must remain distinct.
 
@@ -12,7 +12,7 @@ Catalog identity is canonical repository URL + package id. Internal ID remains a
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| manifestVersion | integer 2 | Feature revision; not a replacement for schemaVersion. |
+| manifestVersion | positive integer | Additive feature revision; 2 identifies this specification. Absent means 1. |
 | maintainer | string | Manifest maintainer distinct from package author. |
 | defaults | object | Shared package metadata (allowed keys listed below). |
 | framework | object | Framework definition for a package manager repository. |
