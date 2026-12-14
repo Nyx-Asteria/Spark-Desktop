@@ -5,17 +5,16 @@
     {
       "id": "hmgapi-comfort",
       "internalId": "hmgapi-comfort",
-      "name": "HMG-API Comfort & Startup",
+      "name": "Comfort & Startup (HMG-API)",
       "author": "lemoyneiv",
       "description": "Automate seat heating, ventilation, steering wheel heating and startup notice dismissal!",
-      "longDescription": "Configure automatic seat heating, ventilation and steering wheel heating with adjustable temperature thresholds, passenger detection and support for equipped vehicle features. Startup notice dismissal is intended for parked startup. Versions 1.2.0 and newer in the reviewed release series support standalone NEMESIS as well as HMG-API. Older NEMESIS wrappers require HMG-API. SPARK currently maps the HMG-API archives only; standalone NEMESIS transfer support is pending.",
-      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon.png",
-      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile.png",
+      "longDescription": "Automatic seat heating, ventilation and steering wheel heating with adjustable thresholds, passenger detection and support for equipped vehicle features. Includes parked startup notice dismissal. This edition uses the signed HMG-API mod archive.",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon-hmgapi.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile-hmgapi.png",
       "previews": [],
       "categories": [
         "lemoyneiv",
         "hmg-api",
-        "nemesis",
         "comfort"
       ],
       "tags": [
@@ -34,7 +33,57 @@
         {
           "id": "hmgapi",
           "version": ">=1.0.0"
+        }
+      ],
+      "documentation": [
+        {
+          "label": "Official documentation",
+          "url": "https://github.com/lemoyneiv/hmgapi-comfort#readme"
         },
+        {
+          "label": "Release downloads",
+          "url": "https://github.com/lemoyneiv/hmgapi-comfort/releases"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/lemoyneiv/hmgapi-comfort/issues"
+        }
+      ],
+      "installationWarnings": [
+        "Comfort automation requires the corresponding factory equipment.",
+        "Keep the vehicle parked during setup."
+      ]
+    },
+    {
+      "id": "comfort.gen5w",
+      "internalId": "comfort.gen5w",
+      "name": "Comfort & Startup (NEMESIS)",
+      "author": "lemoyneiv",
+      "description": "Automate seat heating, ventilation, steering wheel heating and startup notice dismissal!",
+      "longDescription": "Standalone NEMESIS edition of Comfort & Startup, introduced in 1.2.0. Automates equipped seat heating, ventilation and steering wheel heating using adjustable thresholds and passenger detection. Does not require HMG-API. SPARK transfer support for native NEMESIS packages is pending.",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/icon-nemesis.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-comfort/artwork/tile-nemesis.png",
+      "previews": [],
+      "categories": [
+        "lemoyneiv",
+        "nemesis",
+        "comfort"
+      ],
+      "tags": [
+        "Climate",
+        "Heated Seats",
+        "Ventilated Seats",
+        "Heated Steering Wheel",
+        "Startup",
+        "Automation"
+      ],
+      "license": "AGPL-3.0",
+      "lifecycle": {
+        "status": "active"
+      },
+      "compatibleFrameworks": [
         {
           "id": "nemesis",
           "version": ">=1.16.0 <1.17.0 || >=1.17.2"
@@ -57,101 +106,17 @@
         }
       ],
       "installationWarnings": [
-        "Seat and steering wheel automation requires the corresponding factory equipment; unsupported features are not available.",
-        "Standalone NEMESIS support starts with 1.2.0 and requires a supported NEMESIS version. SPARK currently maps only the HMG-API archive.",
-        "Keep the vehicle parked during setup."
+        "Requires Comfort 1.2.0 or newer and a supported NEMESIS release.",
+        "Native NEMESIS package installation through SPARK is not yet implemented.",
+        "Comfort automation requires the corresponding factory equipment."
       ],
-      "releaseOverrides": [
-        {
-          "tag": "v1.1.11",
-          "fields": {
-            "compatibleFrameworks": [
-              {
-                "id": "hmgapi",
-                "version": ">=1.0.0"
-              }
-            ],
-            "installationWarnings": [
-              "Seat and steering wheel automation requires the corresponding factory equipment.",
-              "This release requires HMG-API, including when installed through a legacy NEMESIS wrapper."
-            ]
-          }
-        },
-        {
-          "tag": "v1.1.10",
-          "fields": {
-            "compatibleFrameworks": [
-              {
-                "id": "hmgapi",
-                "version": ">=1.0.0"
-              }
-            ],
-            "installationWarnings": [
-              "Seat and steering wheel automation requires the corresponding factory equipment.",
-              "This release requires HMG-API, including when installed through a legacy NEMESIS wrapper."
-            ]
-          }
-        },
-        {
-          "tag": "v1.1.9",
-          "fields": {
-            "compatibleFrameworks": [
-              {
-                "id": "hmgapi",
-                "version": ">=1.0.0"
-              }
-            ],
-            "installationWarnings": [
-              "Seat and steering wheel automation requires the corresponding factory equipment.",
-              "This release requires HMG-API, including when installed through a legacy NEMESIS wrapper."
-            ]
-          }
-        },
-        {
-          "tag": "v1.1.8",
-          "fields": {
-            "compatibleFrameworks": [
-              {
-                "id": "hmgapi",
-                "version": ">=1.0.0"
-              }
-            ],
-            "installationWarnings": [
-              "Seat and steering wheel automation requires the corresponding factory equipment.",
-              "This release requires HMG-API, including when installed through a legacy NEMESIS wrapper."
-            ]
-          }
-        },
-        {
-          "tag": "v1.1.7",
-          "fields": {
-            "compatibleFrameworks": [
-              {
-                "id": "hmgapi",
-                "version": ">=1.0.0"
-              }
-            ],
-            "installationWarnings": [
-              "Seat and steering wheel automation requires the corresponding factory equipment.",
-              "This release requires HMG-API, including when installed through a legacy NEMESIS wrapper."
-            ]
-          }
-        },
-        {
-          "tag": "v1.1.1",
-          "fields": {
-            "compatibleFrameworks": [
-              {
-                "id": "hmgapi",
-                "version": ">=1.0.0"
-              }
-            ],
-            "installationWarnings": [
-              "Seat and steering wheel automation requires the corresponding factory equipment.",
-              "This release requires HMG-API, including when installed through a legacy NEMESIS wrapper."
-            ]
-          }
-        }
+      "excludedReleases": [
+        "v1.1.11",
+        "v1.1.10",
+        "v1.1.9",
+        "v1.1.8",
+        "v1.1.7",
+        "v1.1.1"
       ]
     }
   ],

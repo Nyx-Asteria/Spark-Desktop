@@ -1,0 +1,49 @@
+name: Render Comfort framework editions
+on:
+  push:
+    branches: [Custom-Manifests]
+    paths:
+      - '.github/workflows/render-comfort-editions.yml'
+      - 'Repositories/lemoyneiv/hmgapi-comfort/artwork/icon.png'
+      - 'Repositories/lemoyneiv/hmgapi-comfort/artwork/tile.png'
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil fonts-liberation
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          from pathlib import Path
+          p=Path('Repositories/lemoyneiv/hmgapi-comfort/artwork')
+          for key,label,source in [('hmgapi','HMG-API','Open-HMG/HMG-API'),('nemesis','NEMESIS','xwtk/hmg_nemesis')]:
+              emblem=Image.open(Path('Repositories')/source/'artwork/icon.png').convert('RGBA')
+              emblem.thumbnail((84,84),Image.Resampling.LANCZOS)
+              icon=Image.open(p/'icon.png').convert('RGBA')
+              assert icon.size==(256,256)
+              icon.alpha_composite(emblem,(256-emblem.width-4,256-emblem.height-4))
+              icon.save(p/('icon-'+key+'.png'))
+              tile=Image.open(p/'tile.png').convert('RGBA')
+              assert tile.size==(600,200)
+              font=ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',18)
+              draw=ImageDraw.Draw(tile)
+              width=int(draw.textlength(label,font=font))+64
+              draw.rounded_rectangle((600-width-10,150,590,190),radius=6,fill=(25,25,25,235))
+              small=emblem.copy();small.thumbnail((32,32),Image.Resampling.LANCZOS)
+              tile.alpha_composite(small,(600-width-4,154))
+              draw.text((600-width+34,170),label,font=font,fill='white',anchor='lm')
+              tile.save(p/('tile-'+key+'.png'))
+          PY
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Repositories/lemoyneiv/hmgapi-comfort/artwork/*-hmgapi.png Repositories/lemoyneiv/hmgapi-comfort/artwork/*-nemesis.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Render Comfort framework edition artwork"
+            git push origin HEAD:Custom-Manifests
+          fi
