@@ -312,6 +312,63 @@
       "tags": [
         "Package Manager"
       ]
+    },
+    {
+      "id": "hmgapi-nemesis",
+      "name": "HMG-API (NEMESIS)",
+      "author": "Open-HMG",
+      "description": "The essential modding framework for Hyundai, Kia and Genesis Gen5W head units.",
+      "longDescription": "Legacy HMG-API framework installed and updated as a NEMESIS package. Only published HMG-API releases below 2.0 with a matching native NEMESIS package are eligible. This is the same HMG-API runtime, not a separate mod framework. SPARK native NEMESIS transfer support is pending.",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/HMG-API/artwork/icon.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/HMG-API/artwork/tile.png",
+      "license": "AGPL-3.0",
+      "lifecycle": {
+        "status": "active"
+      },
+      "documentation": [
+        {
+          "label": "Official documentation",
+          "url": "https://github.com/Open-HMG/HMG-API/wiki"
+        },
+        {
+          "label": "Installing HMG-API",
+          "url": "https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API"
+        },
+        {
+          "label": "Release downloads",
+          "url": "https://github.com/Open-HMG/HMG-API/releases"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/Open-HMG/HMG-API/issues/new/choose"
+        },
+        {
+          "label": "Support the developers",
+          "url": "https://github.com/Open-HMG/HMG-API/wiki/Support"
+        }
+      ],
+      "installationWarnings": [
+        "HMG-API 2.0 and newer are not eligible for this installation route.",
+        "Use the standalone NEMESIS package archive with a NEMESIS USB descriptor; do not treat the multi-package USB bundle as a single package.",
+        "Check the selected archive's NEMESIS dependencies before installation. Native NEMESIS transfers through SPARK are pending."
+      ],
+      "categories": [
+        "open-hmg",
+        "nemesis",
+        "package-manager"
+      ],
+      "tags": [
+        "Package Manager"
+      ],
+      "internalId": "hmgapi",
+      "compatibleFrameworks": [
+        {
+          "id": "nemesis",
+          "version": ">=1.16.0"
+        }
+      ]
     }
   ],
   "distribution": [
