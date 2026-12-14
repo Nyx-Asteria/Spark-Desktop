@@ -1,0 +1,27 @@
+name: Windows packaging validation
+# Manual only; do not generate a physical candidate on ordinary development pushes.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve dependencies
+        run: cargo generate-lockfile --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Package portable distribution
+        shell: pwsh
+        run: ./desktop/scripts/package-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/spark-packaging-validation"
+      - name: Verify checksums
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'spark-packaging-validation'
+          foreach ($line in Get-Content (Join-Path $dir 'SHA256SUMS.txt')) {
+            $hash, $name = $line -split '  ', 2
+            if ((Get-FileHash (Join-Path $dir $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "Checksum mismatch: $name" }
+          }
+      # Intentionally no upload, signing or release publication.

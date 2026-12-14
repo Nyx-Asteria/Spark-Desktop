@@ -1,5 +1,17 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 3 portable build validation (2026-12-13)
+Added explicit x64 MSVC target and PE structural/GUI subsystem checks before packaging. Native CI now includes build.rs, Tauri config and icon trigger paths plus marked portable distribution regression. No release packaging run dispatched. Native CI pending. Actual RC artifact signing and runtime metadata/data preservation remain acceptance gates. No user commands needed.
+
+## RC1 — Phase 3 portable-first scope (2026-12-13)
+Owner questioned need for installer; prioritizing portable Windows x64 for 1.0 rather than second update mechanism. Package script defaults to portable only; optional -IncludeInstaller preserves unvalidated NSIS scaffold, manual validation workflow no longer installs Tauri CLI. Roadmap/docs updated; installer delivery and updater deferred pending demand, not marked complete. Actual release-mode packaging and production signed GUI acceptance pending. Scarlet is Windows 11 main home PC/media and Gitea server; prefer Emerald Windows VM for risky tests. No commands needed, no build dispatched.
+
+## RC1 — Phase 3 separate Windows packaging automation (2026-12-13)
+Prior build.rs-only commit did not trigger native CI (path filters). Added PowerShell explicit packaging script and manual-only validation workflow, separate portable/installed target roots and markers, canonical names/checksums, no upload/signing/release. Not dispatched: owner requested no premature physical builds. CLI/NSIS validation pending. Owner hardware: Emerald work PC Debian Forky, i7 10th gen/64GB DDR4/2080 Super; Windows VM previously used. Raven Asus Debian Forky; Scarlet AMD 9900X/9070 XT/32GB DDR5; Ivory M1 Mac mini base. No commands required yet. Next installed update integration.
+
+## RC1 — Phase 3 Windows distribution foundation (2026-12-13)
+Native 49113724379 passed; Phase 2 portable implementation complete, production GUI/signing acceptance still pending. Phase 3 adds target-validated compile-time distribution marker enforcement in build.rs, separate NSIS overlay (per-user, publisher Nyx-Asteria, canonical icon), Windows distribution design and updated roadmap. Base bundle remains disabled; no installer built. Next isolated packaging workflow, installed update handoff, metadata/shortcuts/uninstall and data retention tests. No RC release/build.
+
 ## RC1 — Phase 2 helper authorization hardening (2026-12-13)
 Native 49111755739 passed, including signed isolated Windows success and rollback lifecycle. Added OS parent PID verification, restricted duplicate handle (do not close untrusted raw handle), canonical direct-child fixed local-data stage scope, bounded 75s private helper preauthorization watchdog, stable channel enforcement. Watchdog may leave evidence; no GUI termination. Cooperative same-user checks, not security sandbox. Native CI pending. Production-marked GUI dispatch and secret-backed signing deferred to packaging/physical acceptance, no release/build.
 
