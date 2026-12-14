@@ -11,7 +11,8 @@ const wrap={classList:{contains:()=>true},setAttribute(k,v){this[k]=v;}},button=
 ctx.apply(button,true);assert.equal(button.disabled,true);assert.equal(wrap.title,"Pinned release unavailable");
 ctx.apply(button,false);assert.equal(button.disabled,false);assert.equal(wrap.title,"");
 ctx.usbVolumes=[];ctx.apply(button,false);assert.equal(button.disabled,true);assert.equal(wrap.title,"Insert a USB to install");
-console.log("Static UI contract and shared install availability passed");
+const collect={};for(const missing of [false,true])for(const blocked of [false,true])for(const usbBusy of [false,true])for(const lock of [false,true])for(const collectionBlocked of [false,true]){ctx.usbVolumes=missing?[]:[{}];ctx.usbBusy=usbBusy;ctx.usbLockTask=lock?{}:null;ctx.apply(button,blocked,collect,collectionBlocked);assert.equal(button.disabled,missing||blocked||usbBusy||lock);assert.equal(collect.disabled,blocked||usbBusy||lock||collectionBlocked);}
+console.log("Static UI contract and shared install availability passed (32 paired states)");
 
 assert(!app.includes("usb_install_enabled"),"Normal installation must not depend on a launch gate");
 assert(app.includes('invoke("prepare_usb_recovery"'),"Normal installation prepares a durable transaction");
@@ -34,3 +35,20 @@ assert(normal.includes("locked_review_token")&&normal.includes("lockedOverride")
 assert(normal.includes("skipped_locked")&&normal.includes("skipNotice"),"Skipped updates remain visible");
 
 assert(normal.includes('const completedRequests=requests.filter')&&normal.includes('for(const r of completedRequests)'),"Skipped requests must stay selected for retry");
+
+// Actual collection eligibility helper: unreleased, stale pin, disabled source and mapping failures.
+{
+ const from=app.indexOf("function collectionAdditionReason("),to=app.indexOf("function updateSelectionToolbar(",from);
+ const pkg={id:"mod",name:"Mod"},source={key:"owner/repo",enabled:true,packages:[pkg],history:[]};
+ const ctx=vm.createContext({sources:[source],packageReleaseHistory:s=>s.history});
+ vm.runInContext(app.slice(from,to)+"\\nthis.reason=collectionAdditionReason;this.issue=collectionAdditionIssue;".replace("\\n","\n"),ctx);
+ const member={repository:source.key,packageId:pkg.id,tag:null};
+ assert.match(ctx.issue([member]),/No installable published release/);
+ source.history=[{tag_name:"v1",prerelease:true}];assert.equal(ctx.issue([member]),"");
+ assert.match(ctx.issue([member,{...member,tag:"v0"}]),/Selected release unavailable/);
+ source.discovery={status:"mapping_error"};assert.match(ctx.issue([member]),/Refresh or correct/);
+ source.discovery=null;source.enabled=false;assert.match(ctx.issue([member]),/unavailable/);
+ source.enabled=true;assert.equal(ctx.issue([member]),"");
+ assert.match(ctx.issue([{...member,packageId:"missing"}]),/unavailable/);
+ console.log("Collection addition release eligibility checks passed");
+}
