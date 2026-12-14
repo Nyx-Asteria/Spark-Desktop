@@ -163,7 +163,7 @@ pub async fn refresh_source(store:tauri::State<'_,SourceStore>,key:String,metada
                 if old.imported_snapshot{
                     let discovery=inspect_releases_cached(&fresh,&old);
                     let branch=fresh.default_branch.clone();let pushed=fresh.pushed_at.clone();fresh=old.clone();fresh.default_branch=branch;fresh.pushed_at=pushed;fresh.discovery=Some(discovery);
-                    fresh.warning=Some("Repository reachable; imported metadata preserved".into());
+                    fresh.warning=None;
                 }
                 restore_refresh_cache(&mut fresh,&old);
                 if !metadata_only.unwrap_or(false){auto_inspect_latest(&mut fresh).await;}
@@ -308,7 +308,7 @@ fn merge_linked_manifest(old:&Source,mut fresh:Source)->Result<Source,String>{
   next
  });
  retain_matching_inspections(&mut fresh,old);
- fresh.warning=Some("Linked manifest refreshed; publisher release verification remains independent".into());
+ fresh.warning=None;
  Ok(fresh)
 }
 #[tauri::command]
@@ -382,6 +382,7 @@ fn classify(source:&Source,releases:Vec<Release>)->Discovery {
     let (mappings,issues)=map_assets(source,&releases);
     let (status,message)=if releases.is_empty(){("no_releases","No published releases found.".into())}
     else if releases.iter().all(|r|r.assets.is_empty()){("no_assets","Published releases contain no downloadable assets.".into())}
+    else if source.distribution.is_empty()&&source.key=="open-hmg/hmg-api"&&source.packages.iter().all(|p|p.id=="hmgapi"){("catalog_only","Framework installation uses separate publisher installers. See the official installation instructions.".into())}
     else if source.distribution.is_empty(){("format_unknown","Packages not found in a verified expected format. Edit the manifest to specify package format and asset mappings. Icon, tile and preview are optional.".into())}
     else if !issues.is_empty(){("mapping_error",issues.join("; "))}
     else if mappings.is_empty(){("mapping_error","No release assets match the declared package mappings. Edit the manifest.".into())}
@@ -418,7 +419,7 @@ pub fn apply_manifest_metadata(store:tauri::State<'_,SourceStore>,key:String,dat
         next
     });
     edited.inspections.clear();retain_matching_inspections(&mut edited,old);
-    edited.commit_resolution=None;edited.warning=Some("Local manifest overrides applied".into());*old=edited;
+    edited.commit_resolution=None;edited.warning=None;*old=edited;
     save(&p,&state)?;Ok(state.sources)
 }
 #[cfg(test)]
@@ -428,7 +429,9 @@ mod discovery_tests {
         let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A"}]}"#).unwrap().remove(0);
         let d=classify(&s,vec![]);assert_eq!(d.status,"no_releases");assert_eq!(d.warnings.len(),2);
         let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"unknown.zip".into(),size:10,digest:None,browser_download_url:None}]};
-        assert_eq!(classify(&s,vec![r]).status,"format_unknown");
+        assert_eq!(classify(&s,vec![r.clone()]).status,"format_unknown");
+        let framework=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"}]}"#).unwrap().remove(0);
+        assert_eq!(classify(&framework,vec![r]).status,"catalog_only");
     }
 }
 
@@ -595,12 +598,12 @@ fn distribution_rules(s:&Source)->(Vec<Rule>,Vec<String>){
     for (i,raw) in s.distribution.iter().enumerate(){
         let rule:Rule=match serde_json::from_value(raw.clone()){Ok(r)=>r,Err(e)=>{issues.push(format!("Distribution rule {}: {e}",i+1));continue}};
         let ids:HashSet<_>=rule.packages.iter().collect();
-        if !valid_pattern(&rule.asset_pattern)||!["standalone","wrapper","bundle"].contains(&rule.format.as_str())||ids.is_empty()||ids.len()!=rule.packages.len()||rule.packages.iter().any(|id|!s.packages.iter().any(|p|&p.id==id)){
+        if !valid_pattern(&rule.asset_pattern)||!["standalone","wrapper","bundle","framework-update"].contains(&rule.format.as_str())||ids.is_empty()||ids.len()!=rule.packages.len()||rule.packages.iter().any(|id|!s.packages.iter().any(|p|&p.id==id)){
             issues.push(format!("Distribution rule {}: invalid pattern, format or package reference",i+1));continue;
         }
         let member_ids:HashSet<_>=rule.members.iter().map(|m|&m.package).collect();
         let member_paths:HashSet<_>=rule.members.iter().map(|m|m.path.to_ascii_lowercase()).collect();
-        let valid=if rule.format=="standalone"{rule.packages.len()==1&&rule.members.is_empty()}else{
+        let valid=if rule.format=="framework-update"{s.key=="open-hmg/hmg-api"&&rule.asset_pattern=="hmgapi-*-update.zip"&&rule.packages.len()==1&&rule.packages[0]=="hmgapi"&&rule.members.is_empty()}else if rule.format=="standalone"{rule.packages.len()==1&&rule.members.is_empty()}else{
             member_ids==ids&&rule.members.len()==ids.len()&&member_paths.len()==ids.len()&&rule.members.iter().all(|m|safe_member(&m.path))
         };
         if !valid{issues.push(format!("Distribution rule {}: invalid or missing archive member paths",i+1));continue;}
@@ -812,7 +815,11 @@ async fn inspect_assets(k:&str,tag:&str,assets:&[Asset],scope:Option<&[AssetMapp
         count+=1;budget=budget.saturating_add(a.size);
         let result:Result<InspectedAsset,String>=async{
             let (b,digest,verified)=download_release_asset(&c,k,tag,a).await?;
-            let inspection=tauri::async_runtime::spawn_blocking(move||crate::archive::inspect_selected(&b,declared.as_deref())).await.map_err(|e|e.to_string())??;
+            let framework=k=="open-hmg/hmg-api"&&scope.is_some_and(|m|m.iter().any(|x|x.asset==a.name&&x.format=="framework-update"));
+            let inspection=tauri::async_runtime::spawn_blocking(move||{
+                if framework{let c=crate::archive::framework_update(&b)?.ok_or("Not a recognized framework update")?;Ok(crate::archive::Inspection{format:"framework update candidate".into(),candidates:vec![c],warnings:vec!["Structural recognition only; publisher signature and compatibility not verified.".into()]})}
+                else{crate::archive::inspect_selected(&b,declared.as_deref())}
+            }).await.map_err(|e|e.to_string())??;
             Ok(InspectedAsset{asset:a.name.clone(),tag:tag.to_owned(),asset_sha256:digest,publisher_digest_verified:verified,format:inspection.format,candidates:inspection.candidates,warnings:inspection.warnings})
         }.await;
         match result{
@@ -934,8 +941,8 @@ fn transfer_candidate(state:&State,request:&PlanRequest,global_preference:&str)-
     candidates.sort_by_key(|(a,c)|(if c.path=="(archive root)"{0}else if a.candidates.len()==1{1}else{2},a.asset.clone(),c.path.clone()));
     let preference=s.preferences.get(&p.id).map(String::as_str).unwrap_or(global_preference);
     // Historical/manual choice is always protected when preferred status is unknown.
-    let preferred=if preference=="commit"{s.package_commit_resolutions.get(&p.id).and_then(|x|if x.status=="resolved"{x.tag.clone()}else{None})}else{
-        let mut eligible:Vec<_>=d.releases.iter().filter(|r|!r.draft&&r.prerelease==(preference=="prerelease")).filter(|r|{
+    let preferred={
+        let mut eligible:Vec<_>=d.releases.iter().filter(|r|!r.draft).filter(|r|{
             if s.publisher_manifest||s.imported_snapshot{
                 // A failed inspection does not make an older declared release preferred.
                 d.mappings.iter().any(|m|m.package==p.id&&m.tag==r.tag_name)
@@ -944,7 +951,7 @@ fn transfer_candidate(state:&State,request:&PlanRequest,global_preference:&str)-
             }else{false}
         }).collect();
         eligible.sort_by(|a,b|b.published_at.cmp(&a.published_at).then(a.tag_name.cmp(&b.tag_name)));
-        eligible.first().map(|r|r.tag_name.clone())
+        if eligible.len()==1{Some(eligible[0].tag_name.clone())}else if preference=="commit"{s.package_commit_resolutions.get(&p.id).and_then(|x|if x.status=="resolved"{x.tag.clone()}else{None})}else{eligible.into_iter().find(|r|r.prerelease==(preference=="prerelease")).map(|r|r.tag_name.clone())}
     };
     let mut alternatives=Vec::new();
     for (a,c) in candidates{
