@@ -18,4 +18,4 @@ New to SPARK? Start here. Pick the article for what you’re trying to do.
 
 ## Development (1.1 branch)
 
-[1.1 roadmap](ROADMAP-1.1.md) · [Development handoff](HANDOFF.md) · [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md)
+[1.1 roadmap](ROADMAP-1.1.md) · [Development handoff](HANDOFF.md) · [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md) · [Revision 2 wire draft](MANIFEST-V2-DRAFT.md)

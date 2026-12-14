@@ -1,0 +1,82 @@
+# SPARK Manifest revision 2 — wire specification draft
+
+Status: proposed field definitions for the approved scope. Not yet implemented. The existing [revision 1 reference](SPARK-MANIFEST.md) remains authoritative for shipped behavior.
+
+## Compatibility and identity
+
+Keep `schemaVersion: 1` in individual manifests and aggregate catalogs. Add optional integer `manifestVersion: 2` to each revised individual manifest; absent means revision 1. The aggregate keeps its existing kind and repository array; its optional manifestVersion describes the catalog envelope, not a substitute for the inner revisions. Existing required id/name/package array and legacy field types remain unchanged. A revised client must accept legacy manifests and preserve unknown fields through supported edits. An old client can import the legacy projection but ignores additions, cannot enforce new metadata, and can discard it when exporting. Unknown future revisions may be browsed through their legacy projection but must not enable unrecognized distribution actions.
+
+Catalog identity is canonical repository URL + package id. Internal ID remains archive identity. Framework id is a compatibility family, not a repository identity; installer selection always uses repository + installer id + exact release tag + asset. Forks can share framework identity or declare inheritance. Multiple repositories with the same name and internal ID must remain distinct.
+
+## Repository fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| manifestVersion | integer 2 | Feature revision; not a replacement for schemaVersion. |
+| maintainer | string | Manifest maintainer distinct from package author. |
+| defaults | object | Shared package metadata (allowed keys listed below). |
+| framework | object | Framework definition for a package manager repository. |
+| installers | array | USB installer definitions, separate from distribution. |
+| frameworkUpdates | array | Revision-2 framework update rules, separate from legacy distribution. |
+| artifactChecksums | array | Exact release/asset SHA-256 declarations. |
+
+Existing repository, author, packages and distribution remain unchanged. Defaults apply only to absent fields; explicit empty arrays clear defaults; no implicit array concatenation. Null is not a reset except where the old schema already accepts null. Allowed defaults: author, license, categories, tags, compatibleFrameworks, requiredEquipment, documentation, support, preferredReleaseChannel, visibility. Legacy author fallback remains in effect when no package author or defaults.author exists. Publishers should materialize legacy-visible fields such as author into legacy positions if needed by 1.0.
+
+## Framework and media layout
+
+`framework` contains required id and package (catalog ID of the manager), optional inherits (array of framework IDs), hasUsbInstaller (boolean, default false), and usbLayout (object). usbLayout.packageDirectory is a relative directory, empty string means USB root. usbLayout.updateDirectory is optional and falls back to packageDirectory. Layout specifies destinations, never commands. Unknown layout must not silently fall back to an unrelated framework. Inheritance is transitive, cycle-free, and does not imply identical archive layout, trust policy or update eligibility. Compatibility version comparisons use the declared target framework's version; inherited version equivalence must be established rather than guessed. Different implementations sharing a compatibility ID may have different layouts; always use selected repository's declaration.
+
+`compatibleFrameworks` is an array of objects with required id and optional version constraint using existing supported version syntax. Missing compatibility is unknown, not universally compatible. Filter can expose unknown legacy packages separately. Same family compatibility does not establish trust or safety.
+
+## Installers
+
+Each installers entry: required id (unique per repository), name, assetPattern, extraction, optional minUsbBytes (positive integer), artwork, warnings (array of text), instructions (Markdown), and releaseTags (array of exact tags, optional). framework.hasUsbInstaller must be true and at least one valid installer must exist for wizard eligibility. Missing flag is false; inconsistent flag/mapping is a validation diagnostic. Installer artifact selection must be unambiguous for the chosen release, and disjoint from package/update mappings.
+
+Extraction is a declarative list of {from,to} pairs: exact archive file/directory or empty string for archive root, destination relative to USB root (empty string allowed for directory contents). Copy only declared entries; directory entries include their descendants. No glob extraction, scripts, symlinks, traversal, absolute paths, drive prefixes, reserved Windows paths, duplicate/case-folded destinations or overwrite collisions. Validate complete expanded plan and total bytes before formatting. Verify capacity, identity, backup and hashes before destructive actions and verify output afterwards. Artwork reuses the existing icon/tile/numbered preview conventions; fallback to framework package artwork. Instructions and warnings are inert text/Markdown, not executable or automatic actions.
+
+## Framework updates and checksums
+
+frameworkUpdates entries use assetPattern, package (catalog ID), optional releaseTags. They are revision-2-only and must map the declared framework package. Structural verification must use an independently supported framework archive recognizer; a manifest declaration alone cannot authorize an arbitrary ZIP as a core update. Legacy official update rule remains supported. If an asset has both legacy and revision-2 mappings, they must describe the same update; conflicting rules reject that asset. Fresh installers never appear in these mappings.
+
+artifactChecksums entries use exact tag, asset (filename), sha256 (64 hex digits). Unique tag/asset pair. Check GitHub digest independently if present; disagreement fails integrity verification. No wildcard digest, no trust override.
+
+## Package additions
+
+| Field | Type / values |
+| --- | --- |
+| compatibleFrameworks | array of {id, version?} |
+| requiredEquipment | array of nonblank strings; informational |
+| categories | array of stable lowercase category IDs |
+| tags | array of nonblank strings |
+| lifecycle | {status: active / experimental / maintenance / deprecated / discontinued, explanation?} |
+| visibility | normal / development / hidden; default normal; filter can reveal all |
+| preferredReleaseChannel | stable / prerelease; recommendation only, user preference wins |
+| excludedReleases | array of exact GitHub tags; exclude from normal choices, show unavailable existing references without deleting data |
+| optionalDependencies | array of existing relationship objects/strings; object may include reason for feature explanation |
+| alternativeDependencies | array of {anyOf: relationship array, reason?}; each group needs one eligible alternative |
+| recommendedReplacement | {id, repository?, reason?}; informational successor |
+| license | nonblank string, SPDX expression when appropriate |
+| documentation | array of {label,url} HTTPS links |
+| support | array of {label,url} HTTPS links |
+| installationWarnings | array of nonblank text |
+| setupInstructions | Markdown string |
+| logs | array of log category objects |
+| releaseOverrides | array of exact-tag override objects |
+
+Existing requires/conflicts/replaces remain unchanged. Optional dependency reason describes enabled features. Alternative groups are additional requirements, not replacements for existing requires. Match repository scope, internal identity, version and bundle evidence using existing relation logic; do not resolve ambiguous candidates by name alone. Never let manifest declarations override actual archive constraints.
+
+## Logs
+
+Each package logs entry: id (stable within package), name, files (array), optional severityMappings (object with canonical keys status, warning, error and arrays of literal prefixes), optional exportGroups (array of {id,name,files: array of file rule IDs}). Each files entry: id, directory (safe relative USB directory), pattern (filename glob using existing * and ? semantics), name (optional display name), type (short / detailed / diagnostic / crash / other), sessionPattern (optional filename template containing one {session} token; token matches a nonempty bounded alphanumeric/hyphen/underscore session value). No arbitrary regex or recursive directory glob. Match only regular files under the selected volume, preserve existing export limits and do not sweep unrelated files. Category identity includes repository/package/category; handle overlapping matches deterministically without duplicate exports. Built-in Car Report and Unknown remain; legacy paths can be represented by rules. Severity matches literal line prefixes, canonical rendering remains Status/Warning/Error; no arbitrary code or styling.
+
+## Release overrides
+
+Each releaseOverrides entry: exact tag, fields (object). One per tag per package. Allowed fields: compatibleFrameworks, requiredEquipment, requires, conflicts, replaces, optionalDependencies, alternativeDependencies, installationWarnings, setupInstructions, lifecycle. Arrays replace, objects replace; no changes to identity, provenance or trust policy. Precedence: repository defaults < package fields < exact selected release override. Use tag equality, not guessed ordering or broad version range. Archive constraints still apply. For release-specific asset layouts use exact releaseTags on revision-2 installer/update rules; ordinary package distribution release scoping requires a separate additive mapping mechanism (see below), never an ignored new condition on a legacy rule.
+
+Proposed `packageDistributions` (repository array): existing distribution rule shape plus required releaseTags array for scoped rules. Revision 2 maps selected tag against this array first for the affected package; legacy distribution remains a safe projection only. A conflicting mapping for the same tag/asset/package fails closed. A package with unsafe legacy fallback must not be advertised as a legacy-transferable package without evidence of actual 1.0 behavior.
+
+## Validation and rollout
+
+Use existing 2 MiB input and 256 package/rule bounds; define bounded arrays, text and paths in formal schema and runtime validation. Validate references, unique IDs, exact tags, glob overlaps on actual release assets, cycles and destination confinement at runtime. JSON Schema is structural, not a substitute for those checks. Prefer additive changes to typed storage and explicit field preservation across publisher discovery, linked refresh, import, local override, export, artwork sync and community migration. Do not automatically execute links or Markdown content. No rejected fields from the decision record.
+
+Acceptance: legacy individual/aggregate import; revision-2 individual/aggregate import in old parser; safe legacy asset discovery; new-field roundtrip and editor removal references; same-name forks; invalid paths and ambiguous mappings; release overrides and defaults; actual installer archive fixtures. No claims of full legacy behavior until tests pass. Field names and exact-tag override/scoping choices are draft design decisions; implementation and formal JSON Schema follow.

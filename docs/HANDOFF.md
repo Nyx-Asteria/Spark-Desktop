@@ -4,7 +4,7 @@
 - Repository: Nyx-Asteria/Spark-Desktop
 - Working branch: 1.1.0; created directly from 1.0.0 at 1d558da3a42fd5d4b113d996331cc0203401a52e.
 - Current phase: 2 (manifest design); Phase 1 stability fixes; modal selection fix implemented; updater UI idle/feedback/request deduplication and Windows console suppression implemented; repository refresh recovery implemented with a persisted queue and regression coverage. Frontend CI passed; native and physical WebView acceptance pending.
-- Approved manifest scope: [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md) (42 approved, 7 rejected; wire format pending).
+- Approved manifest scope: [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md) (42 approved, 7 rejected; wire specification draft available: [MANIFEST-V2-DRAFT.md](MANIFEST-V2-DRAFT.md); schema and implementation pending).
 - Roadmap: [SPARK 1.1 roadmap](ROADMAP-1.1.md).
 - Keep 1.0.0 and main untouched. Do not squash history unnecessarily.
 
