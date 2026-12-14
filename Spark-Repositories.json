@@ -944,6 +944,9 @@
                 }
               ]
             }
+          ],
+          "tags": [
+            "Package Manager"
           ]
         }
       ],
@@ -3080,6 +3083,9 @@
                 }
               ]
             }
+          ],
+          "tags": [
+            "Package Manager"
           ]
         }
       ],

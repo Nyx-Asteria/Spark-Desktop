@@ -83,6 +83,9 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "Package Manager"
       ]
     }
   ],
