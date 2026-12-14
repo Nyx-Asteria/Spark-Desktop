@@ -34,9 +34,8 @@ fn rehearse_local(intent:&IntentRecord,payload:&InventoryPayload,reader:&mut imp
  let sandbox=tempfile::Builder::new().prefix("spark-rehearsal-").tempdir().map_err(|e|e.to_string())?;
  let local=sandbox.path().join("journal");
  let root=sandbox.path().join("destination");
- let stage=root.join("transaction");
  let updates=root.join("HMGAPI").join("updates");
- for dir in [&local,&stage,&updates]{fs::create_dir_all(dir).map_err(|e|e.to_string())?;}
+ for dir in [&local,&updates]{fs::create_dir_all(dir).map_err(|e|e.to_string())?;}
  if let Some(previous)=&payload.previous{
   let mut file=fs::OpenOptions::new().create_new(true).write(true).open(root.join(usb_inventory::FILENAME)).map_err(|e|e.to_string())?;
   file.write_all(previous).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;
@@ -44,19 +43,28 @@ fn rehearse_local(intent:&IntentRecord,payload:&InventoryPayload,reader:&mut imp
  let mut r=intent.clone();
  r.volume_id="local-rehearsal".into();r.root=root.to_string_lossy().into_owned();
  r.destination_snapshot=digest(b"local-rehearsal");
- let id=transaction_journal::persist_with_inventory(&local,&r,payload)?;
- let expected=root.canonicalize().map_err(|e|e.to_string())?;
- let mut guard=||{
-  if root.canonicalize().map_err(|e|e.to_string())?!=expected{return Err("Local rehearsal root changed".into())}
-  Ok(())
- };
- let result=install_transaction::execute(&local,&id,&root,&stage,&updates,&mut guard,&usb_inventory::validate_transaction_inventory,reader,&AtomicBool::new(false),&mut |_|{})?;
+ let stored=crate::recovery_store::persist(&local,&r,payload,reader)?;
+ let destination=crate::destination::Destination::open(&root)?;
+ let stage=crate::owned_stage::OwnedStage::create(&destination,&stored)?;
+ stage.review_entries(&stored)?;
+ let mut guard=||{stage.check(&destination)?;stage.review_entries(&stored)};
+ let held_updates=destination.updates().ok_or("Missing rehearsal updates directory")?;
+ let result=install_transaction::execute_held(&local,&stored.id,destination.root(),stage.held(),held_updates,&mut guard,&usb_inventory::validate_transaction_inventory,&mut |i|stored.read_package(i),&AtomicBool::new(false),&mut |_|{})?;
  if result!=Outcome::Complete||usb_inventory::read_exact(&root)?.as_deref()!=Some(payload.next.as_slice()){return Err("Local transaction rehearsal incomplete".into())}
  Ok(())
 }
 impl Prepared{
+ pub(crate) fn persist_local(&self,dir:&std::path::Path)->Result<crate::recovery_store::StoredTransaction,String>{
+  usb_inventory::validate_transaction_inventory(&self.intent,&self.payload)?;
+  crate::recovery_store::persist(dir,&self.intent,&self.payload,&mut |i|self.read_package(i))
+ }
  pub(crate) fn rehearse(&self)->Result<PreparedSummary,String>{
-  rehearse_local(&self.intent,&self.payload,&mut |i|self.read_package(i))?;
+  // Exercise durable recovery storage as part of the existing local-only
+  // preview. Do not accumulate persistent transactions from previews.
+  let local=tempfile::Builder::new().prefix("spark-recovery-test-").tempdir().map_err(|e|e.to_string())?;
+  let stored=self.persist_local(local.path())?;let id=stored.id.clone();drop(stored);
+  let reopened=crate::recovery_store::load(local.path(),&id)?;
+  rehearse_local(&reopened.intent,&reopened.payload,&mut |i|reopened.read_package(i))?;
   let mut summary=self.summary();summary.local_rehearsal_verified=true;Ok(summary)
  }
 }
