@@ -1295,10 +1295,396 @@
           "name": "Brake Light Indicator",
           "author": "lemoyneiv",
           "description": "See when your brake lights illuminate, even during regenerative braking!",
-          "longDescription": "Adds a small brake-light indicator to the Gen5W status bar. It estimates brake-lamp state from HMG-API vehicle readings, including regenerative braking, and supports optional direct brake-lamp readings using a compatible OBD-II adapter on supported vehicles.\n\nInferred status is an estimate, not a direct measurement of the physical lamps. Requires HMG-API 1.0.0 or newer.",
-          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/lemoyneiv/brake-indicator-gen5w/artwork/icon.png",
-          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/lemoyneiv/brake-indicator-gen5w/artwork/tile.png",
-          "previews": []
+          "longDescription": "Adds a small brake-light indicator to the Gen5W status bar. It estimates brake-lamp state from HMG-API vehicle readings, including regenerative braking, and supports optional direct brake-lamp readings using a compatible OBD-II adapter on supported vehicles.\n\nInferred status is an estimate, not a direct measurement of the physical lamps. Requires HMG-API 1.1.0 or newer from release 0.10.7; earlier releases require 1.0.0 or newer.",
+          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/brake-indicator-gen5w/artwork/icon.png",
+          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/brake-indicator-gen5w/artwork/tile.png",
+          "previews": [],
+          "categories": [
+            "lemoyneiv",
+            "hmg-api",
+            "vehicle-information"
+          ],
+          "tags": [
+            "Brake Lights",
+            "Regenerative Braking",
+            "Status Bar",
+            "OBD-II",
+            "Telemetry"
+          ],
+          "license": "AGPL-3.0",
+          "lifecycle": {
+            "status": "active"
+          },
+          "compatibleFrameworks": [
+            {
+              "id": "hmgapi",
+              "version": ">=1.1.0"
+            }
+          ],
+          "documentation": [
+            {
+              "label": "Official documentation",
+              "url": "https://github.com/lemoyneiv/brake-indicator-gen5w#readme"
+            },
+            {
+              "label": "Release downloads",
+              "url": "https://github.com/lemoyneiv/brake-indicator-gen5w/releases"
+            }
+          ],
+          "support": [
+            {
+              "label": "Report an issue",
+              "url": "https://github.com/lemoyneiv/brake-indicator-gen5w/issues"
+            }
+          ],
+          "installationWarnings": [
+            "EV is optional for full regenerative braking functionality. Compatible OBD-II hardware is optional for direct brake-lamp readings.",
+            "Wi-Fi is optional for network log uploads and model downloads; supported cellular connectivity is an alternative. USB log exports work offline.",
+            "Inferred brake-lamp state is an estimate, not a direct measurement of physical lamps."
+          ],
+          "logs": [
+            {
+              "id": "brake-telemetry",
+              "name": "Brake Indicator",
+              "files": [
+                {
+                  "id": "dataset",
+                  "directory": "BrakeIndicator",
+                  "pattern": "brake-dataset-*.csv",
+                  "name": "Drive telemetry",
+                  "type": "diagnostic"
+                },
+                {
+                  "id": "summary",
+                  "directory": "BrakeIndicator",
+                  "pattern": "brake-summary-*.txt",
+                  "name": "Drive summary",
+                  "type": "diagnostic"
+                }
+              ]
+            }
+          ],
+          "releaseOverrides": [
+            {
+              "tag": "v0.10.4",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.10.3",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.10.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.9.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.8.1",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.8.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.14",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.13",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.12",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.11",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.10",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.9",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.8",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.7",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.6",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.5",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.4",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.3",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.2",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.1",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.7.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.6.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.5.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.4.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.3.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.2.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.1.0",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.10.5",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v0.10.6",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.0.0"
+                  }
+                ]
+              }
+            }
+          ]
         }
       ],
       "distribution": [
@@ -1841,8 +2227,90 @@
               "path": "HMGAPI/updates/brake-indicator-gen5w-v0.1.0.zip"
             }
           ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.5.hmgapi.zip",
+          "format": "standalone",
+          "packages": [
+            "brake-indicator-gen5w"
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.5-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "brake-indicator-gen5w"
+          ],
+          "members": [
+            {
+              "package": "brake-indicator-gen5w",
+              "path": "HMGAPI/updates/brake-indicator-gen5w-v0.10.5.zip"
+            }
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.6.hmgapi.zip",
+          "format": "standalone",
+          "packages": [
+            "brake-indicator-gen5w"
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.6-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "brake-indicator-gen5w"
+          ],
+          "members": [
+            {
+              "package": "brake-indicator-gen5w",
+              "path": "HMGAPI/updates/brake-indicator-gen5w-v0.10.6.zip"
+            }
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.7.hmgapi.zip",
+          "format": "standalone",
+          "packages": [
+            "brake-indicator-gen5w"
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.7-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "brake-indicator-gen5w"
+          ],
+          "members": [
+            {
+              "package": "brake-indicator-gen5w",
+              "path": "HMGAPI/updates/brake-indicator-gen5w-v0.10.7.zip"
+            }
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.8.hmgapi.zip",
+          "format": "standalone",
+          "packages": [
+            "brake-indicator-gen5w"
+          ]
+        },
+        {
+          "assetPattern": "brake-indicator-gen5w-v0.10.8-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "brake-indicator-gen5w"
+          ],
+          "members": [
+            {
+              "package": "brake-indicator-gen5w",
+              "path": "HMGAPI/updates/brake-indicator-gen5w-v0.10.8.zip"
+            }
+          ]
         }
-      ]
+      ],
+      "manifestVersion": 2,
+      "maintainer": "Nyx-Asteria"
     },
     {
       "schemaVersion": 1,
