@@ -342,6 +342,39 @@ fn create_edit_stage(d:&crate::destination::Destination,recovery:&crate::recover
  recovery.save_edit_under_lock(&name,&bytes)?;
  crate::inventory_route::create_stage(d.root(),&name)
 }
+// A completed marker alone carries no package or inventory recovery data.
+ // Never infer completion from a folder name or delete a stage with payload.
+fn marker_only_edit(root:&crate::destination::HeldDirectory,stage:&crate::destination::HeldDirectory)->Result<bool,String>{
+ let name=stage.path().file_name().and_then(|n|n.to_str()).ok_or("Invalid edit stage name")?;
+ if !name.starts_with("SPARK-EDIT-"){return Ok(false)}
+ crate::inventory_route::check_stage(root,stage,name)?;
+ let marker=b"SPARK metadata edit complete\n";
+ if crate::publication::observe(&stage.path().join("complete"),&edit_digest(marker),marker.len() as u64)!=crate::transaction::Observed::Exact{return Ok(false)}
+ let mut count=0;
+ for entry in fs::read_dir(stage.path()).map_err(|e|e.to_string())?{
+  if entry.map_err(|e|e.to_string())?.file_name()!="complete"{return Ok(false)}
+  count+=1;
+ }
+ stage.check()?;Ok(count==1)
+}
+#[cfg(test)]
+mod legacy_edit_cleanup_tests{
+ use super::*;
+ #[test]fn only_exact_marker_without_payload_is_disposable(){
+  let t=tempfile::tempdir().unwrap();
+  let root=crate::destination::HeldDirectory::open(t.path()).unwrap();
+  let name=format!("SPARK-EDIT-{}","a".repeat(64));
+  let stage=crate::inventory_route::create_stage(&root,&name).unwrap();
+  assert!(!marker_only_edit(&root,&stage).unwrap());
+  fs::write(stage.path().join("complete"),b"wrong").unwrap();
+  assert!(!marker_only_edit(&root,&stage).unwrap());
+  fs::write(stage.path().join("complete"),b"SPARK metadata edit complete\n").unwrap();
+  assert!(marker_only_edit(&root,&stage).unwrap());
+  fs::write(stage.path().join("inventory.previous"),b"preserve").unwrap();
+  assert!(!marker_only_edit(&root,&stage).unwrap());
+  assert_eq!(fs::read(stage.path().join("inventory.previous")).unwrap(),b"preserve");
+ }
+}
 // Run only under existing mutation exclusion, after independently selecting
 // the volume. Passive discovery remains read-only. Historical stages with
 // missing receipts or unexpected contents are preserved.
@@ -364,7 +397,22 @@ fn cleanup_historical_stages(recovery:&crate::recovery_store::AppRecovery,d:&cra
     Ok(())
    })();
    if let Err(e)=result{eprintln!("[Warning] Historical install stage preserved: {e}");}
-  }else if name.starts_with("SPARK-EDIT-")&&recovery.has_edit_receipt(name)?{
+  }else if name.starts_with("SPARK-EDIT-"){
+   if !recovery.has_edit_receipt(name)?{
+    // Cross-host legacy stages have no local receipt. Only a marker-only
+    // completed stage is disposable; all payload or unknown files survive.
+    let result=(||->Result<(),String>{
+     let stage=crate::destination::HeldDirectory::open(&path)?;
+     if !marker_only_edit(d.root(),&stage)?{return Ok(())}
+     let marker=b"SPARK metadata edit complete\n";
+     crate::publication::relative_remove_verified(&stage,"complete",&edit_digest(marker),marker.len() as u64,&mut ||{
+      if !marker_only_edit(d.root(),&stage)?{return Err("Legacy edit stage changed; preserved".into())}Ok(())
+     })?;
+     crate::inventory_route::remove_empty_stage(d.root(),stage)
+    })();
+    if let Err(e)=result{eprintln!("[Warning] Legacy edit stage preserved: {e}");}
+    continue
+   }
    let result=(||->Result<(),String>{
     let bytes=recovery.load_edit_under_lock(name)?;
     let receipt:EditReceipt=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
@@ -1305,7 +1353,13 @@ pub async fn list_usb_recovery(id:String,root:String,recovery:tauri::State<'_,st
    let name=path.file_name().unwrap_or_default();
    if let Some(n)=name.to_str().filter(|n|n.starts_with("SPARK-EDIT-")){
     let done=crate::publication::observe(&path.join("complete"),&edit_digest(b"SPARK metadata edit complete\n"),b"SPARK metadata edit complete\n".len() as u64)==crate::transaction::Observed::Exact;
-    if done&&matches!(recovery.has_edit_receipt(n),Ok(false)){continue}
+    if done&&matches!(recovery.has_edit_receipt(n),Ok(false)){
+     let status=crate::destination::HeldDirectory::open(&path).and_then(|stage|marker_only_edit(d.root(),&stage));
+     if matches!(status,Ok(true)){continue}
+     if rows.len()>=64{return Err("Too many pending recovery records; manual review required".into())}
+     rows.push(RecoveryCandidate{recovery_id:n.into(),status:"Completed legacy edit retained: original local receipt unavailable; recovery contents preserved".into()});
+     continue
+    }
     if rows.len()>=64{return Err("Too many pending recovery records; manual review required".into())}
     let status=recovery.with_exclusive(d.root(),||recover_edit(&d,&volume,&recovery,n,false,None)).map(|_|if done{"Ready for edit cleanup".to_string()}else{"Ready for edit recovery".to_string()}).unwrap_or_else(|e|format!("Review required: {e}"));
     rows.push(RecoveryCandidate{recovery_id:n.into(),status});
