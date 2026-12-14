@@ -1076,3 +1076,24 @@ mod renamed_catalog_tests{
   let unrelated="https://example.com/HMG-API-Utilities/Custom-Manifests/Spark-Repositories.json";assert_eq!(canonical_community_origin(unrelated),unrelated);
  }
 }
+
+#[cfg(test)]
+mod comprehensive_manifest_fixture_tests{
+ use super::*;
+ #[test]fn schema_one_fixture_round_trips_and_maps_all_general_formats(){
+  let data=include_bytes!("../../tests/fixtures/manifest/Spark-Manifest.json");
+  let m=parse_manifest(data).unwrap();
+  let p=&m.packages[0];
+  assert_eq!(p.internal_id.as_deref(),Some("fixture-ui-internal"));
+  assert_eq!(p.requires.len(),2);assert_eq!(p.conflicts.len(),1);assert_eq!(p.replaces.len(),1);
+  let value=serde_json::to_value(&m).unwrap();
+  for i in 0..10{assert_eq!(value["packages"][0][format!("preview_{i}")],format!("art/preview_{i}.png"));}
+  assert!(value["packages"][1].get("preview_0").is_none());
+  assert_eq!(value["packages"][1]["preview_3"],"art/preview_3.png");
+  assert_eq!(serde_json::to_value(parse_manifest(&serde_json::to_vec(&m).unwrap()).unwrap()).unwrap(),value);
+  let source=decode_import(data).unwrap().remove(0);
+  let (rules,issues)=distribution_rules(&source);assert_eq!(rules.len(),3);assert!(issues.is_empty(),"{issues:?}");
+  let releases:Vec<_>=["v1.0.0","v1.1.0-rc.1"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:Some("## Fixture changelog".into()),published_at:None,prerelease:tag.contains("-rc"),draft:false,assets:["ui-1.zip","bundle-1.zip","wrapper-1.zip"].iter().map(|name|Asset{name:name.to_string(),size:10,digest:None,browser_download_url:None}).collect()}).collect();
+  let (mapped,issues)=map_assets(&source,&releases);assert!(issues.is_empty(),"{issues:?}");assert_eq!(mapped.len(),8);
+ }
+}
