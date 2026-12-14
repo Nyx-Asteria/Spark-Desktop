@@ -1,0 +1,144 @@
+//! Phase 3 layout discovery and ownership boundaries. Read-only until an
+//! explicit migration is integrated; never treat a directory name as ownership.
+use crate::{destination::HeldDirectory,publication,usb_inventory};
+use std::{fs,path::PathBuf};
+pub(crate) use crate::inventory_route::*;
+// Inventory location is resolved from a single checked layout. A legacy
+// inventory can remain temporarily during migration; never merge two files.
+// Resolve the existing file through held parent handles, not through a
+// path that could traverse a substituted managed directory.
+pub(crate) fn read_inventory(root:&HeldDirectory)->Result<Option<Vec<u8>>,String>{
+ let location=inventory_location(root)?;
+ let Some(path)=location else{return Ok(None)};
+ let name=path.file_name().and_then(|n|n.to_str()).ok_or("Invalid inventory filename")?;
+ let bytes=if path.parent()==Some(root.path()){
+  publication::relative_read_bounded(root,name,1024*1024)?.0
+ }else{
+  let layout=ManagedLayout::open(root)?;
+  if path.parent()!=Some(layout.inventory_dir().path()){return Err("Inventory parent changed".into())}
+  let (bytes,_file)=publication::relative_read_bounded(layout.inventory_dir(),name,1024*1024)?;
+  layout.check(root)?;bytes
+ };
+ if inventory_location(root)?.as_ref()!=Some(&path){return Err("Inventory location changed during read".into())}
+ usb_inventory::parse(&bytes)?;Ok(Some(bytes))
+}
+// Until every publication and recovery path is migrated, refuse legacy writers
+// on any managed or partial layout. Never create a second root inventory.
+pub(crate) fn require_legacy_writer(root:&HeldDirectory)->Result<(),String>{
+ if inspect(root)?!=Layout::Legacy{return Err("Managed SPARK storage requires compatible transaction routing; files preserved".into())}
+ Ok(())
+}
+// Move exact, schema-validated bytes using the existing no-replace publication
+// primitive. This is a rename, not copy/delete; a retry sees old OR new.
+// Caller must hold exclusive mutation authority and establish that no pending
+// transaction depends on the legacy layout. Not yet wired to live operations.
+pub(crate) fn migrate_inventory(root:&HeldDirectory,layout:&ManagedLayout)->Result<(),String>{
+ layout.check(root)?;
+ let old=child(root.path(),usb_inventory::FILENAME)?;
+ let new=child(layout.inventory_dir().path(),INVENTORY)?;
+ match (old,new){
+  (None,None)=>Ok(()),
+  (None,Some(path))=>{
+   let name=path.file_name().and_then(|n|n.to_str()).ok_or("Invalid inventory filename")?;
+   let (bytes,_file)=publication::relative_read_bounded(layout.inventory_dir(),name,1024*1024)?;
+   usb_inventory::parse(&bytes)?;layout.check(root)
+  },
+  (Some(path),None)=>{
+   let name=path.file_name().and_then(|n|n.to_str()).ok_or("Invalid inventory filename")?;
+   let (bytes,file)=publication::relative_read_bounded(root,name,1024*1024)?;
+   usb_inventory::parse(&bytes)?;
+   let digest=hash(&bytes);drop(file);
+   let mut guard=||layout.check(root);
+   publication::relative_publish(root,name,layout.inventory_dir(),INVENTORY,&digest,bytes.len() as u64,&mut guard)?;
+   layout.check(root)?;
+   if child(root.path(),usb_inventory::FILENAME)?.is_some(){return Err("Legacy inventory remains after migration".into())}
+   publication::relative_verify(layout.inventory_dir(),INVENTORY,&digest,bytes.len() as u64)
+  },
+  _=>Err("Conflicting inventories; preserve for review".into()),
+ }
+}
+// Strict names only; unknown entries cannot be moved or deleted by migration.
+pub(crate) fn legacy_stage_name(name:&str)->bool{
+ let Some(id)=name.strip_prefix("SPARK-TXN-").or_else(||name.strip_prefix("SPARK-EDIT-"))else{return false};
+ id.len()==64&&id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn layout_discovery_is_read_only_and_conflicts_preserved(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  assert_eq!(inspect(&root).unwrap(),Layout::Legacy);assert!(!t.path().join(DIRECTORY).exists());
+  let managed=root.create_child(DIRECTORY).unwrap();
+  assert_eq!(inspect(&root).unwrap(),Layout::Conflict);
+  fs::write(managed.path().join(OWNER),OWNER_BYTES).unwrap();
+  let _stages=managed.create_child(TRANSACTIONS).unwrap();
+  assert_eq!(inspect(&root).unwrap(),Layout::Managed);
+  fs::write(managed.path().join(INVENTORY),b"new").unwrap();
+  fs::write(root.path().join(usb_inventory::FILENAME),b"old").unwrap();
+  assert_eq!(inspect(&root).unwrap(),Layout::Conflict);
+  assert_eq!(fs::read(root.path().join(usb_inventory::FILENAME)).unwrap(),b"old");
+  assert_eq!(fs::read(managed.path().join(INVENTORY)).unwrap(),b"new");
+ }
+ #[test]fn managed_initialization_is_idempotent_and_preserves_legacy(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  fs::write(root.path().join(usb_inventory::FILENAME),b"legacy").unwrap();
+  let layout=initialize(&root).unwrap();layout.check(&root).unwrap();
+  assert_eq!(layout.inventory_dir().path(),root.path().join(DIRECTORY));
+  assert_eq!(layout.transactions_dir().path(),root.path().join(DIRECTORY).join(TRANSACTIONS));
+  #[cfg(windows)]{use std::os::windows::fs::MetadataExt;assert_ne!(fs::metadata(layout.inventory_dir().path()).unwrap().file_attributes()&2,0);}
+  drop(layout);initialize(&root).unwrap();
+  assert_eq!(fs::read(root.path().join(usb_inventory::FILENAME)).unwrap(),b"legacy");
+ }
+ #[test]fn initialization_refuses_unowned_directory(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  let foreign=root.create_child(DIRECTORY).unwrap();fs::write(foreign.path().join("keep"),b"foreign").unwrap();
+  assert!(initialize(&root).is_err());assert_eq!(fs::read(foreign.path().join("keep")).unwrap(),b"foreign");
+ }
+ #[test]fn migrate_exact_inventory_and_retry(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  let old=root.path().join(usb_inventory::FILENAME);
+  let bytes=br#"{"schemaVersion":1,"builds":[{"filename":"example.zip","id":"example","version":"1","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","locked":true}]}"#;
+  fs::write(&old,bytes).unwrap();
+  assert_eq!(inventory_location(&root).unwrap(),Some(old.clone()));
+  let layout=initialize(&root).unwrap();
+  migrate_inventory(&root,&layout).unwrap();
+  let new=layout.inventory_dir().path().join(INVENTORY);
+  assert!(!old.exists());assert_eq!(fs::read(&new).unwrap(),bytes);
+  assert_eq!(inventory_location(&root).unwrap(),Some(new.clone()));
+  migrate_inventory(&root,&layout).unwrap();
+  fs::write(&old,bytes).unwrap();
+  assert!(migrate_inventory(&root,&layout).is_err());assert!(inventory_location(&root).is_err());
+  assert_eq!(fs::read(&new).unwrap(),bytes);assert_eq!(fs::read(&old).unwrap(),bytes);
+ }
+ #[test]fn managed_reads_and_legacy_writer_gate(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  let bytes=br#"{"schemaVersion":1,"builds":[]}"#;
+  assert!(require_legacy_writer(&root).is_ok());
+  fs::write(root.path().join(usb_inventory::FILENAME),bytes).unwrap();
+  assert_eq!(usb_inventory::read_exact(root.path()).unwrap().as_deref(),Some(bytes.as_slice()));
+  let layout=initialize(&root).unwrap();
+  assert!(require_legacy_writer(&root).is_err());
+  migrate_inventory(&root,&layout).unwrap();
+  assert_eq!(usb_inventory::read_exact(root.path()).unwrap().as_deref(),Some(bytes.as_slice()));
+  fs::write(root.path().join(usb_inventory::FILENAME),bytes).unwrap();
+  assert!(usb_inventory::read_exact(root.path()).is_err());
+  assert_eq!(usb_inventory::read(root.path()).status,"invalid");
+ }
+ #[test]fn malformed_inventory_is_not_migrated(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();
+  let old=root.path().join(usb_inventory::FILENAME);fs::write(&old,b"invalid").unwrap();
+  let layout=initialize(&root).unwrap();assert!(migrate_inventory(&root,&layout).is_err());
+  assert_eq!(fs::read(&old).unwrap(),b"invalid");assert!(!layout.inventory_dir().path().join(INVENTORY).exists());
+ }
+ #[test]fn strict_legacy_names(){
+  assert!(legacy_stage_name(&format!("SPARK-TXN-{}","a".repeat(64))));
+  assert!(legacy_stage_name(&format!("SPARK-EDIT-{}","0".repeat(64))));
+  for name in ["SPARK-TXN-123","SPARK-EDIT-../bad",".SPARK","spark-txn-123"]{assert!(!legacy_stage_name(name))}
+ }
+ #[test]fn unrecognized_managed_content_is_preserved(){
+  let t=tempfile::tempdir().unwrap();let root=HeldDirectory::open(t.path()).unwrap();let managed=root.create_child(DIRECTORY).unwrap();
+  fs::write(managed.path().join(OWNER),OWNER_BYTES).unwrap();let _stages=managed.create_child(TRANSACTIONS).unwrap();
+  fs::write(managed.path().join("foreign"),b"keep").unwrap();
+  assert_eq!(inspect(&root).unwrap(),Layout::Conflict);assert_eq!(fs::read(managed.path().join("foreign")).unwrap(),b"keep");
+ }
+}

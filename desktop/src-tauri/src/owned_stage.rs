@@ -16,7 +16,7 @@ impl OwnedStage{
  #[cfg(any(target_os="linux",windows))]
  pub(crate) fn create(destination:&Destination,stored:&StoredTransaction)->Result<Self,String>{
   destination.check()?;
-  let held=destination.root().create_child(&name(&stored.id)?)?;
+  let held=crate::inventory_route::create_stage(destination.root(),&name(&stored.id)?)?;
   let bytes=marker(&stored.id);
   publication::relative_create(&held,MARKER,&bytes,&digest(&bytes),&mut ||destination.check())?;
   let stage=Self{held,id:stored.id.clone()};stage.check(destination)?;Ok(stage)
@@ -24,13 +24,14 @@ impl OwnedStage{
  #[cfg(any(target_os="linux",windows))]
  pub(crate) fn reopen(destination:&Destination,stored:&StoredTransaction)->Result<Self,String>{
   destination.check()?;
-  let held=HeldDirectory::open(&destination.root().path().join(name(&stored.id)?))?;
+  let path=crate::inventory_route::stage_path(destination.root(),&name(&stored.id)?)?.ok_or("Missing transaction stage")?;
+  let held=HeldDirectory::open(&path)?;
   let stage=Self{held,id:stored.id.clone()};stage.check(destination)?;Ok(stage)
  }
  #[cfg(any(target_os="linux",windows))]
  pub(crate) fn check(&self,destination:&Destination)->Result<(),String>{
   destination.check()?;self.held.check()?;
-  if !destination.root().same_volume(&self.held)||self.held.path()!=destination.root().path().join(name(&self.id)?){return Err("Transaction stage is on a different destination".into())}
+  crate::inventory_route::check_stage(destination.root(),&self.held,&name(&self.id)?)?;
   let bytes=marker(&self.id);
   publication::relative_verify(&self.held,MARKER,&digest(&bytes),bytes.len() as u64)
  }
@@ -43,7 +44,7 @@ impl OwnedStage{
 
   let updates=destination.updates().ok_or("Missing completed updates directory")?;
   for e in &stored.intent.entries{publication::relative_verify(updates,&e.filename,&e.sha256,e.bytes)?;}
-  publication::relative_verify(destination.root(),"SPARK-Inventory.json",&stored.intent.next_inventory_sha256,stored.payload.next.len() as u64)?;
+  crate::inventory_route::InventoryRoute::open(destination.root())?.verify(&stored.intent.next_inventory_sha256,stored.payload.next.len() as u64)?;
   // No pending object is eligible for cleanup, even if its bytes match.
   for entry in fs::read_dir(self.path()).map_err(|e|e.to_string())?{
    let n=entry.map_err(|e|e.to_string())?.file_name();
@@ -64,7 +65,7 @@ impl OwnedStage{
   let updates=destination.updates().ok_or("Missing completed updates")?;
   let final_hash=digest(final_bytes);
   let mut guard=||{self.check(destination)?;self.review_entries(stored)?;
-   publication::relative_verify(destination.root(),"SPARK-Inventory.json",&final_hash,final_bytes.len() as u64)?;
+   crate::inventory_route::InventoryRoute::open(destination.root())?.verify(&final_hash,final_bytes.len() as u64)?;
    for e in &stored.intent.entries{publication::relative_verify(updates,&e.filename,&e.sha256,e.bytes)?;}Ok(())};
   guard()?;
   // Only exact named owned files are reclaimed. Missing means already reclaimed.

@@ -50,6 +50,34 @@ Phase 2 direct action frontend CI 48982569930 passed. Added persistent typed Ask
 ## Pass 6 — locked-policy integration edge cases (2026-12-12)
 Frontend CI 48982819189 passed at 6b09027; its native CI 48982819113 was still running at start. Extracted exact Ask policy resolution and added stale token, no outstanding decision, persisted-policy change and invalid Ask answer tests. Skip removes retirement permits for affected package identities and blocks contradictory repeated internal IDs instead of permitting another request to retire them. Dependency regression demonstrates skipped newer build cannot satisfy remaining consumer; retained compatible old build can. Frontend preserves skipped selections and pinned releases for retry while clearing successful/already-present selections. New CI pending, no physical build. Phase 2 remains open; Phase 1 final integration remains open.
 
+
+## Pass 6 — Phase 3 layout groundwork (2026-12-12)
+All locked-policy native and frontend runs passed (48982819113/189, 48983032303/226). Started Phase 3 with read-only managed-layout classifier, strict legacy stage name recognition, exact layout marker, same-volume held directory checks, conflict handling for duplicate inventory and foreign managed contents, and internal log classification for .SPARK. Proposed layout .SPARK/Inventory.json, .SPARK/Transactions/, .SPARK/Layout. No production migration or write routing enabled yet; do not create or rename legacy directories until all publication/recovery paths support the new layout. Hidden Windows attribute, migration and completed cleanup remain. Phase 1 final integration still open; Phase 2 core behavior green, final integration pending. No physical build. New CI pending.
+
+
+## Pass 6 — managed layout initialization and hidden attribute (2026-12-12)
+Frontend 48983508242 and journal 48983508268 passed at 3eb5bc0; native 48983508278 still running at start. Added held ManagedLayout handles and explicit initialization helper, exact marker creation last, same-volume and conflict checks, idempotent reopen, Windows handle-relative hidden attribute update/readback (preserves other attributes). Tests cover legacy inventory preservation, unowned directory refusal and Windows hidden bit. Helpers not yet called in production; interrupted initialization is intentionally fail-closed pending migration recovery design. No live storage routing or automatic cleanup yet. New native CI pending; no physical build.
+
+
+## Pass 6 — exact inventory migration primitive (2026-12-12)
+Added single inventory location resolution and schema-validated same-volume no-replace rename from legacy root inventory to .SPARK/Inventory.json. Exact digest readback and original absence verification; idempotent retry if already moved, refusal of simultaneous old/new or invalid metadata. Tests exercise locked record byte preservation, retry and conflict preservation. Not yet connected to production; pending-stage exclusion and all inventory publication/recovery routing must be integrated before enabling. Prior native runs 48983508278 and 48983703565 still running at start; journal 48983703556 passed. No physical build.
+
+
+## Pass 6 — managed inventory reads and transitional write gate (2026-12-12)
+Native layout/hidden initialization CI 48983508278 and 48983703565 passed; migration CI 48983860334 pending at start. Production portable inventory reader now resolves either legacy or managed path and reads exact bounded schema-validated bytes using held directory handles, refusing dual inventories and partial/conflicting layouts. Until publication/recovery paths are fully integrated, native preparation, editable USB operations and recovery review refuse managed layouts rather than accidentally create a second legacy inventory. No auto migration enabled. Added fixture checking production reader, legacy writer gate and conflict status. Next route publication and stage recovery before removing transitional gate. New CI pending; no physical build.
+
+
+## Pass 6 — shared inventory publication routing (2026-12-12)
+Inventory migration and reader native CI 48983860334/48984067105 passed. Extracted schema-independent inventory_route module shared by production and lightweight Linux/Windows journal fixtures. Held InventoryRoute fixes the inventory parent/name across backup/publication and interruption, rejects mixed legacy/managed layout or an unmigrated legacy inventory in managed storage. Install publication and completed install compaction now use route; install recovery observation resolves both layouts. Added managed commit test with interrupted backup and conflict refusal. Production legacy writer gate remains until metadata edit/retirement and stage routing are complete. No automatic migration or physical build. New CI pending.
+
+
+## Pass 6 — metadata edit and retirement routing (2026-12-12)
+Shared installation routing native 48985069364 and journal 48985069351 passed. Metadata edit commit, interrupted edit rollback/finalization, and update retirement now bind InventoryRoute across exact backup and publication, use the fixed parent/name, and verify managed inventory readback. Added native managed edit commit fixture preserving original exact bytes. Production managed writer gate remains until stage discovery/creation/reopen and migration are integrated. New CI pending; no physical build.
+
+
+## Pass 6 — transaction directory routing (2026-12-12)
+Native metadata edit routing CI 48987119582 passed. Shared stage discovery/creation supports legacy root and managed .SPARK/Transactions, strict IDs, duplicate refusal, same-volume held identity checks. Install/edit stages, pending checks, recovery listing and matching duplicate guards use shared routing. Transaction engine permits managed nested path. Existing legacy records remain readable; no automatic migration or production managed writer activation yet. New CI pending. No physical build.
+
 ## Observed test pass 5 results (physical Windows)
 - User launched test build, 1280x750. 18 enabled / 19 sources / 18 packages. Drive HMG-API F:, 57.3 GiB. Screenshots show Kia, Genesis and Hyundai Dark. Normal install without environment gate intended and worked in this pass; not independently verified how launched.
 - Created Nyx Ultimate Collection, author Nyx Asteria, 8 packages from Hub selection. Collection installed successfully (confirmation listed seven new archives; Comfort was already present, inferred from earlier baseline and eight total). Listed Phone Projection Scaling 1.0.1, Engineering & Dealer Menus 1.0.0, Standalone Turn By Turn 1.0.0, Nyx Wireless Projection 1.0.0, Firmware Dumper 1.2.0, Nyx CarPlay Ultra 1.0.0, Gen5W Split Screen Blocker 1.2.0. Comfort 2.0.0 was eighth. USB reported 8, then 7 after one delete, later 2 after bulk operations. Actual archive hashes not independently inspected from screenshots.
