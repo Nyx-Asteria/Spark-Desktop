@@ -5,13 +5,15 @@ Status: planned; branch 1.1.0 based on 1.0.0. Keep stable release branch and mai
 SPARK is a framework-independent desktop companion for automotive package managers such as HMG-API and Nemesis, not an HMG-API-exclusive utility. Framework-specific behavior is selected through manifest metadata where practical.
 
 ## Phase 1 — 1.0 testing fixes
-- [ ] Prevent unintended text selection in popups/modal dialogs; preserve intentional selection/copy in inputs, logs, error details and other explicitly copyable content.
-- [ ] Fix updater false idle blocking from background operations; retain blocking for genuinely conflicting operations. Suppress flashing Windows terminal windows, show immediate check feedback, and deduplicate concurrent requests.
-- [ ] Extend interrupted-import recovery to Refresh All and Refresh Pending. Individual failures offer Continue Refresh (retry current), Finish Later (retain pending queue), and Skip (advance past failed repo); resume without redoing completed refreshes. Exact retry/skip persistence semantics to be verified with existing import behavior.
-- [ ] Regression coverage for each fix.
+- [x] Prevent unintended text selection in popups/modal dialogs; preserve intentional selection/copy in inputs, logs, error details and other explicitly copyable content.
+- [x] Fix updater false idle blocking from background operations; retain blocking for genuinely conflicting operations. Suppress flashing Windows terminal windows, show immediate check feedback, and deduplicate concurrent requests.
+- [x] Extend interrupted-import recovery to Refresh All and Refresh Pending. Individual failures offer Continue Refresh (retry current), Finish Later (retain pending queue), and Skip (advance past failed repo); resume without redoing completed refreshes. Exact retry/skip persistence semantics to be verified with existing import behavior.
+- [x] Frontend regression coverage and cumulative CI pass (run 49250977114).
+- [ ] Native validation and physical acceptance (first RC).
 
 ## Phase 2 — Manifest expansion
-- [ ] Review actual v1 specification, parser, editor and fixtures; decide v2 fields with user before freezing schema.
+- [x] Approve feature scope with user: [42 approved, 7 rejected](MANIFEST-V2-DECISIONS.md).
+- [ ] Finalize wire format, field names, parser/editor compatibility and fixtures.
 - [ ] Define separate USB installer artifacts, eligibility (hasUsbInstaller concept), root extraction and installation instructions; not ordinary Package Hub artifacts.
 - [ ] Framework identity, compatibility and inheritance; dynamic log definitions.
 - [ ] Evaluate categories/tags, lifecycle, version-specific metadata, framework version requirements, attribution and other optional fields individually. No redundant head unit field: target is Gen5W_M; HMG-API/Spark target 2609xx+ firmware. Do not assume support on specific vehicles.
