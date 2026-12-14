@@ -39,6 +39,8 @@ impl OwnedStage{
  pub(crate) fn compact_completed(&self,destination:&Destination,stored:&StoredTransaction)->Result<(),String>{
   if !stored.completed()?{return Err("Transaction not durably completed".into())}
   self.check(destination)?;self.review_entries(stored)?;
+  if !stored.intent.retirements.is_empty(){return Err("Use retirement-specific compaction".into())}
+
   let updates=destination.updates().ok_or("Missing completed updates directory")?;
   for e in &stored.intent.entries{publication::relative_verify(updates,&e.filename,&e.sha256,e.bytes)?;}
   publication::relative_verify(destination.root(),"SPARK-Inventory.json",&stored.intent.next_inventory_sha256,stored.payload.next.len() as u64)?;
@@ -57,6 +59,25 @@ impl OwnedStage{
   }
   self.check(destination)
  }
+ pub(crate) fn compact_retirement(&self,destination:&Destination,stored:&StoredTransaction,final_bytes:&[u8])->Result<(),String>{
+  if !stored.completed()?||stored.intent.retirements.is_empty(){return Err("No completed retirement".into())}
+  let updates=destination.updates().ok_or("Missing completed updates")?;
+  let final_hash=digest(final_bytes);
+  let mut guard=||{self.check(destination)?;self.review_entries(stored)?;
+   publication::relative_verify(destination.root(),"SPARK-Inventory.json",&final_hash,final_bytes.len() as u64)?;
+   for e in &stored.intent.entries{publication::relative_verify(updates,&e.filename,&e.sha256,e.bytes)?;}Ok(())};
+  guard()?;
+  // Only exact named owned files are reclaimed. Missing means already reclaimed.
+  let mut files=Vec::new();
+  for (i,e) in stored.intent.retirements.iter().enumerate(){files.push((format!("retired-{i:03}.package"),e.sha256.clone(),e.bytes));}
+  files.push(("retirement.inventory.previous".into(),stored.intent.next_inventory_sha256.clone(),stored.payload.next.len() as u64));
+  if let Some(old)=&stored.payload.previous{files.push(("inventory.previous".into(),digest(old),old.len() as u64));}
+  for (name,hash,size) in &files{
+   match publication::observe(&self.path().join(name),hash,*size){crate::transaction::Observed::Exact|crate::transaction::Observed::Missing=>{},_=>return Err("Unexpected retirement cleanup file; preserved".into())}
+  }
+  for (name,hash,size) in files{if publication::observe(&self.path().join(&name),&hash,size)==crate::transaction::Observed::Exact{publication::relative_remove_verified(&self.held,&name,&hash,size,&mut guard)?;}}
+  guard()
+ }
  pub(crate) fn path(&self)->&Path{self.held.path()}
  pub(crate) fn held(&self)->&HeldDirectory{&self.held}
  // Reject unknown stage entries before execution. Never clean them up.
@@ -65,7 +86,7 @@ impl OwnedStage{
   for entry in fs::read_dir(self.path()).map_err(|e|e.to_string())?{
    let entry=entry.map_err(|e|e.to_string())?;
    let n=entry.file_name();let n=n.to_str().ok_or("Non-Unicode stage entry")?;
-   let allowed=n==MARKER||n=="inventory.part"||(stored.payload.previous.is_some()&&n=="inventory.previous")||(0..stored.intent.entries.len()).any(|i|n==format!("package-{i:03}.part"));
+   let allowed=n==MARKER||n=="inventory.part"||(stored.payload.previous.is_some()&&n=="inventory.previous")||(0..stored.intent.entries.len()).any(|i|n==format!("package-{i:03}.part"))||(!stored.intent.retirements.is_empty()&&(n=="retirement.inventory.part"||n=="retirement.inventory.previous"||(0..stored.intent.retirements.len()).any(|i|n==format!("retired-{i:03}.package"))));
    if !allowed{return Err(format!("Unexpected stage entry {n}; preserved"))}
    let m=fs::symlink_metadata(entry.path()).map_err(|e|e.to_string())?;
    if !m.is_file()||m.file_type().is_symlink(){return Err("Unexpected stage object; preserved".into())}
@@ -79,7 +100,7 @@ mod tests{
  use super::*;use crate::{transaction_journal::{IntentRecord,InventoryPayload,FileIntent},recovery_store};
  fn fixture(dir:&Path)->StoredTransaction{
   let p=InventoryPayload{previous:None,next:b"new".to_vec()};
-  let r=IntentRecord{schema_version:1,volume_id:"fixture".into(),root:"/fixture".into(),capacity:1024*1024,destination_snapshot:digest(b"snapshot"),entries:vec![FileIntent{filename:"a.zip".into(),sha256:digest(b"package"),bytes:7,package_id:"a".into(),version:"1".into(),locked:false}],previous_inventory_sha256:None,next_inventory_sha256:digest(&p.next)};
+  let r=IntentRecord{retirements:vec![],schema_version:1,volume_id:"fixture".into(),root:"/fixture".into(),capacity:1024*1024,destination_snapshot:digest(b"snapshot"),entries:vec![FileIntent{filename:"a.zip".into(),sha256:digest(b"package"),bytes:7,package_id:"a".into(),version:"1".into(),locked:false}],previous_inventory_sha256:None,next_inventory_sha256:digest(&p.next)};
   recovery_store::persist(dir,&r,&p,&mut |_|Ok(b"package".to_vec())).unwrap()
  }
  #[test]fn exclusive_creation_reopen_and_foreign_files(){
