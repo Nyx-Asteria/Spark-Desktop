@@ -21,7 +21,8 @@ assert(!media.includes("SPARK_EXPERIMENTAL_USB_WRITE"),"Native writes must not r
 assert(media.includes("Explicit installation confirmation required"),"Explicit confirmation remains required");
 
 const normal=app.slice(app.indexOf("async function prepareInstall("),app.indexOf("async function syncLibrary("));
-assert(!normal.includes("confirmUsbInstall(review)"),"Normal explicit install must not prompt twice");
+assert(normal.includes("review.all_packages_have_signature_material!==true&&!await confirmUsbInstall(review)"),"Only missing signature material needs additional reviewed acknowledgement");
+assert(app.includes("confirmed:true,acknowledgeUnverified"),"Trust acknowledgement must reach native execution");
 assert(normal.includes("review_usb_install")&&normal.includes("usbKey(review.volume)!==usbKey(v)"),"Native review and exact destination validation remain");
 assert(!normal.includes('installResult("Installation complete"'),"Success belongs in footer");
 const deletion=app.slice(app.indexOf("async function deleteUSBSelection("),app.indexOf("// Static SVG geometry"));
