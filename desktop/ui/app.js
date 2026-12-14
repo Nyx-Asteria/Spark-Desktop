@@ -113,6 +113,8 @@ for(const [id,key] of [["theme","theme"],["view","display_mode"],["hub-view","di
 (async()=>{render();try{if(!invoke)throw Error("Desktop runtime required");state=await invoke("load_settings");ready=true;$("status").textContent="Ready";}catch(e){$("status").textContent="Settings unavailable: "+String(e);}render();queueMicrotask(()=>{drawCatalog();if(ready&&invoke){requestAnimationFrame(()=>requestAnimationFrame(()=>{void invoke("acknowledge_app_startup").catch(e=>console.warn("Startup acknowledgement failed",String(e)));}));}});})();
 
 let sources=[], sourceBusy=false, sourceReady=false;
+const refreshQueueStorageKey="spark.repository-refresh.v1";
+let refreshQueue=readRefreshQueue();
 let refreshingSource=null;
 function sourceWarning(s){return ["Repository reachable; imported metadata preserved","Linked manifest refreshed; publisher release verification remains independent","Local manifest overrides applied"].includes(s.warning)?null:s.warning;}
 function sourceProgress(done,total){const bar=$("source-progress");bar.hidden=false;if(total){bar.max=total;bar.value=done;}else bar.removeAttribute("value");}
@@ -424,7 +426,7 @@ function drawSources(){
   const artDetails=el("div");artDetails.className="artwork-failure-details";const folder=el("button","Open repository folder");folder.dataset.sourceFocus="folder";folder.disabled=sourceBusy;folder.onclick=async()=>{try{await invoke("sync_repository_manifest",{repository:s.key});await invoke("open_repository_folder",{repository:s.key});}catch(e){$("source-status").textContent=String(e);}};buttons.append(folder);body.append(artDetails,buttons);row.append(body);setExpanded(expandedSources.has(s.key));root.append(row);updateArtworkIndicators(s.key);
  }
  queueMicrotask(()=>{const v=selectedUSB(),cached=v&&usbCache.get(usbKey(v));if(cached?.inventory)renderUSBInventory(cached.inventory);if(activePage==="usb"&&usbTab==="logs")renderUSBExtras();for(const entry of pageStack)entry.node.refreshPackageDetails?.();refreshInstallControls();});
- $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.enabled);$("refresh-pending").disabled=sourceBusy||!sourceReady||!sources.some(pendingSource);$("link-community").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.imported_snapshot&&!s.manifest_origin);drawCatalog();
+ $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||(!refreshQueue&&!sources.some(s=>s.enabled));$("refresh-pending").disabled=sourceBusy||!sourceReady||(!refreshQueue&&!sources.some(pendingSource));$("link-community").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.imported_snapshot&&!s.manifest_origin);drawCatalog();
  if(scroll!==null){
   if(focusRow&&focusKey){
    const row=Array.from(root.querySelectorAll("[data-repository]")).find(r=>r.dataset.repository===focusRow);
@@ -513,34 +515,61 @@ async function refreshRepository(key,{metadataOnly=false,refreshManifest=true}={
  invalidateArtwork([key]);
  if(current?.discovery?.status==="release_error"||sourceWarning(current||{}))throw Error(sourceWarning(current||{})||current.discovery.message);
 }
-async function refreshBatch(jobs,{metadataOnly=false,refreshManifest=true}={}){
- if(sourceBusy||selectionBusy||!sourceReady||!jobs.length)return;
- sourceBusy=true;const failures=[];let done=0,limited=false;
- sourceProgress(0,jobs.length);
+// Keep the full refresh queue separate from USB's metadata-only update check.
+// Store only repository keys and progress, never credentials or release data.
+
+function readRefreshQueue(){
  try{
-  for(const job of jobs){
+  const q=JSON.parse(localStorage.getItem(refreshQueueStorageKey)||"null");
+  if(!q||q.version!==1||!Array.isArray(q.keys)||!q.keys.length||q.keys.some(k=>typeof k!=="string")||new Set(q.keys).size!==q.keys.length||!Number.isInteger(q.index)||q.index<0||q.index>=q.keys.length||!Number.isInteger(q.completed)||!Number.isInteger(q.skipped)||q.completed<0||q.skipped<0||q.completed+q.skipped!==q.index)return null;
+  return q;
+ }catch{return null;}
+}
+
+function saveRefreshQueue(q){
+ refreshQueue=q&&q.index<q.keys.length?q:null;
+ try{if(refreshQueue)localStorage.setItem(refreshQueueStorageKey,JSON.stringify(refreshQueue));else localStorage.removeItem(refreshQueueStorageKey);}catch{/* In-memory resume still works if storage is unavailable. */}
+}
+async function refreshBatch(jobs,{metadataOnly=false,refreshManifest=true}={}){
+ if(sourceBusy||selectionBusy||!sourceReady)return;
+ const resumable=!metadataOnly&&refreshManifest;
+ const q=resumable&&refreshQueue?refreshQueue:{version:1,keys:[...new Set(jobs.map(s=>s.key))],index:0,completed:0,skipped:0};
+ if(!q.keys.length)return;
+ sourceBusy=true;
+ if(resumable)saveRefreshQueue(q);
+ sourceProgress(q.index,q.keys.length);
+ let paused=false;
+ try{
+  while(q.index<q.keys.length){
+   const job=sources.find(s=>s.key===q.keys[q.index]&&s.enabled);
+   if(!job){q.index++;q.skipped++;if(resumable)saveRefreshQueue(q);sourceProgress(q.index,q.keys.length);continue;}
    refreshingSource=job.key;drawSources();
-   $("source-status").textContent="Refreshing "+job.name+" · "+done+" / "+jobs.length;
-   try{await refreshRepository(job.key,{metadataOnly,refreshManifest});}
-   catch(e){failures.push(job.name+": "+String(e));limited=rateLimited(e);}
-   sourceProgress(++done,jobs.length);
-   if(limited)break;
+   $("source-status").textContent="Refreshing "+job.name+" · "+(q.index+1)+" / "+q.keys.length;
+   try{await refreshRepository(job.key,{metadataOnly,refreshManifest});q.completed++;}
+   catch(e){
+    $("source-status").textContent="Refresh paused · "+job.name;
+    const choice=await importInterruption(job,e,rateLimited(e),q.index,q.keys.length,"Refresh");
+    if(choice==="retry")continue;
+    if(choice!=="skip"){paused=true;break;}
+    q.skipped++;
+   }
+   q.index++;if(resumable)saveRefreshQueue(q);sourceProgress(q.index,q.keys.length);
   }
   await syncLibrary();
-  $("source-status").textContent=limited?"GitHub rate limit or access denial · stopped after "+done+" / "+jobs.length+". Retry remaining repositories later.":failures.length?"Refresh finished · "+failures.length+" need attention: "+failures.join("; "):"Refreshed "+done+" repositories";
+  $("source-status").textContent=q.completed+" refreshed · "+q.skipped+" skipped"+(paused?(resumable?" · Refresh paused; use Refresh Pending or Refresh All to resume.":" · Update check paused."):" · Refresh complete.");
  }catch(e){$("source-status").textContent=String(e);}
  finally{clearSourceProgress();sourceBusy=false;drawSources();}
 }
 $("refresh-all").onclick=()=>refreshBatch(sources.filter(s=>s.enabled));
 $("refresh-pending").onclick=()=>refreshBatch(sources.filter(pendingSource));
 function copyableText(value){const node=el("p",value);node.classList.add("copyable-text");return node;}
-function importInterruption(job,error,limited,index,total){
+function importInterruption(job,error,limited,index,total,operation="Import"){
  return new Promise(resolve=>{
   const d=el("dialog");d.className="spark-confirm";
-  d.append(el("h2",limited?"Import paused — GitHub access limit":"Repository import needs attention"),copyableText(job.name+" · "+job.key+" · "+(index+1)+" / "+total),copyableText(String(error)));
+  d.append(el("h2",limited?operation+" paused — GitHub access limit":"Repository "+operation.toLowerCase()+" needs attention"),copyableText(job.name+" · "+job.key+" · "+(index+1)+" / "+total),copyableText(String(error)));
   if(limited)d.append(el("p","Wait until GitHub allows requests again before continuing. No automatic retries will be made."));
   const actions=el("div");actions.className="actions";
-  const choices=[["Continue Import","retry"],...(!limited?[["Skip","skip"]]:[]),["Finish Later","finish"]];
+  const choices=[["Continue "+operation,"retry"],...(!limited||operation==="Refresh"?[["Skip","skip"]]:[]),["Finish Later","finish"]];
   for(const [label,value] of choices){
    const b=el("button",label);b.type="button";if(value==="retry")b.className="primary-action";b.onclick=()=>d.close(value);actions.append(b);
   }
