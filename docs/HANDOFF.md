@@ -27,3 +27,6 @@ Design the revision 2 wire format and validate compatibility against the actual 
 - Manual results: none yet.
 - Known blockers: installer artifact layouts/instructions require actual framework distributions; exact v2 field names not yet approved.
 - At each RC checkpoint record head SHA, workflow/artifact URLs, passed/failed checks, manual test procedure, user feedback, known regressions, remaining work and decisions. Update this file after meaningful milestones and before switching chats.
+
+## Revision 2 implementation checkpoint
+Repository and package metadata retention is implemented in sources.rs; new fields are inert until validated and integrated. Source-local state remains separate. Individual and inner catalog manifest fields roundtrip; aggregate envelope extras are not persisted. Rust tests added for example metadata retention; native compilation and tests pending. Unknown feature revisions currently reject rather than activate unsupported mappings. Defaults, field-level validation, editor reference cleanup and compatibility tests remain outstanding.

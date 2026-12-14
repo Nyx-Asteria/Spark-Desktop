@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+type ManifestFields = BTreeMap<String, serde_json::Value>;
 use std::{collections::HashSet, fs, io::Write, path::{Path,PathBuf}, sync::Mutex, time::Duration};
 use reqwest::{Client, StatusCode, Url};
 use crate::relations::Relation;
@@ -21,6 +23,7 @@ struct Package {
     #[serde(default)] icon: Option<String>,
     #[serde(default)] tile: Option<String>,
     #[serde(flatten)] previews: NumberedPreviews,
+    #[serde(flatten)] extra: ManifestFields,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct NumberedPreviews {
@@ -43,12 +46,15 @@ struct Manifest {
     #[serde(default)] author: Option<String>,
     packages: Vec<Package>,
     #[serde(default)] distribution: Vec<serde_json::Value>,
+    #[serde(flatten)] extra: ManifestFields,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Source {
     key: String, name: String, enabled: bool, publisher_manifest: bool,
     #[serde(alias="plugins")]
     packages: Vec<Package>, distribution: Vec<serde_json::Value>,
+    // Nested in the persisted source to prevent publisher fields colliding with local state.
+    #[serde(default,skip_serializing_if="BTreeMap::is_empty")] manifest_extra: ManifestFields,
     warning: Option<String>,
     #[serde(default)] imported_snapshot: bool,
     #[serde(default,skip_serializing_if="Option::is_none")] manifest_origin: Option<String>,
@@ -95,6 +101,8 @@ fn normalize_artwork(raw:&mut serde_json::Value){
             // The numbered fields are the only screenshot representation.
             // Empty fields are omitted; missing slots never renumber later slots.
             obj.remove("previews");
+            // Artwork aliases are normalized to the canonical numbered fields.
+            obj.remove("artwork");
             for i in 0..10{
                 let key=format!("preview_{i}");
                 let value=obj.get(&key).or_else(||artwork.get(&key)).cloned();
@@ -110,6 +118,7 @@ fn parse_manifest(bytes:&[u8])->Result<Manifest,String>{
     normalize_artwork(&mut raw);
     let m:Manifest=serde_json::from_value(raw).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     if m.schema_version!=1 || m.packages.is_empty() || m.packages.len()>256 {return Err("Unsupported manifest schema or package count".into())}
+    if let Some(revision)=m.extra.get("manifestVersion"){if revision.as_u64()!=Some(2){return Err("Unsupported manifest feature revision".into())}}
     let mut ids=HashSet::new();
     for p in &m.packages {
         if p.requires.len()>256||p.conflicts.len()>256||!p.requires.iter().chain(&p.conflicts).all(Relation::validate){return Err(format!("Invalid dependency or conflict declaration for {}",p.id))}
@@ -145,15 +154,15 @@ async fn discover(k:&str)->Result<Source,String>{
     let meta:Repo=serde_json::from_slice(&body(r).await?).map_err(|e|format!("Invalid repository metadata: {e}"))?;
     if meta.full_name.to_ascii_lowercase()!=k{return Err("Repository identity changed; add its current URL".into())}
     let r=c.get(format!("https://api.github.com/repos/{k}/contents/Spark-Manifest.json")).header("Accept","application/vnd.github.raw+json").send().await.map_err(|e|format!("Network failure: {e}"))?;
-    let mut source=Source{key:k.into(),name:meta.name.clone(),enabled:true,publisher_manifest:false,packages:vec![],distribution:vec![],warning:None,imported_snapshot:false,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()};
+    let mut source=Source{key:k.into(),name:meta.name.clone(),enabled:true,publisher_manifest:false,packages:vec![],distribution:vec![],manifest_extra:Default::default(),warning:None,imported_snapshot:false,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()};
     source.default_branch=Some(meta.default_branch.clone());source.pushed_at=meta.pushed_at.clone();
     if r.status()==StatusCode::NOT_FOUND{
-        source.packages.push(Package{id:meta.name.to_ascii_lowercase(),name:meta.name,author:None,fork_by:if meta.fork{Some(meta.owner.login.clone())}else{None},upstream_repository:meta.parent.as_ref().map(|p|format!("https://github.com/{}",p.full_name)),internal_id:None,requires:vec![],conflicts:vec![],replaces:vec![],description:meta.description,long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default()});
+        source.packages.push(Package{id:meta.name.to_ascii_lowercase(),name:meta.name,author:None,fork_by:if meta.fork{Some(meta.owner.login.clone())}else{None},upstream_repository:meta.parent.as_ref().map(|p|format!("https://github.com/{}",p.full_name)),internal_id:None,requires:vec![],conflicts:vec![],replaces:vec![],description:meta.description,long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default(),extra:Default::default()});
     }else{
         if !r.status().is_success(){return Err(status_error(r.status()))}
         let m=parse_manifest(&body(r).await?)?;
         if let Some(url)=&m.repository {if key(url)?!=k{return Err("Publisher manifest repository mismatch".into())}}
-        source.publisher_manifest=true; source.distribution=m.distribution;
+        source.publisher_manifest=true; source.distribution=m.distribution; source.manifest_extra=m.extra;
         source.packages=m.packages.into_iter().map(|mut p|{if p.author.is_none(){p.author=m.author.clone();}if p.description.is_none(){p.description=meta.description.clone();}p}).collect();
     }
     source.discovery=Some(inspect_releases(&c,k,&source).await);
@@ -238,7 +247,7 @@ mod tests{
 struct Aggregate { schema_version:u32, kind:String, repositories:Vec<Manifest> }
 fn manifest_for(s:&Source)->Manifest {
     Manifest{schema_version:1, repository:Some(format!("https://github.com/{}",s.key)),
-        author:None, packages:s.packages.clone(), distribution:s.distribution.clone()}
+        author:None, packages:s.packages.clone(), distribution:s.distribution.clone(),extra:s.manifest_extra.clone()}
 }
 fn decode_import(bytes:&[u8])->Result<Vec<Source>,String>{
     if bytes.len()>2*1024*1024{return Err("Manifest exceeds 2 MiB".into())}
@@ -257,7 +266,7 @@ fn decode_import(bytes:&[u8])->Result<Vec<Source>,String>{
         let (owner,name)=k.split_once('/').ok_or("Invalid repository")?;
         let name=name.to_owned();let _owner=owner.to_owned();
         let packages=m.packages.into_iter().map(|mut p|{if p.author.is_none(){p.author=m.author.clone()}p}).collect();
-        out.push(Source{key:k,name,enabled:false,publisher_manifest:false,packages,distribution:m.distribution,warning:Some("Imported metadata — not verified against repository".into()),imported_snapshot:true,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()});
+        out.push(Source{key:k,name,enabled:false,publisher_manifest:false,packages,distribution:m.distribution,manifest_extra:m.extra,warning:Some("Imported metadata — not verified against repository".into()),imported_snapshot:true,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()});
     }
     Ok(out)
 }
@@ -951,7 +960,7 @@ fn discover_packages_from_inspections(source:&mut Source){
         for p in &cache.result.preferred{
             if !Relation::Text(p.id.clone()).validate()||p.id.chars().any(char::is_whitespace){continue}
             let Some(c)=cache.result.assets.iter().find(|a|a.asset==p.asset).and_then(|a|a.candidates.iter().find(|c|c.path==p.path&&c.sha256==p.sha256))else{continue};
-            found.entry(c.id.clone()).or_insert_with(||Package{id:c.id.clone(),name:c.name.clone(),author:if c.authors.is_empty(){None}else{Some(c.authors.join(", "))},fork_by:template.as_ref().and_then(|p|p.fork_by.clone()),upstream_repository:template.as_ref().and_then(|p|p.upstream_repository.clone()),internal_id:Some(c.id.clone()),requires:vec![],conflicts:vec![],replaces:vec![],description:template.as_ref().and_then(|p|p.description.clone()),long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default()});
+            found.entry(c.id.clone()).or_insert_with(||Package{id:c.id.clone(),name:c.name.clone(),author:if c.authors.is_empty(){None}else{Some(c.authors.join(", "))},fork_by:template.as_ref().and_then(|p|p.fork_by.clone()),upstream_repository:template.as_ref().and_then(|p|p.upstream_repository.clone()),internal_id:Some(c.id.clone()),requires:vec![],conflicts:vec![],replaces:vec![],description:template.as_ref().and_then(|p|p.description.clone()),long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default(),extra:Default::default()});
         }
     }
     if !found.is_empty(){
@@ -1095,5 +1104,37 @@ mod comprehensive_manifest_fixture_tests{
   let (rules,issues)=distribution_rules(&source);assert_eq!(rules.len(),3);assert!(issues.is_empty(),"{issues:?}");
   let releases:Vec<_>=["v1.0.0","v1.1.0-rc.1"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:Some("## Fixture changelog".into()),published_at:None,prerelease:tag.contains("-rc"),draft:false,assets:["ui-1.zip","bundle-1.zip","wrapper-1.zip"].iter().map(|name|Asset{name:name.to_string(),size:10,digest:None,browser_download_url:None}).collect()}).collect();
   let (mapped,issues)=map_assets(&source,&releases);assert!(issues.is_empty(),"{issues:?}");assert_eq!(mapped.len(),8);
+ }
+}
+
+#[cfg(test)]
+mod revision_metadata_tests {
+ use super::*;
+ #[test]fn revision_examples_survive_import_storage_and_export(){
+  for data in [include_bytes!("../../../docs/examples/Spark-Manifest.v2.json").as_slice(),include_bytes!("../../../docs/examples/Spark-Manifest.v2.full.json").as_slice(),include_bytes!("../../../docs/examples/Spark-Repositories.v2.json").as_slice()]{
+   let raw:serde_json::Value=serde_json::from_slice(data).unwrap();
+   let expected=raw.get("repositories").and_then(|v|v.as_array()).cloned().unwrap_or_else(||vec![raw.clone()]);
+   let sources=decode_import(data).unwrap();
+   let state=State{sources};
+   let state:State=serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+   assert_eq!(state.sources.len(),expected.len());
+   for (source,original) in state.sources.iter().zip(expected){
+    let exported=serde_json::to_value(manifest_for(source)).unwrap();
+    for field in ["manifestVersion","maintainer","defaults","framework","installers","frameworkUpdates","artifactChecksums","packageDistributions"]{
+     assert_eq!(exported.get(field),original.get(field),"{field}");
+    }
+    for (actual,wanted) in exported["packages"].as_array().unwrap().iter().zip(original["packages"].as_array().unwrap()){
+     for (field,value) in wanted.as_object().unwrap(){assert_eq!(actual.get(field),Some(value),"{field}");}
+    }
+   }
+  }
+ }
+ #[test]fn opaque_metadata_is_not_local_source_state(){
+  let data=br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/example/test","enabled":true,"key":"different/repo","packages":[{"id":"a","name":"A","futureMetadata":{"example":true}}]}"#;
+  let source=decode_import(data).unwrap().remove(0);
+  assert!(!source.enabled);assert_eq!(source.key,"example/test");
+  let exported=serde_json::to_value(manifest_for(&source)).unwrap();
+  assert_eq!(exported["packages"][0]["futureMetadata"]["example"],true);
+  assert_eq!(exported["enabled"],true);
  }
 }
