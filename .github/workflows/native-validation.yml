@@ -23,10 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # Resolve before calculating the cache key, so dependency changes
-      # cannot leave an immutable cache stuck on an older dependency graph.
-      - name: Resolve dependency lockfile
-        run: cargo generate-lockfile --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Verify committed dependency lock
+        run: cargo metadata --locked --format-version 1 --no-deps --manifest-path desktop/src-tauri/Cargo.toml
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri -> target

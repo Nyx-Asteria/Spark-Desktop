@@ -32,9 +32,9 @@ jobs:
           for file in desktop/ui/*.js; do node --check "$file" || exit 1; done
           for file in desktop/tests/*.test.js; do node "$file" || exit 1; done
       - name: Rust tests
-        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
       - name: Build Debian executable
-        run: cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
+        run: cargo build --locked --release --manifest-path desktop/src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
         with:
           name: SPARK-debian12-x64-preview
