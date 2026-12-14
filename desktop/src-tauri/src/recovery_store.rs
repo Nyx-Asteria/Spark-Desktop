@@ -202,10 +202,24 @@ impl AppRecovery{
   let dir=self.open(destination)?;
   let _process=ProcessLock::acquire(&dir)?;
   reclaim_completed(dir.path())?;
-  check_quota(dir.path(),intent,payload,QUOTA)?;
-  let result=persist(dir.path(),intent,payload,reader)?;
+  let intent=next_install_attempt(dir.path(),intent)?;
+  check_quota(dir.path(),&intent,payload,QUOTA)?;
+  let result=persist(dir.path(),&intent,payload,reader)?;
   dir.check()?;destination.check()?;Ok(result)
  }
+}
+// Choose the first non-completed intent under the existing process lock.
+// Identical pending preparations remain idempotent; completed IDs stay sealed.
+fn next_install_attempt(dir:&Path,intent:&IntentRecord)->Result<IntentRecord,String>{
+ let mut next=intent.clone();
+ for _ in 0..MAX_OBJECTS{
+  let id=next.identity()?;
+  if !is_complete(dir,&id)?{return Ok(next)}
+  // Verify the old immutable record before allocating another attempt.
+  if transaction_journal::load(dir,&id)?!=next{return Err("Completed intent mismatch; preserved".into())}
+  next.attempt=next.attempt.checked_add(1).ok_or("Transaction attempt limit reached")?;
+ }
+ Err("Transaction attempt limit reached; existing records preserved".into())
 }
 fn check_quota(dir:&Path,intent:&IntentRecord,payload:&InventoryPayload,limit:u64)->Result<(),String>{
  let mut total=0u64;let mut count=0usize;
@@ -355,8 +369,26 @@ mod tests{
  fn fixture()->(IntentRecord,InventoryPayload,Vec<Vec<u8>>){
   let bytes=vec![b"one".to_vec(),b"two".to_vec()];
   let p=InventoryPayload{previous:Some(b"old".to_vec()),next:b"new".to_vec()};
-  let r=IntentRecord{retirements:vec![],schema_version:1,volume_id:"test".into(),root:"/test".into(),capacity:1024*1024,destination_snapshot:digest(b"snapshot"),entries:bytes.iter().enumerate().map(|(i,b)|FileIntent{filename:format!("p{i}.zip"),sha256:digest(b),bytes:b.len() as u64,package_id:format!("p{i}"),version:"1".into(),locked:i==1}).collect(),previous_inventory_sha256:p.previous.as_deref().map(digest),next_inventory_sha256:digest(&p.next)};
+  let r=IntentRecord{attempt:0,retirements:vec![],schema_version:1,volume_id:"test".into(),root:"/test".into(),capacity:1024*1024,destination_snapshot:digest(b"snapshot"),entries:bytes.iter().enumerate().map(|(i,b)|FileIntent{filename:format!("p{i}.zip"),sha256:digest(b),bytes:b.len() as u64,package_id:format!("p{i}"),version:"1".into(),locked:i==1}).collect(),previous_inventory_sha256:p.previous.as_deref().map(digest),next_inventory_sha256:digest(&p.next)};
   (r,p,bytes)
+ }
+ #[test]fn repeated_install_after_completion_gets_new_identity(){
+  let t=tempfile::tempdir().unwrap();let(r,p,b)=fixture();
+  let first=persist(t.path(),&r,&p,&mut |i|Ok(b[i].clone())).unwrap();
+  assert_eq!(next_install_attempt(t.path(),&r).unwrap(),r);
+  mark_complete(t.path(),&first.id).unwrap();
+  reclaim_completed(t.path()).unwrap();
+  let next=next_install_attempt(t.path(),&r).unwrap();
+  assert_eq!(next.attempt,1);
+  let second=persist(t.path(),&next,&p,&mut |i|Ok(b[i].clone())).unwrap();
+  assert_ne!(first.id,second.id);
+  assert!(load_for_review(t.path(),&first.id).unwrap().completed().unwrap());
+  assert!(!second.completed().unwrap());
+  assert_eq!(next_install_attempt(t.path(),&r).unwrap(),next);
+  mark_complete(t.path(),&second.id).unwrap();
+  let third=next_install_attempt(t.path(),&r).unwrap();
+  assert_eq!(third.attempt,2);
+  assert_ne!(third.identity().unwrap(),second.id);
  }
  #[test]fn completed_payload_reclamation_preserves_shared_pending_and_unknown(){
   let t=tempfile::tempdir().unwrap();let(r,p,b)=fixture();
