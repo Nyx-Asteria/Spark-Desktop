@@ -2322,10 +2322,57 @@
           "name": "Bounce Connection",
           "author": "lemoyneiv",
           "description": "Refresh your wireless connections without restarting your head unit!",
-          "longDescription": "Perform an on-demand soft reset of Wi-Fi, Bluetooth and wireless CarPlay or Android Auto on supported Gen5W head units, without rebooting the infotainment system.\n\n- Trigger a reset from the home screen or assigned custom star button.\n- Reconnect wireless projection after a connection problem.\n- Optional standby-resume watchdog.\n\nPublished version 0.1.3 declares HMG-API >=1.1.0. No other mod dependencies are declared.",
-          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/lemoyneiv/hmgapi-bounce/artwork/icon.png",
-          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/lemoyneiv/hmgapi-bounce/artwork/tile.png",
-          "previews": []
+          "longDescription": "Perform an on-demand soft reset of Wi-Fi, Bluetooth and wireless CarPlay or Android Auto on supported Gen5W head units, without rebooting the infotainment system.\n\n- Trigger a reset from the home screen or assigned custom star button.\n- Reconnect wireless projection after a connection problem.\n- Optional standby-resume watchdog.\n\nPublished version 0.1.3 declares HMG-API >=1.1.0. No other mod dependencies are declared.\n\nDiagnostics are collected through HMG-API; no independent USB log export is declared.",
+          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-bounce/artwork/icon.png",
+          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/lemoyneiv/hmgapi-bounce/artwork/tile.png",
+          "previews": [],
+          "categories": [
+            "lemoyneiv",
+            "hmg-api",
+            "connectivity"
+          ],
+          "tags": [
+            "Wi-Fi",
+            "Bluetooth",
+            "Wireless",
+            "CarPlay",
+            "Android Auto",
+            "Troubleshooting"
+          ],
+          "requiredEquipment": [
+            "Wi-Fi",
+            "Bluetooth"
+          ],
+          "license": "AGPL-3.0",
+          "lifecycle": {
+            "status": "active"
+          },
+          "compatibleFrameworks": [
+            {
+              "id": "hmgapi",
+              "version": ">=1.1.0"
+            }
+          ],
+          "documentation": [
+            {
+              "label": "Official documentation",
+              "url": "https://github.com/lemoyneiv/hmgapi-bounce#readme"
+            },
+            {
+              "label": "Release downloads",
+              "url": "https://github.com/lemoyneiv/hmgapi-bounce/releases"
+            }
+          ],
+          "support": [
+            {
+              "label": "Report an issue",
+              "url": "https://github.com/lemoyneiv/hmgapi-bounce/issues"
+            }
+          ],
+          "installationWarnings": [
+            "A reset temporarily disconnects wireless connections. Avoid resetting during an active call.",
+            "NEMESIS downloads are wrappers for the HMG-API mod, not a standalone NEMESIS edition."
+          ]
         }
       ],
       "distribution": [
@@ -2349,7 +2396,9 @@
             }
           ]
         }
-      ]
+      ],
+      "manifestVersion": 2,
+      "maintainer": "Nyx-Asteria"
     },
     {
       "schemaVersion": 1,
