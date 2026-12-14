@@ -50,12 +50,22 @@ struct Block{
  mountpoints:Option<Vec<Option<String>>>,#[serde(default)] children:Vec<Block>,fssize:Option<u64>,fsavail:Option<u64>
 }
 #[cfg(target_os="linux")]
+fn linux_removable_mount_path(path:&str)->bool{
+ let p=Path::new(path);
+ // Accept ordinary desktop automounts and explicit /mnt mounts only.
+ // Reject aliases, traversal, system mounts and noncanonical separators.
+ if path.chars().any(char::is_control)||path.contains("//")||path.ends_with('/')||path.split('/').any(|c|c=="."||c==".."){return false}
+ ["/media","/run/media","/mnt"].iter().any(|base|p.strip_prefix(base).is_ok_and(|relative|relative.components().count()>0))
+}
+#[cfg(target_os="linux")]
 fn linux_volumes(list:BlockList)->Vec<Volume>{
  fn visit(b:&Block,usb:bool,out:&mut Vec<Volume>){
   let usb=usb||b.kind=="disk"&&b.tran.as_deref()==Some("usb");
   if usb&&b.fstype.as_deref().is_some_and(|s|s.eq_ignore_ascii_case("exfat")){
    if let (Some(uuid),Some(capacity),Some(free),Some(mounts))=(&b.uuid,b.fssize,b.fsavail,&b.mountpoints){
-    for root in mounts.iter().flatten().filter(|p|p.starts_with('/')&&*p!="/"&&*p!="/boot"&&*p!="/home"){
+    // Multiple mounts of one device are ambiguous; never select one by guess.
+    if mounts.iter().flatten().count()!=1||uuid.trim().is_empty()||capacity==0||free>capacity{return;}
+    for root in mounts.iter().flatten().filter(|p|linux_removable_mount_path(p)){
      out.push(Volume{id:format!("{}:{}",b.name,uuid),root:root.clone(),label:b.label.clone().unwrap_or_default(),filesystem:"exFAT".into(),capacity,free});
     }
    }
@@ -739,6 +749,16 @@ mod tests{
  }
  #[test]fn missing_dirs_not_created(){let d=tempfile::tempdir().unwrap();assert!(scan(d.path()).unwrap().0.is_empty());assert!(!d.path().join("HMGAPI").exists());}
  #[test]fn unknown_preserved(){let d=tempfile::tempdir().unwrap();let p=d.path().join("HMGAPI/updates");fs::create_dir_all(&p).unwrap();fs::write(p.join("keep.txt"),b"hello").unwrap();let (r,_)=scan(d.path()).unwrap();assert_eq!(r.len(),1);assert!(r[0].package.is_none());assert_eq!(fs::read(p.join("keep.txt")).unwrap(),b"hello");}
+ #[cfg(target_os="linux")]
+ #[test]fn linux_mount_path_policy(){
+  for path in ["/media/user/USB","/run/media/user/USB","/mnt/usb"]{assert!(linux_removable_mount_path(path),"{path}");}
+  for path in ["/","/boot/efi","/home/user","/usr/local","/media","/mnt","/media/../etc","/media//usb","/mnt/./usb","/media/usb/","relative","/media-other/usb"]{assert!(!linux_removable_mount_path(path),"{path}");}
+ }
+ #[cfg(target_os="linux")]
+ #[test]fn ambiguous_linux_mounts_and_invalid_capacity_are_excluded(){
+  let list:BlockList=serde_json::from_str(r#"{"blockdevices":[{"name":"sdb","type":"disk","tran":"usb","children":[{"name":"sdb1","type":"part","fstype":"exfat","uuid":"A","mountpoints":["/media/usb","/mnt/alias"],"fssize":1000,"fsavail":500},{"name":"sdb2","type":"part","fstype":"exfat","uuid":"B","mountpoints":["/media/usb2"],"fssize":100,"fsavail":101},{"name":"sdb3","type":"part","fstype":"exfat","uuid":"C","mountpoints":["/boot/efi"],"fssize":1000,"fsavail":500},{"name":"sdb4","type":"part","fstype":"exfat","uuid":"D","mountpoints":["/run/media/user/USB"],"fssize":1000,"fsavail":500}]}]}"#).unwrap();
+  let volumes=linux_volumes(list);assert_eq!(volumes.len(),1);assert_eq!(volumes[0].id,"sdb4:D");
+ }
  #[cfg(target_os="linux")]
  #[test]fn usb_only(){let list:BlockList=serde_json::from_str(r#"{"blockdevices":[{"name":"sdb","type":"disk","tran":"usb","children":[{"name":"sdb1","type":"part","fstype":"exfat","uuid":"ABCD","mountpoints":["/media/usb"],"fssize":1000,"fsavail":500}]},{"name":"sda","type":"disk","tran":"sata","fstype":"exfat","uuid":"NO","mountpoints":["/mnt/internal"],"fssize":1000,"fsavail":500}]}"#).unwrap();assert_eq!(linux_volumes(list).len(),1);}
 }
