@@ -283,6 +283,23 @@ pub async fn prepare_app_update(app:tauri::AppHandle,state:tauri::State<'_,Updat
  }).await?;
  lease.finish(update)?;state.status()
 }
+// Export only the verified Debian artifact. No privilege escalation, shell
+// execution, or modification of package-manager-owned files.
+#[tauri::command]
+pub(crate) async fn export_debian_update(app:tauri::AppHandle,version:String)->Result<bool,String>{
+ if distribution()!=Distribution::Debian{return Err("Debian package export unavailable for this distribution".into())}
+ use tauri::Manager;
+ tauri::async_runtime::spawn_blocking(move||{
+  let state=app.state::<UpdateState>();
+  let guard=state.inner.lock().map_err(|_|"Update state unavailable")?;
+  let Preparation::Ready(update)=&*guard else{return Err("No verified update staged".into())};
+  if update.version!=version||update.asset.name!="SPARK-linux-amd64.deb"{return Err("Selected update is not the staged Debian package".into())}
+  update.verify()?;
+  let Some(folder)=rfd::FileDialog::new().set_title("Save verified Debian package to folder").pick_folder()else{return Ok(false)};
+  update.staged.export_debian(&folder)?;
+  Ok(true)
+ }).await.map_err(|e|e.to_string())?
+}
 #[tauri::command]
 pub fn app_update_status(state:tauri::State<'_,UpdateState>)->Result<PreparationStatus,String>{state.status()}
 #[tauri::command]
@@ -417,6 +434,26 @@ mod download {
  #[allow(dead_code)]
  impl StagedUpdate{
   pub(super) fn verify(&self)->Result<(),String>{verify(&self.directory.path().join("payload.part"),&self.asset)}
+  pub(super) fn export_debian(&self,folder:&Path)->Result<(),String>{
+   if self.asset.name!="SPARK-linux-amd64.deb"{return Err("Not a Debian package".into())}
+   let held=crate::destination::HeldDirectory::open(folder)?;
+   let target=held.path().join("SPARK-linux-amd64.deb");
+   let mut source=std::fs::File::open(self.directory.path().join("payload.part")).map_err(|e|e.to_string())?;
+   let mut temp=tempfile::NamedTempFile::new_in(held.path()).map_err(|e|e.to_string())?;
+   {
+    let mut writer=ExactWriter::new(temp.as_file_mut(),self.asset.size)?;
+    let mut buf=[0u8;65536];
+    loop{let n=source.read(&mut buf).map_err(|e|e.to_string())?;if n==0{break}writer.push(&buf[..n])?;}
+    writer.finish(&self.asset.sha256)?.sync_all().map_err(|e|e.to_string())?;
+   }
+   verify(temp.path(),&self.asset)?;
+   held.check()?;
+   temp.persist_noclobber(&target).map_err(|e|format!("Could not save package (existing files are preserved): {}",e.error))?;
+   held.check()?;
+   verify(&target,&self.asset)?;
+   #[cfg(unix)]held.file().sync_all().map_err(|e|e.to_string())?;
+   Ok(())
+  }
   #[cfg(windows)]
   pub(super) fn preserve(self)->std::path::PathBuf{self.directory.keep()}
  }
@@ -460,6 +497,34 @@ mod download {
    let path=a.path().to_owned();drop(a);assert!(!path.exists());assert!(b.path().exists());
    let file=root.path().join("not-directory");std::fs::write(&file,b"keep").unwrap();
    assert!(local_stage(&file).is_err());assert_eq!(std::fs::read(file).unwrap(),b"keep");
+  }
+  #[test]fn debian_export_preserves_existing_files_and_rejects_tampering(){
+   let dir=tempfile::tempdir().unwrap();
+   let destination=tempfile::tempdir().unwrap();
+   let path=dir.path().join("payload.part");
+   let target=destination.path().join("SPARK-linux-amd64.deb");
+   std::fs::write(&path,b"hello").unwrap();
+   let staged=StagedUpdate{directory:dir,asset:UpdateArtifact{name:"SPARK-linux-amd64.deb".into(),size:5,sha256:hash(b"hello"),url:String::new()}};
+   staged.export_debian(destination.path()).unwrap();
+   assert_eq!(std::fs::read(&target).unwrap(),b"hello");
+   assert_eq!(std::fs::read(&path).unwrap(),b"hello");
+   std::fs::write(&target,b"keep existing").unwrap();
+   assert!(staged.export_debian(destination.path()).is_err());
+   assert_eq!(std::fs::read(&target).unwrap(),b"keep existing");
+   assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(),1);
+   std::fs::remove_file(&target).unwrap();
+   std::fs::write(&path,b"wrong").unwrap();
+   assert!(staged.export_debian(destination.path()).is_err());
+   assert!(!target.exists());
+   assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(),0);
+  }
+  #[test]fn non_debian_asset_cannot_be_exported_as_debian(){
+   let dir=tempfile::tempdir().unwrap();
+   let destination=tempfile::tempdir().unwrap();
+   std::fs::write(dir.path().join("payload.part"),b"hello").unwrap();
+   let staged=StagedUpdate{directory:dir,asset:UpdateArtifact{name:"SPARK-windows-x64.exe".into(),size:5,sha256:hash(b"hello"),url:String::new()}};
+   assert!(staged.export_debian(destination.path()).is_err());
+   assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(),0);
   }
   #[test]fn readback_detects_tampering_and_drop_cleans_stage(){
    let dir=tempfile::tempdir().unwrap();let path=dir.path().join("payload.part");std::fs::write(&path,b"hello").unwrap();
