@@ -31,6 +31,9 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [ ] Support relative manifest references and bounded directory inclusion from the catalog repository at the same ref. Maintain a generated flattened legacy catalog at the existing URL for 1.0 clients; avoid duplicate hand-maintained metadata.
 - [ ] Match imported repository URLs to existing community manifests automatically, rather than generate generic metadata; preserve existing user source configuration.
 
+- [ ] Final Phase 3 UI pass before GitHub authentication: render framework badges dynamically on original icons and tiles only for distinct framework editions of a package; restore Comfort base artwork references after badge renderer is ready. Match approved Comfort tile badge design. Keep separate package IDs and framework selection.
+- [ ] Package Hub List view: tile spans listing interior height, maintains 3:1 aspect ratio, touches top/bottom and left bounds, clipped to outer corners; preserve compact existing row density and text/control padding. Review actual sizing in RC A, including narrow windows and all themes.
+
 ## Phase 4 — GitHub authentication
 - [ ] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
 - [ ] Secure credential storage and sign-out; never export credentials to USB.
