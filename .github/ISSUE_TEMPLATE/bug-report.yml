@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a reproducible SPARK Desktop problem
+title: "[Bug] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SPARK version and build
+      placeholder: 1.0.0-rc.1 / commit or artifact name
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Distribution
+      options:
+        - Windows x64 portable
+        - Debian amd64 package
+        - Development build
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system version and desktop environment (if applicable)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Package Hub or Repositories
+        - Collections
+        - USB Library or recovery
+        - Logs
+        - Application updater
+        - Appearance or startup
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include exact package and release, USB filesystem, and operation if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+      description: Include exact error text.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Remove VINs, credentials, device identifiers and private paths. Preserve incomplete USB transaction files rather than deleting them.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed sensitive information and checked existing issues.
+          required: true
