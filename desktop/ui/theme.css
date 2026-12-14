@@ -315,3 +315,5 @@ label:has(>input[type=checkbox]:disabled){cursor:default}
 
 /* Application update notice uses the active theme and existing modal controls. */
 .app-update-dialog{width:min(440px,90vw)}.app-update-versions{display:grid;gap:8px;border:1px solid var(--line);padding:14px;margin:16px 0}.app-update-versions span{color:var(--muted)}.app-update-versions strong{color:var(--accent)}
+
+.app-update-dialog select,.app-update-dialog progress{width:100%;min-width:0;margin:8px 0}.app-update-dialog progress{accent-color:var(--accent)}.app-update-dialog .confirm-actions{flex-wrap:wrap}

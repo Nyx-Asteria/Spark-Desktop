@@ -1,6 +1,6 @@
 # SPARK application updater — RC1 design contract
 
-Current implementation discovers releases, validates candidate metadata, and implements a private streaming download/staging primitive with independent size and SHA-256 readback verification. It is not exposed over IPC and cannot execute an update yet.
+Current implementation discovers releases, validates candidate metadata, and implements a private streaming download/staging primitive with independent size and SHA-256 readback verification. Preparation is exposed over native IPC and cannot execute an update yet.
 
 ## Proposed distribution names
 
@@ -14,7 +14,7 @@ Names are provisional until packaging is finalized. GitHub Actions preview artif
 
 1. Native discovery uses the official repository only, strict SemVer, bounded responses, stable/RC channel rules.
 2. Candidate assets require an exact platform filename, exact official release URL, a bounded nonzero byte count, and GitHub's SHA-256 asset digest. Duplicate names are rejected.
-3. Download primitive streams to a unique temporary directory using a non-executable payload.part filename, bounds size, validates SHA-256, syncs and reads back bytes, reports byte progress, and cleans on drop. Final app-owned local staging location and native operation exclusion must be established before exposing the command.
+3. Download primitive streams to a unique temporary directory using a non-executable payload.part filename, bounds size, validates SHA-256, syncs and reads back bytes, reports byte progress, and cleans on drop. Staging now uses Tauri app-local data/ApplicationUpdates with unique per-operation directories and held directory checks. Native operation exclusion remains required before execution.
 4. Automatic replacement additionally requires a publisher signature verified against a trusted public key embedded in SPARK. GitHub asset digest alone is not authenticity. Signing key provisioning and format require owner agreement; no private key committed.
 5. Revalidate the selected release and staged bytes before execution. No arbitrary URL or path supplied by frontend.
 6. Native mutation exclusion must prevent closing/replacing SPARK during an active USB transaction. UI idle checks alone are insufficient.
@@ -34,7 +34,7 @@ size=123
 sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
-The verification primitive uses ed25519-dalek strict verification. The owner-provisioned production public key is stored in desktop/update-public-key.txt and embedded at compile time. Test-only deterministic keys are never trusted. The owner confirmed creation of the SPARK_UPDATE_PRIVATE_KEY repository Actions secret; its contents are not accessible to this chat. The signature binds the artifact digest and size, which must independently match downloaded bytes. The native preparation pipeline now re-fetches release metadata, checks the displayed version and platform filename, verifies the bounded same-release .sig sidecar digest and publisher signature before downloading payload bytes, and retains an owned stage with re-verification. It is not exposed over IPC. Execution remains unwired.
+The verification primitive uses ed25519-dalek strict verification. The owner-provisioned production public key is stored in desktop/update-public-key.txt and embedded at compile time. Test-only deterministic keys are never trusted. The owner confirmed creation of the SPARK_UPDATE_PRIVATE_KEY repository Actions secret; its contents are not accessible to this chat. The signature binds the artifact digest and size, which must independently match downloaded bytes. The native preparation pipeline now re-fetches release metadata, checks the displayed version and platform filename, verifies the bounded same-release .sig sidecar digest and publisher signature before downloading payload bytes, and retains an owned stage with re-verification. Preparation is exposed over IPC; execution remains unwired.
 
 ## Owner decisions remaining
 
@@ -43,3 +43,11 @@ Choose signing key custody and release signing workflow, installed vs portable d
 ## Release signing tooling
 
 `python desktop/scripts/sign-update.py 1.0.1 path/to/SPARK-windows-x64.exe` signs one explicit artifact using OpenSSL and the environment secret SPARK_UPDATE_PRIVATE_KEY. It checks that the private key matches the embedded public key, verifies its generated signature, refuses existing sidecars and writes only the public .sig file. Run exclusively on trusted release jobs with the secret scoped to the signing step. Do not sign pull requests or preview artifacts. Workflow integration and actual secret-backed signing validation are pending; no release has been created.
+
+## Preparation state
+
+Native prepare_app_update accepts only version, platform artifact name and a progress channel. It performs a fresh official release lookup and signature verification, stages under app-local data, and retains one authorized payload in process-owned state. app_update_status reports idle/preparing/ready; discard_app_update drops a ready payload. Concurrent preparation is rejected and a failed or dropped preparation resets to idle. Byte progress is throttled to 100 ms with first/last updates. No filesystem path or execution command is returned. Crash leftovers are not automatically deleted. Frontend and safe replacement are pending.
+
+## Preparation UI
+
+The themed update dialog exposes Download for native candidate assets with structurally valid same-release signature metadata. If multiple platform distributions are present, the user explicitly chooses the distribution; automatic installed/portable detection remains pending. Shows signature verification, byte progress, final verification and a verified-stage notice. Later/escape are unavailable during preparation; Discard explicitly drops a ready stage. Failures are shown in the dialog, and unsigned or unsupported releases retain the manual release-link path. Installation remains disabled. Native shutdown exclusion and live signed-release acceptance remain pending.

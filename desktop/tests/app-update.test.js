@@ -14,3 +14,13 @@ assert.match(app,/void checkAppUpdate\(\)/);
 assert.match(app,/if\(manual\)\$\("app-update-status"\)\.textContent="Update check unavailable/);
 assert.match(app,/if\(!appUpdateCanPrompt\(\)\)\{queueAppUpdatePrompt\(\);return;\}/);
 console.log("Application update idle gate and startup checks passed");
+
+const pfrom=app.indexOf("function appUpdateProgress("),pto=app.indexOf("function presentAppUpdate(",pfrom);
+vm.runInContext(app.slice(pfrom,pto)+"\nthis.progress=appUpdateProgress;",ctx);
+assert.equal(ctx.progress({received:1,total:3}).percent,33);
+assert.equal(ctx.progress({received:3,total:3}).percent,100);
+for(const event of [null,{}, {received:-1,total:3},{received:4,total:3},{received:0,total:0},{received:1.5,total:3}])assert.equal(ctx.progress(event),null);
+assert.match(app,/invoke\("prepare_app_update",\{version:info.available,name:picker.value,progress:channel\}\)/);
+assert.match(app,/invoke\("discard_app_update"\)/);
+assert.match(app,/if\(working\|\|staged\)\{event.preventDefault\(\)/);
+console.log("Update progress bounds and preparation dialog contract passed");
