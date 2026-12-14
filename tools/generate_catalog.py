@@ -33,6 +33,12 @@ def render():
         seen.add(identity)
         # Keep additive metadata readable by newer clients at the legacy URL.
         # Individual authors must retain only safe schema-1 distribution rules.
+        # SPARK 1.0 treats every unmapped sibling in a mapped repository as
+        # a fatal repository-wide mapping error. Keep such editions in the
+        # full modular catalog only. Preserve wholly catalog-only repositories.
+        mapped = {package for rule in item.get("distribution", []) for package in rule.get("packages", [])}
+        if mapped:
+            item["packages"] = [p for p in item["packages"] if p["id"] in mapped]
         repositories.append(item)
     output = json.dumps({"schemaVersion": 1, "kind": "spark-repositories", "repositories": repositories}, ensure_ascii=False, indent=2) + "\n"
     if len(output.encode("utf-8")) > LIMIT:
