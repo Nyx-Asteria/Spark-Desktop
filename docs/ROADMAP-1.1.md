@@ -1,0 +1,51 @@
+# SPARK Desktop 1.1.0 development roadmap
+
+Status: planned; branch 1.1.0 based on 1.0.0. Keep stable release branch and main unchanged during development. Preserve meaningful commits and descriptive messages. No unnecessary history rewriting.
+
+## Phase 1 — 1.0 testing fixes
+- [ ] Prevent unintended text selection in popups/modal dialogs; preserve intentional selection/copy in inputs, logs, error details and other explicitly copyable content.
+- [ ] Fix updater false idle blocking from background operations; retain blocking for genuinely conflicting operations. Suppress flashing Windows terminal windows, show immediate check feedback, and deduplicate concurrent requests.
+- [ ] Extend interrupted-import recovery to Refresh All and Refresh Pending. Individual failures offer Continue Refresh (retry current), Finish Later (retain pending queue), and Skip (advance past failed repo); resume without redoing completed refreshes. Exact retry/skip persistence semantics to be verified with existing import behavior.
+- [ ] Regression coverage for each fix.
+
+## Phase 2 — Manifest expansion
+- [ ] Review actual v1 specification, parser, editor and fixtures; decide v2 fields with user before freezing schema.
+- [ ] Define separate USB installer artifacts, eligibility (hasUsbInstaller concept), root extraction and installation instructions; not ordinary Package Hub artifacts.
+- [ ] Framework identity, compatibility and inheritance; dynamic log definitions.
+- [ ] Evaluate categories/tags, lifecycle, version-specific metadata, framework version requirements, attribution and other optional fields individually. No redundant head unit field: target is Gen5W_M; HMG-API/Spark target 2609xx+ firmware. Do not assume support on specific vehicles.
+- [ ] Document schema, examples, validation, migration and backwards compatibility. Existing versioned requires/conflicts, replaces, and framework-update are already in v1; preserve existing distribution formats and trust checks.
+
+## Phase 3 — Community manifests
+- [ ] Update community manifests to agreed v2 schema.
+- [ ] Match imported repository URLs to existing community manifests automatically, rather than generate generic metadata; preserve existing user source configuration.
+
+## Phase 4 — GitHub authentication
+- [ ] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
+- [ ] Secure credential storage and sign-out; never export credentials to USB.
+- RC milestone A: first 1.1 RC after phases 1–4. User testing and chat handoff.
+
+## Phase 5 — Installer wizard
+- [ ] USB Library / Installers: select drive, acknowledge exFAT formatting, optional backup.
+- [ ] Dynamic framework list from manifests with valid installer definitions; empty state links to repositories with plus action.
+- [ ] Framework details reuse Package Hub layout, Select replaces Install, no Add to Collection. Choose installer release/version; compact compatibility dropdown (small icon, name, author). Show packages compatible with the selected framework, including inherited compatibility where declared.
+- [ ] Back navigation before confirmation; editable review of drive, backup, framework and version; preserve other selections.
+- [ ] Confirm then dedicated progress screen inspired by HMG-API installer; download/verify, optional backup, format exFAT, copy installer files to USB root, validate. No destructive action before explicit confirmation. Revalidate destination identity and backup success before formatting.
+- [ ] Completion with framework-specific instructions, Start Over, recommend separate USB and optional exFAT package-media preparation; success page leads to Package Hub.
+- [ ] Filter Package Hub by chosen framework after setup; settings default HMG-API, Nemesis or both. Keep sorting independent.
+- RC milestone B: physical USB testing and chat handoff.
+
+## Phase 6 — OOBE
+- [ ] First-launch overlay blurs whole app; Welcome to Spark.
+- [ ] Connect GitHub or skip; add framework repository or directly import HMG-API/Nemesis; add package repos or import community manifests with use-at-own-risk/no specific-car guarantee warning, or skip.
+- [ ] Choose default framework and theme; finish at Installers or Package Hub.
+- [ ] Command-line switch to simulate first launch (proposed --first-launch); Settings button to reopen setup. Do not delete user state merely to replay OOBE.
+- RC milestone C: first-launch/upgrade testing and chat handoff.
+
+## Phase 7 — Remaining manifest integration and release
+- [ ] Integrate approved fields naturally during earlier phases; finish anything outstanding here (e.g. categories if approved).
+- [ ] Dynamic log discovery from manifests; only Car Report and Unknown remain built-in categories. Support legacy logs and standardized packageshortname_logs, short/long sessions, [Status]/[Warning]/[Error].
+- [ ] Full regression, upgrade, platform and manifest testing; update docs and release preparation.
+- RC milestone D: final RC cycle, then stable 1.1.0 after successful testing.
+
+## RC and handoff policy
+RC numbering is sequential, not fixed by phase; each milestone may require multiple RCs. Pause for manual testing at milestones A–D; split development chats around those points. Record exact commits, artifacts, CI status, manual test cases/results, known issues and next steps in HANDOFF.md. No release until relevant tests pass. 2.0 visual redesign is out of scope.

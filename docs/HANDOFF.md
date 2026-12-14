@@ -1,0 +1,25 @@
+# SPARK 1.1 development handoff
+
+## Current state
+- Repository: Nyx-Asteria/Spark-Desktop
+- Working branch: 1.1.0; created directly from 1.0.0 at 1d558da3a42fd5d4b113d996331cc0203401a52e.
+- Current phase: 1 (stability fixes); no implementation changes or new tests run as of this initial handoff.
+- Roadmap: [SPARK 1.1 roadmap](ROADMAP-1.1.md).
+- Keep 1.0.0 and main untouched. Do not squash history unnecessarily.
+
+## Starting points
+- UI: desktop/ui/app.js, desktop/ui/theme.css, desktop/ui/index.html.
+- Updater: desktop/src-tauri/src/app_update*.rs; docs/APP-UPDATER.md; desktop/tests/app-update.test.js.
+- Repository import/refresh: inspect desktop/ui/app.js and backend sources.rs; existing interrupted import is the behavioral reference.
+- Manifest: docs/SPARK-MANIFEST.md and docs/examples; desktop/src-tauri/src/sources.rs, relations.rs, artwork.rs; desktop/ui/manifest-edit.js; desktop/tests/fixtures/manifest.
+- Existing v1 schema already has schemaVersion, versioned relationships, replaces and a restricted framework-update mapping. Do not duplicate these concepts.
+
+## Immediate next work
+Inspect and fix modal selection, updater coordination and Windows child-process visibility, then resumable repository refresh. Make focused commits with regression tests. Phase 2 is a user-guided specification decision, not a license to adopt all proposed fields. Phase 3 migrates community manifests; Phase 4 adds auth before the first RC.
+
+## Testing / handoff record
+- CI: not checked for this documentation-only change.
+- RC: none published for 1.1 yet.
+- Manual results: none yet.
+- Known blockers: installer artifact layouts/instructions require actual framework distributions; exact v2 field names not yet approved.
+- At each RC checkpoint record head SHA, workflow/artifact URLs, passed/failed checks, manual test procedure, user feedback, known regressions, remaining work and decisions. Update this file after meaningful milestones and before switching chats.

@@ -15,3 +15,7 @@ New to SPARK? Start here. Pick the article for what you’re trying to do.
 **SPARK Desktop** is the computer app. **HMG-API** runs on the head unit. SPARK helps you choose packages and prepare a USB drive. It does not flash firmware or install anything on the car by itself.
 
 [Back to the project README](../README.md).
+
+## Development (1.1 branch)
+
+[1.1 roadmap](ROADMAP-1.1.md) · [Development handoff](HANDOFF.md)
