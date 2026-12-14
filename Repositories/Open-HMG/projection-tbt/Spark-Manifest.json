@@ -8,17 +8,81 @@
       "name": "Projection Turn-by-Turn",
       "author": "VysseCodes, AwsomeFox, Open-HMG contributors",
       "description": "Bring wired or wireless CarPlay and Android Auto directions to your instrument cluster and HUD.",
-      "longDescription": "Standalone turn-by-turn guidance for compatible head units, instrument clusters and HUDs. Requires HMG-API >=1.1.0-rc.8 and a matching hook map. This mod is being split from Wireless CarPlay + Android Auto 2.x; update the wireless mod to 3.0.0-beta.1 or newer before using both together. Development beta; no published releases at the time of cataloging. On-car compatibility is not yet established for this standalone release.",
-      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/Open-HMG/projection-tbt/artwork/icon.png",
-      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/Open-HMG/projection-tbt/artwork/tile.png",
+      "longDescription": "Standalone phone navigation guidance for compatible instrument clusters and HUDs using wired or wireless CarPlay and Android Auto. Wi-Fi hardware and the wireless projection mod are not required for wired operation. Android Auto guidance requires a verified native library recipe; CarPlay guidance depends on the phone supplying route data. This mod is split from Wireless CarPlay + Android Auto 2.x. If using both, update Wireless to 3.0.0-beta.1 or newer first. The standalone mod is currently unreleased and has only been tested off-car.",
+      "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/projection-tbt/artwork/icon.png",
+      "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/projection-tbt/artwork/tile.png",
       "previews": [],
       "conflicts": [
         {
           "id": "wireless-carplay-aa",
-          "version": "<3.0.0-beta.1"
+          "version": "<3.0.0-beta.1",
+          "repository": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa"
+        },
+        {
+          "id": "projection.tbt",
+          "reason": "Publisher-declared NEMESIS conflict."
+        },
+        {
+          "id": "enhanced.projection",
+          "reason": "Publisher-declared NEMESIS conflict."
         }
+      ],
+      "categories": [
+        "open-hmg",
+        "hmg-api",
+        "phone-projection",
+        "navigation"
+      ],
+      "tags": [
+        "CarPlay",
+        "Android Auto",
+        "Turn-by-Turn",
+        "Cluster",
+        "HUD"
+      ],
+      "license": "AGPL-3.0",
+      "lifecycle": {
+        "status": "experimental",
+        "explanation": "Standalone mod is in development and has no published release or standalone on-car validation yet."
+      },
+      "compatibleFrameworks": [
+        {
+          "id": "hmgapi",
+          "version": ">=1.1.0"
+        }
+      ],
+      "requiredEquipment": [
+        "Compatible instrument cluster or HUD with supported guidance",
+        "Matching HMG-API hook map"
+      ],
+      "documentation": [
+        {
+          "label": "Official documentation",
+          "url": "https://github.com/Open-HMG/projection-tbt#readme"
+        },
+        {
+          "label": "Cluster turn formats",
+          "url": "https://github.com/Open-HMG/projection-tbt/blob/main/docs/cluster-turns.md"
+        },
+        {
+          "label": "AR HUD",
+          "url": "https://github.com/Open-HMG/projection-tbt/blob/main/docs/ar-hud.md"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/Open-HMG/projection-tbt/issues"
+        }
+      ],
+      "installationWarnings": [
+        "Standalone development version has not yet been validated on a vehicle. No published release is available at the time of review.",
+        "Do not install alongside Wireless CarPlay + Android Auto versions below 3.0.0-beta.1; overlapping hooks can disable wireless projection.",
+        "Android Auto turn-by-turn requires a matching verified native library recipe. Guidance availability depends on the phone, firmware and hook map."
       ]
     }
   ],
-  "distribution": []
+  "distribution": [],
+  "manifestVersion": 2,
+  "maintainer": "Nyx-Asteria"
 }
