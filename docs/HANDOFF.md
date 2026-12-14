@@ -36,3 +36,6 @@ Repository and package metadata retention is implemented in sources.rs; new fiel
 
 ## Metadata validation checkpoint
 Added manifest_metadata.rs and connected it to manifest parsing. Known metadata is checked for types, bounds, local references, safe relative paths and log export references; unknown fields remain stored. Added a non-mutating defaults/selected-tag resolver and unit tests. Resolution is not yet wired into UI/transfer decisions. Runtime cross-repository inheritance graphs, actual archive extraction collision checks, scoped mapping semantics, editor integration, and native CI remain pending.
+
+## Editor checkpoint
+Package removal now cleans both legacy and release-scoped distributions and framework update references, and requires explicit raw JSON reassignment/removal of a framework definition before deleting its package. Unrelated metadata and dependency relationships are retained. Raw editing prevents delayed artwork updates from replacing the user's JSON. Frontend tests pending; advanced revision 2 metadata is editable in raw JSON, dedicated form controls deferred to feature integration.

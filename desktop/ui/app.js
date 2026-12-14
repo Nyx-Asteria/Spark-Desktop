@@ -639,18 +639,22 @@ async function openBuilder(key){
  let model=JSON.parse(data);const d=makeDialog(key?"Manifest builder":"Export all manifests"),msg=el("p"),editor=el("textarea");
  editor.rows=12;editor.value=JSON.stringify(model,null,2);editor.setAttribute("aria-label","Manifest JSON");
  const fields=el("div");fields.className="builder-fields";
- function sync(){editor.value=JSON.stringify(model,null,2);}
+ let rawEditing=false;
+ function sync(){if(!rawEditing)editor.value=JSON.stringify(model,null,2);}
  if(key){
   d.append(el("p","Host artwork in your repository (assets/icon.png, assets/tile.png, assets/preview_0.png). Missing images use themed fallbacks."));
+  if(model.manifestVersion>=2)d.append(el("p","Additional manifest metadata is preserved. Edit advanced fields in Manifest JSON."));
   for(const p of model.packages){
    const panel=el("div");panel.className="builder-package";const previews=el("div");previews.className="builder-art";
    let artTimer;function draw(){previews.replaceChildren(...["icon","tile","preview"].map(k=>artwork(p,k,key)));sync();}function delayedDraw(){sync();clearTimeout(artTimer);artTimer=setTimeout(()=>{if(panel.isConnected)draw();},500);}
    const header=el("div");header.className="builder-package-header";
    const remove=packageActionIcon("trash","Remove package from manifest");
    remove.onclick=async()=>{
+    if(rawEditing)return;
     if(model.packages.length===1){msg.textContent="A manifest needs at least one package. To remove the last package, remove the repository instead.";return;}
     if(!await confirmAction("Remove package","Remove "+p.name+" from this local manifest? This does not uninstall it or modify the publisher repository.","Remove"))return;
     try{
+     if(rawEditing)return;
      model=SparkManifest.removePackage(model,p.id);clearTimeout(artTimer);panel.remove();sync();
      msg.textContent="Package removed from draft. Distribution references updated. Save or Apply locally to keep the change.";
     }catch(e){msg.textContent=String(e);}
@@ -663,7 +667,7 @@ async function openBuilder(key){
  const advanced=el("details");advanced.append(el("summary","Manifest JSON (editable)"),editor);d.append(fields,advanced,msg);
  const actions=el("div");actions.className="actions";const close=el("button","Close"),save=el("button","Save JSON…");close.onclick=()=>d.close();
  save.onclick=async()=>{save.disabled=true;try{const saved=await invoke("save_manifest_file",{data:editor.value});msg.textContent=saved?"Manifest saved":"Export canceled";}catch(e){msg.textContent=String(e);}finally{save.disabled=false;}};
- editor.addEventListener("input",()=>{if(key){fields.hidden=true;msg.textContent="Editing raw JSON; form hidden to preserve your edits.";}});
+ editor.addEventListener("input",()=>{rawEditing=true;if(key){fields.hidden=true;msg.textContent="Editing raw JSON; form hidden to preserve your edits.";}});
  actions.append(close,save);if(key){const apply=el("button","Apply locally");apply.onclick=async()=>{apply.disabled=true;try{sources=await invoke("apply_manifest_metadata",{key,data:editor.value});await syncLibrary();drawSources();msg.textContent="Local metadata applied; Package Hub updated.";}catch(e){msg.textContent=String(e);}finally{apply.disabled=false;}};actions.append(apply);}d.append(actions);d.showModal();
  }catch(e){$("source-status").textContent=String(e);}
 }
