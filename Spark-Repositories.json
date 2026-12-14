@@ -315,13 +315,138 @@
         {
           "id": "gen5w-light-studio",
           "internalId": "gen5w-light-studio",
-          "name": "Gen5W Light Studio",
+          "name": "Light Studio (HMG-API)",
           "author": "DeFlight, LLC",
           "description": "Personalize your cabin's ambient lighting with colors, animations and automatic holiday themes!",
           "longDescription": "Choose from the factory 64-color ambient lighting palette, set animations and holiday themes, and control separate zones where equipped. Tested on Ioniq 6; EV6 support reported. Other vehicles and firmware may differ. Requires HMG-API 1.0.0 or newer.",
-          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/DeFlight/gen5w-light-studio/artwork/icon.png",
-          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/DeFlight/gen5w-light-studio/artwork/tile.png",
-          "previews": []
+          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/DeFlight/gen5w-light-studio/artwork/icon.png",
+          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/DeFlight/gen5w-light-studio/artwork/tile.png",
+          "previews": [],
+          "categories": [
+            "deflight",
+            "hmg-api",
+            "customization",
+            "lighting"
+          ],
+          "tags": [
+            "Ambient Lighting",
+            "Colors",
+            "Animations",
+            "Holidays",
+            "Profiles"
+          ],
+          "license": "MIT",
+          "lifecycle": {
+            "status": "active"
+          },
+          "compatibleFrameworks": [
+            {
+              "id": "hmgapi",
+              "version": ">=1.0.0"
+            }
+          ],
+          "requiredEquipment": [
+            "Ambient lighting"
+          ],
+          "documentation": [
+            {
+              "label": "Official documentation",
+              "url": "https://github.com/DeFlight/gen5w-light-studio#readme"
+            },
+            {
+              "label": "Release downloads",
+              "url": "https://github.com/DeFlight/gen5w-light-studio/releases"
+            }
+          ],
+          "support": [
+            {
+              "label": "Report an issue",
+              "url": "https://github.com/DeFlight/gen5w-light-studio/issues"
+            }
+          ],
+          "conflicts": [
+            {
+              "id": "deflight.lightstudio",
+              "reason": "Install only one edition."
+            }
+          ],
+          "installationWarnings": [
+            "Requires factory ambient lighting; single-zone and dual-zone systems are supported where compatible.",
+            "Install only one Light Studio edition."
+          ]
+        },
+        {
+          "id": "deflight.lightstudio",
+          "internalId": "deflight.lightstudio",
+          "name": "Light Studio (NEMESIS)",
+          "author": "DeFlight, LLC",
+          "description": "Personalize your cabin's ambient lighting with colors, animations and automatic holiday themes!",
+          "longDescription": "Independent NEMESIS edition introduced in 1.0.7. Customize equipped ambient lighting with colors, animations, holidays and profile-specific settings without HMG-API. Single-zone and dual-zone systems are supported where compatible. Engine logs are exported through NEMESIS from 1.0.9. Native NEMESIS package transfer through SPARK is pending.",
+          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/DeFlight/gen5w-light-studio/artwork/icon.png",
+          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/DeFlight/gen5w-light-studio/artwork/tile.png",
+          "previews": [],
+          "categories": [
+            "deflight",
+            "nemesis",
+            "customization",
+            "lighting"
+          ],
+          "tags": [
+            "Ambient Lighting",
+            "Colors",
+            "Animations",
+            "Holidays",
+            "Profiles"
+          ],
+          "license": "MIT",
+          "lifecycle": {
+            "status": "active"
+          },
+          "compatibleFrameworks": [
+            {
+              "id": "nemesis"
+            }
+          ],
+          "requiredEquipment": [
+            "Ambient lighting"
+          ],
+          "documentation": [
+            {
+              "label": "Official documentation",
+              "url": "https://github.com/DeFlight/gen5w-light-studio#readme"
+            },
+            {
+              "label": "Release downloads",
+              "url": "https://github.com/DeFlight/gen5w-light-studio/releases"
+            }
+          ],
+          "support": [
+            {
+              "label": "Report an issue",
+              "url": "https://github.com/DeFlight/gen5w-light-studio/issues"
+            }
+          ],
+          "conflicts": [
+            {
+              "id": "gen5w-light-studio",
+              "reason": "Install only one edition."
+            },
+            {
+              "id": "hmgapi.gen5w-light-studio",
+              "reason": "HMG-API wrapper is the other edition."
+            }
+          ],
+          "installationWarnings": [
+            "Requires factory ambient lighting; single-zone and dual-zone systems are supported where compatible.",
+            "Install only one Light Studio edition.",
+            "Requires Light Studio 1.0.7 or newer. Native NEMESIS package transfer through SPARK is pending."
+          ],
+          "excludedReleases": [
+            "V1.0.3",
+            "V1.0.2",
+            "V1.0.1",
+            "V1.0.0"
+          ]
         }
       ],
       "distribution": [
@@ -444,8 +569,70 @@
               "path": "HMGAPI/updates/gen5w-light-studio-v1.0.0.zip"
             }
           ]
+        },
+        {
+          "assetPattern": "gen5w-light-studio-v1.0.9.zip",
+          "format": "standalone",
+          "packages": [
+            "gen5w-light-studio"
+          ]
+        },
+        {
+          "assetPattern": "gen5w-light-studio-v1.0.9-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "gen5w-light-studio"
+          ],
+          "members": [
+            {
+              "package": "gen5w-light-studio",
+              "path": "HMGAPI/updates/gen5w-light-studio-v1.0.9.zip"
+            }
+          ]
+        },
+        {
+          "assetPattern": "gen5w-light-studio-v1.0.10.zip",
+          "format": "standalone",
+          "packages": [
+            "gen5w-light-studio"
+          ]
+        },
+        {
+          "assetPattern": "gen5w-light-studio-v1.0.10-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "gen5w-light-studio"
+          ],
+          "members": [
+            {
+              "package": "gen5w-light-studio",
+              "path": "HMGAPI/updates/gen5w-light-studio-v1.0.10.zip"
+            }
+          ]
+        },
+        {
+          "assetPattern": "gen5w-light-studio-v1.0.11.zip",
+          "format": "standalone",
+          "packages": [
+            "gen5w-light-studio"
+          ]
+        },
+        {
+          "assetPattern": "gen5w-light-studio-v1.0.11-hmgapi-usb.zip",
+          "format": "wrapper",
+          "packages": [
+            "gen5w-light-studio"
+          ],
+          "members": [
+            {
+              "package": "gen5w-light-studio",
+              "path": "HMGAPI/updates/gen5w-light-studio-v1.0.11.zip"
+            }
+          ]
         }
-      ]
+      ],
+      "manifestVersion": 2,
+      "maintainer": "Nyx-Asteria"
     },
     {
       "schemaVersion": 1,
@@ -1751,7 +1938,11 @@
           ],
           "installationWarnings": [
             "Comfort automation requires the corresponding factory equipment.",
-            "Keep the vehicle parked during setup."
+            "Keep the vehicle parked during setup.",
+            "Heated steering wheel is optional; only equipped features can be controlled."
+          ],
+          "requiredEquipment": [
+            "Heated or ventilated seats"
           ]
         },
         {
@@ -1806,7 +1997,8 @@
           "installationWarnings": [
             "Requires Comfort 1.2.0 or newer and a supported NEMESIS release.",
             "Native NEMESIS package installation through SPARK is not yet implemented.",
-            "Comfort automation requires the corresponding factory equipment."
+            "Comfort automation requires the corresponding factory equipment.",
+            "Heated steering wheel is optional; only equipped features can be controlled."
           ],
           "excludedReleases": [
             "v1.1.11",
@@ -1815,6 +2007,9 @@
             "v1.1.8",
             "v1.1.7",
             "v1.1.1"
+          ],
+          "requiredEquipment": [
+            "Heated or ventilated seats"
           ]
         }
       ],

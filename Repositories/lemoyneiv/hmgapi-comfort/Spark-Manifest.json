@@ -53,7 +53,11 @@
       ],
       "installationWarnings": [
         "Comfort automation requires the corresponding factory equipment.",
-        "Keep the vehicle parked during setup."
+        "Keep the vehicle parked during setup.",
+        "Heated steering wheel is optional; only equipped features can be controlled."
+      ],
+      "requiredEquipment": [
+        "Heated or ventilated seats"
       ]
     },
     {
@@ -108,7 +112,8 @@
       "installationWarnings": [
         "Requires Comfort 1.2.0 or newer and a supported NEMESIS release.",
         "Native NEMESIS package installation through SPARK is not yet implemented.",
-        "Comfort automation requires the corresponding factory equipment."
+        "Comfort automation requires the corresponding factory equipment.",
+        "Heated steering wheel is optional; only equipped features can be controlled."
       ],
       "excludedReleases": [
         "v1.1.11",
@@ -117,6 +122,9 @@
         "v1.1.8",
         "v1.1.7",
         "v1.1.1"
+      ],
+      "requiredEquipment": [
+        "Heated or ventilated seats"
       ]
     }
   ],
