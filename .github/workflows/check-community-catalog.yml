@@ -1,0 +1,15 @@
+name: Check community catalog
+on:
+  push:
+    branches: [Custom-Manifests]
+  pull_request:
+    branches: [Custom-Manifests]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/generate_catalog.py --check
