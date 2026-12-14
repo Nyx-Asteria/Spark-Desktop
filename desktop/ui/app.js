@@ -1,6 +1,17 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const invoke = window.__TAURI__?.core?.invoke;
+ // Native IPC exposes the local package version without network access.
+ async function loadLocalAppVersion(){
+  try{
+   const version=await invoke?.("local_app_version");
+   if(typeof version!=="string"||!version)return;
+   $("app-version").textContent=version;
+   $("window-version").textContent=version.includes("-rc.")?"Release candidate · "+version:version.startsWith("0.")?"Development preview · "+version:version;
+  }catch{ /* Keep neutral chrome if native version metadata is unavailable. */ }
+ }
+ void loadLocalAppVersion();
+
 let state = {schema_version:1,theme:"kia",display_mode:"icons",catalog_sort:"alphabetical",locked_version_policy:"ask"};
 let busy = false, ready = false;
 function render(){
