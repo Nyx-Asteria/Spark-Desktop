@@ -1,0 +1,169 @@
+use super::{api_path, body, github_json, key, normalize_artwork};
+use reqwest::{Client, Url};
+use serde::Deserialize;
+use serde_json::{Value,json};
+use std::collections::{BTreeSet,HashSet};
+
+const LIMIT:usize=2*1024*1024;
+const MAX:usize=256;
+fn safe_segment(s:&str)->bool{
+    !s.is_empty() && s!="." && s!=".." && s.bytes().all(|b|b.is_ascii_alphanumeric()||b"._-".contains(&b))
+}
+fn safe_path(s:&str)->bool{
+    s.len()<=1024 && s.split('/').all(safe_segment)
+}
+fn modular(v:&Value)->bool{
+    v.get("manifestReferences").is_some()||v.get("manifestIncludes").is_some()
+}
+fn join(base:&str,path:&str)->Result<String,String>{
+    if !safe_path(path){return Err("Unsafe catalog relative path".into())}
+    let full=if base.is_empty(){path.to_owned()}else{format!("{base}/{path}")};
+    if !safe_path(&full){return Err("Unsafe catalog path".into())}Ok(full)
+}
+fn raw_origin(u:&Url)->Result<(String,String,String),String>{
+    if u.host_str()!=Some("raw.githubusercontent.com")||u.query().is_some(){return Err("Modular catalogs require a direct GitHub raw URL without query parameters".into())}
+    let p:Vec<_>=u.path().trim_start_matches('/').split('/').collect();
+    if p.len()<4||!p.iter().all(|s|safe_segment(s)){return Err("Modular catalog URL requires owner/repository/single-segment-ref/path".into())}
+    Ok((format!("{}/{}",p[0],p[1]),p[2].into(),p[3..].join("/")))
+}
+fn raw_url(repo:&str,sha:&str,path:&str)->Result<Url,String>{
+    if !safe_path(path){return Err("Unsafe catalog path".into())}
+    Url::parse(&format!("https://raw.githubusercontent.com/{repo}/{sha}/{path}")).map_err(|e|e.to_string())
+}
+#[derive(Deserialize)]
+struct Commit{sha:String}
+#[derive(Deserialize)]
+struct Tree{truncated:bool,tree:Vec<Entry>}
+#[derive(Deserialize)]
+struct Entry{path:String,mode:String,#[serde(rename="type")] kind:String}
+async fn get(c:&Client,u:Url,budget:&mut usize)->Result<Vec<u8>,String>{
+    let r=c.get(u).send().await.map_err(|e|e.to_string())?;
+    if !r.status().is_success(){return Err(format!("Catalog request returned HTTP {}",r.status()))}
+    let b=body(r).await?;
+    *budget=budget.checked_add(b.len()).ok_or("Catalog byte limit")?;
+    if *budget>LIMIT{return Err("Catalog exceeds combined 2 MiB manifest limit".into())}
+    Ok(b)
+}
+fn list<'a>(v:&'a Value,k:&str)->Result<&'a [Value],String>{
+    match v.get(k){None=>Ok(&[]),Some(a)=>a.as_array().filter(|a|a.len()<=MAX).map(Vec::as_slice).ok_or_else(||format!("Invalid catalog {k}"))}
+}
+fn expand(v:&Value,base:&str,tree:&[Entry])->Result<BTreeSet<String>,String>{
+    let mut out=BTreeSet::new();
+    for r in list(v,"manifestReferences")?{
+        let o=r.as_object().ok_or("Invalid manifest reference")?;
+        if o.len()!=1{return Err("Only relative manifest references are supported before authentication".into())}
+        let p=join(base,r.get("path").and_then(Value::as_str).ok_or("Missing relative reference path")?)?;
+        if !out.insert(p){return Err("Duplicate catalog path".into())}
+    }
+    for i in list(v,"manifestIncludes")?{
+        let o=i.as_object().ok_or("Invalid manifest inclusion")?;
+        if o.len()!=2||i.get("pattern").and_then(Value::as_str)!=Some("*/*/Spark-Manifest.json"){return Err("Unsupported catalog inclusion pattern".into())}
+        let d=join(base,i.get("directory").and_then(Value::as_str).ok_or("Missing inclusion directory")?)?;
+        let prefix=format!("{d}/");
+        let mut count=0;
+        for e in tree{
+            let Some(rest)=e.path.strip_prefix(&prefix)else{continue};
+            let parts:Vec<_>=rest.split('/').collect();
+            if parts.len()!=3||parts[2]!="Spark-Manifest.json"{continue}
+            if !safe_path(&e.path)||e.kind!="blob"||e.mode!="100644"&&e.mode!="100755"{return Err("Unsafe included manifest".into())}
+            if !out.insert(e.path.clone()){return Err("Duplicate catalog path".into())}
+            count+=1;
+        }
+        if count==0{return Err("Catalog inclusion matched no manifests".into())}
+    }
+    if out.len()>MAX{return Err("Catalog request limit exceeded".into())}
+    for p in &out{
+        if !tree.iter().any(|e|e.path==*p&&e.kind=="blob"&&(e.mode=="100644"||e.mode=="100755")){return Err(format!("Catalog child is missing or not a regular file: {p}"))}
+    }
+    Ok(out)
+}
+fn artwork(v:&mut Value,repo:&str,sha:&str,path:&str)->Result<(),String>{
+    let base=path.rsplit_once('/').map(|(d,_)|d).unwrap_or("");
+    normalize_artwork(v);
+    fn resolve_fields(o:&mut serde_json::Map<String,Value>,repo:&str,sha:&str,base:&str)->Result<(),String>{
+        for field in ["icon","tile","preview_0","preview_1","preview_2","preview_3","preview_4","preview_5","preview_6","preview_7","preview_8","preview_9"]{
+            if let Some(s)=o.get(field).and_then(Value::as_str){
+                if !s.is_empty()&&!s.starts_with("https://"){
+                    let url=raw_url(repo,sha,&join(base,s)?)?;
+                    o.insert(field.into(),Value::String(url.to_string()));
+                }
+            }
+        }Ok(())
+    }
+    if let Some(ps)=v.get_mut("packages").and_then(Value::as_array_mut){
+        for p in ps{if let Some(o)=p.as_object_mut(){resolve_fields(o,repo,sha,base)?;}}
+    }
+    if let Some(ins)=v.get_mut("installers").and_then(Value::as_array_mut){
+        for i in ins{if let Some(o)=i.get_mut("artwork").and_then(Value::as_object_mut){resolve_fields(o,repo,sha,base)?;}}
+    }
+    Ok(())
+}
+fn append(v:Value,out:&mut Vec<Value>,seen:&mut HashSet<String>)->Result<(),String>{
+    if modular(&v)||v.get("kind").is_some()||v.get("repositories").is_some()||v.get("schemaVersion").and_then(Value::as_u64)!=Some(1){return Err("Expected individual schema-1 manifest, not nested catalog".into())}
+    let k=key(v.get("repository").and_then(Value::as_str).ok_or("Missing child repository identity")?)?;
+    if !seen.insert(k){return Err("Duplicate repository in modular catalog".into())}
+    if out.len()>=MAX{return Err("Catalog repository limit exceeded".into())}
+    out.push(v);Ok(())
+}
+pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>)->Result<Vec<u8>,String>{
+    let initial:Value=serde_json::from_slice(&b).map_err(|e|e.to_string())?;
+    if !modular(&initial){return Ok(b)}
+    let (repo,reference,index)=raw_origin(u)?;
+    let commit:Commit=github_json(c,api_path(&repo,&["commits",&reference])?).await?;
+    if commit.sha.len()!=40||!commit.sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid GitHub commit SHA".into())}
+    let sha=&commit.sha;
+    let mut budget=0;
+    let pinned=get(c,raw_url(&repo,sha,&index)?,&mut budget).await?;
+    let v:Value=serde_json::from_slice(&pinned).map_err(|e|e.to_string())?;
+    if v.get("schemaVersion").and_then(Value::as_u64)!=Some(1)||v.get("kind").and_then(Value::as_str)!=Some("spark-repositories")||!modular(&v){return Err("Catalog changed or has unsupported schema; retry".into())}
+    let mut tree_url=api_path(&repo,&["git","trees",sha])?;
+    tree_url.query_pairs_mut().append_pair("recursive","1");
+    let tree:Tree=github_json(c,tree_url).await?;
+    if tree.truncated{return Err("GitHub catalog tree truncated".into())}
+    let base=index.rsplit_once('/').map(|(d,_)|d).unwrap_or("");
+    let paths=expand(&v,base,&tree.tree)?;
+    let mut out=Vec::new();let mut seen=HashSet::new();
+    for inline in list(&v,"repositories")?{
+        let mut item=inline.clone();artwork(&mut item,&repo,sha,&index)?;append(item,&mut out,&mut seen)?;
+    }
+    if out.len()+paths.len()>MAX{return Err("Catalog repository limit exceeded".into())}
+    for path in paths{
+        let bytes=get(c,raw_url(&repo,sha,&path)?,&mut budget).await.map_err(|e|format!("{path}: {e}"))?;
+        let mut item:Value=serde_json::from_slice(&bytes).map_err(|e|format!("{path}: {e}"))?;
+        artwork(&mut item,&repo,sha,&path)?;
+        append(item,&mut out,&mut seen)?;
+    }
+    if out.is_empty(){return Err("Empty modular catalog".into())}
+    let bytes=serde_json::to_vec(&json!({"schemaVersion":1,"kind":"spark-repositories","repositories":out})).map_err(|e|e.to_string())?;
+    if bytes.len()>LIMIT{return Err("Resolved catalog exceeds size limit".into())}
+    Ok(bytes)
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    fn entry(path:&str)->Entry{Entry{path:path.into(),mode:"100644".into(),kind:"blob".into()}}
+    #[test]fn sorted_fixed_depth(){
+        let v=json!({"manifestIncludes":[{"directory":"Repositories","pattern":"*/*/Spark-Manifest.json"}]});
+        let t=[entry("Repositories/Z/B/Spark-Manifest.json"),entry("Repositories/A/B/Spark-Manifest.json"),entry("Repositories/A/B/C/Spark-Manifest.json")];
+        let got:Vec<_>=expand(&v,"",&t).unwrap().into_iter().collect();
+        assert_eq!(got,vec!["Repositories/A/B/Spark-Manifest.json","Repositories/Z/B/Spark-Manifest.json"]);
+    }
+    #[test]fn reject_bad_paths_and_external(){
+        for r in [json!({"path":"../x"}),json!({"path":"https://evil/x"}),json!({"path":"%2e%2e/x"}),json!({"repository":"https://github.com/a/b"})]{
+            assert!(expand(&json!({"manifestReferences":[r]}),"",&[]).is_err());
+        }
+    }
+    #[test]fn missing_duplicate_symlink(){
+        let v=json!({"manifestReferences":[{"path":"a.json"}]});
+        assert!(expand(&v,"",&[]).is_err());
+        let mut e=entry("a.json");e.mode="120000".into();assert!(expand(&v,"",&[e]).is_err());
+        assert!(expand(&json!({"manifestReferences":[{"path":"a.json"},{"path":"a.json"}]}),"",&[entry("a.json")]).is_err());
+    }
+    #[test]fn child_identity_and_artwork(){
+        let mut v=json!({"schemaVersion":1,"repository":"https://github.com/A/B","packages":[{"id":"a","name":"A","artwork":{"icon":"artwork/icon.png"}}]});
+        artwork(&mut v,"C/D","0123456789012345678901234567890123456789","Repositories/A/B/Spark-Manifest.json").unwrap();
+        assert_eq!(v["packages"][0]["icon"],"https://raw.githubusercontent.com/C/D/0123456789012345678901234567890123456789/Repositories/A/B/artwork/icon.png");
+        let mut out=vec![];let mut seen=HashSet::new();append(v.clone(),&mut out,&mut seen).unwrap();assert!(append(v,&mut out,&mut seen).is_err());
+        assert!(append(json!({"schemaVersion":1,"manifestReferences":[]}),&mut out,&mut seen).is_err());
+    }
+}
