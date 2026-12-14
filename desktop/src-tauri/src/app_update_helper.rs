@@ -105,6 +105,7 @@ fn negotiate(child:&mut std::process::Child,token:String)->Result<(std::process:
 #[cfg(windows)]
 pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper,String>{
  use std::process::{Command,Stdio};
+ use std::os::windows::process::CommandExt;
  use crate::app_update_replace as replace;
  let held=crate::destination::HeldDirectory::open(stage)?;
  let original=std::env::current_exe().map_err(|e|e.to_string())?;
@@ -113,7 +114,7 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
  replace::copy_candidate(&original,&helper,&identity)?;
  held.check()?;
  if replace::identity(&helper)?!=identity{return Err("Helper image changed".into())}
- let mut child=Command::new(&helper).arg("--spark-update-helper")
+ let mut child=Command::new(&helper).creation_flags(0x08000000).arg("--spark-update-helper")
   .current_dir(held.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
   .spawn().map_err(|e|e.to_string())?;
  match negotiate(&mut child,token){

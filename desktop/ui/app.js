@@ -1694,7 +1694,7 @@ async function resumeFromUSB(v,recoveryId){
 
 let appUpdateChecking=false,appUpdatePending=null,appUpdateTimer=null,appUpdatePromptOpen=false;
 function appUpdateCanPrompt(){
- return ready&&!busy&&!sourceBusy&&!collectionBusy&&!selectionBusy&&!usbBusy&&!usbLockTask&&!usbRefreshRunning&&!usbPolling&&!document.querySelector("dialog[open]")&&document.visibilityState!=="hidden"&&document.hasFocus();
+ return ready&&!busy&&!sourceBusy&&!collectionBusy&&!selectionBusy&&!usbBusy&&!usbLockTask&&!document.querySelector("dialog[open]")&&document.visibilityState!=="hidden"&&document.hasFocus();
 }
 function queueAppUpdatePrompt(){
  if(!appUpdatePending||appUpdatePromptOpen||appUpdateTimer!==null)return;
@@ -1744,7 +1744,7 @@ function presentAppUpdate(){
  download.onclick=async()=>{
   if(!downloadable||working||staged||!picker.value)return;
   // The dialog itself is open; check operation state without the modal gate.
-  if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
+  if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
   working=true;controls();progress.hidden=false;progress.removeAttribute("value");note.textContent="Verifying publisher signature…";
   try{
    const channel=new Channel();
@@ -1757,7 +1757,7 @@ function presentAppUpdate(){
  };
  install.onclick=async()=>{
   if(!downloadable||working||!staged)return;
-  if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask||usbRefreshRunning||usbPolling){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
+  if(busy||sourceBusy||collectionBusy||selectionBusy||usbBusy||usbLockTask){note.textContent="An operation is active. Try again when SPARK is idle.";return;}
   if(debian){
    working=true;controls();
    try{
@@ -1790,9 +1790,10 @@ async function appUpdateRecovery(){
 }
 async function checkAppUpdate(manual=false){
  if(!invoke||appUpdateChecking||appUpdatePromptOpen)return;
+ if(appUpdatePending){if(manual)$("app-update-status").textContent="Version "+appUpdatePending.available+" is available.";queueAppUpdatePrompt();return;}
  appUpdateChecking=true;
  $("check-app-update").disabled=true;
- if(manual)$("app-update-status").textContent="Checking for updates…";
+ $("app-update-status").textContent="Checking for updates…";
  let recovery=null;
  try{
   recovery=await appUpdateRecovery();
@@ -1802,8 +1803,8 @@ async function checkAppUpdate(manual=false){
   info.distribution=await invoke("app_update_distribution").catch(()=>"unknown");
   $("app-version").textContent=info.current;
   if(info.available&&info.release_url){appUpdatePending=info;queueAppUpdatePrompt();if(!recovery.needs_review)$("app-update-status").textContent="Version "+info.available+" is available.";}
-  else if(manual&&!recovery.needs_review)$("app-update-status").textContent="SPARK is up to date.";
- }catch(e){if(manual&&!recovery?.needs_review)$("app-update-status").textContent="Update check unavailable. Try again later.";}
+  else if(!recovery.needs_review)$("app-update-status").textContent="SPARK is up to date.";
+ }catch(e){if(!recovery?.needs_review)$("app-update-status").textContent="Update check unavailable. Try again later.";}
  finally{appUpdateChecking=false;$("check-app-update").disabled=false;}
 }
 $("check-app-update").onclick=()=>checkAppUpdate(true);

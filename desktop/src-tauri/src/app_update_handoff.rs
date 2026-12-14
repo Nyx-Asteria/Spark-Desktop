@@ -157,11 +157,12 @@ impl PortableTransaction{
  pub(crate) fn restart_and_supervise(&self)->Result<(),String>{
   use crate::app_update_health::{supervise_startup,Decision};
   use std::{process::{Command,Stdio},time::Duration};
+  use std::os::windows::process::CommandExt;
   self.check()?;
   let (old,new)=self.receipt.identities();
   if self.recovery_state()?!=replace::Recovery::NewPublished{return Err("Replacement is not fully published".into())}
   let token=self.handoff.record.token.clone();
-  let child=match Command::new(&self.current).arg("--spark-update-health")
+  let child=match Command::new(&self.current).creation_flags(0x08000000).arg("--spark-update-health")
    .current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn(){
     Ok(child)=>child,
     Err(error)=>{
@@ -189,7 +190,8 @@ impl PortableTransaction{
  #[cfg(windows)]
  fn restart_previous(&self)->Result<(),String>{
   use std::process::{Command,Stdio};
-  let child=Command::new(&self.current).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
+  use std::os::windows::process::CommandExt;
+  let child=Command::new(&self.current).creation_flags(0x08000000).arg("--spark-update-health").current_dir(self.destination.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Previous version restored but restart failed: {e}"))?;
   use crate::app_update_health::{supervise_startup,Decision};
   match supervise_startup(child,self.handoff.record.token.clone(),env!("CARGO_PKG_VERSION"),&self.handoff.record.old.sha256,std::time::Duration::from_secs(60))?{
    Decision::Accept=>self.finalize_rollback(),

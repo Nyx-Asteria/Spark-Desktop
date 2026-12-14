@@ -5,13 +5,14 @@ const from=app.indexOf("function appUpdateCanPrompt("),to=app.indexOf("function 
 const ctx=vm.createContext({ready:true,busy:false,sourceBusy:false,collectionBusy:false,selectionBusy:false,usbBusy:false,usbLockTask:null,usbRefreshRunning:false,usbPolling:false,document:{querySelector:()=>null,visibilityState:"visible",hasFocus:()=>true}});
 vm.runInContext(app.slice(from,to)+"\nthis.canPrompt=appUpdateCanPrompt;",ctx);
 assert.equal(ctx.canPrompt(),true);
-for(const key of ["busy","sourceBusy","collectionBusy","selectionBusy","usbBusy","usbLockTask","usbRefreshRunning","usbPolling"]){const old=ctx[key];ctx[key]=true;assert.equal(ctx.canPrompt(),false,key);ctx[key]=old;}
+for(const key of ["busy","sourceBusy","collectionBusy","selectionBusy","usbBusy","usbLockTask"]){const old=ctx[key];ctx[key]=true;assert.equal(ctx.canPrompt(),false,key);ctx[key]=old;}
+ctx.usbPolling=true;ctx.usbRefreshRunning=true;assert.equal(ctx.canPrompt(),true,"passive inventory scan");ctx.usbBusy=true;assert.equal(ctx.canPrompt(),false,"explicit refresh");ctx.usbBusy=false;ctx.usbPolling=false;ctx.usbRefreshRunning=false;
 ctx.ready=false;assert.equal(ctx.canPrompt(),false);ctx.ready=true;
 ctx.document.querySelector=()=>({});assert.equal(ctx.canPrompt(),false);ctx.document.querySelector=()=>null;
 ctx.document.visibilityState="hidden";assert.equal(ctx.canPrompt(),false);ctx.document.visibilityState="visible";
 ctx.document.hasFocus=()=>false;assert.equal(ctx.canPrompt(),false);
 assert.match(app,/void checkAppUpdate\(\)/);
-assert.match(app,/if\(manual&&!recovery\?\.needs_review\)\$\("app-update-status"\)\.textContent="Update check unavailable/);
+assert.match(app,/if\(!recovery\?\.needs_review\)\$\("app-update-status"\)\.textContent="Update check unavailable/);
 assert.match(app,/if\(!appUpdateCanPrompt\(\)\)\{queueAppUpdatePrompt\(\);return;\}/);
 console.log("Application update idle gate and startup checks passed");
 
@@ -33,7 +34,7 @@ console.log("Update progress bounds and preparation dialog contract passed");
  const calls=[];
  const sandbox=vm.createContext({appUpdateChecking:false,appUpdatePromptOpen:false,appUpdatePending:null,$:id=>({"app-update-status":status,"check-app-update":button,"app-version":version})[id],queueAppUpdatePrompt:()=>{},invoke:async name=>{calls.push(name);if(name==="app_update_recovery_status")return recovery;throw Error("offline");}});
  vm.runInContext(app.slice(start,end)+"\nthis.check=checkAppUpdate;",sandbox);
- await sandbox.check(true);
+ const first=sandbox.check(true);assert.equal(button.disabled,true);assert.match(status.textContent,/Checking for updates/);await sandbox.check(true);await first;
  assert.deepEqual(calls,["app_update_recovery_status","check_app_update"]);
  assert.match(status.textContent,/recovery needs review/);
  assert.match(status.textContent,/SPARK.previous/);
@@ -53,12 +54,12 @@ console.log("Update progress bounds and preparation dialog contract passed");
   let saveResult=false,saveError=false;
   function el(tag,text=""){
    const n={tag,textContent:text,children:[],options:[],value:"",hidden:false,disabled:false,isConnected:true,
-    setAttribute(){},removeAttribute(){},focus(){},showModal(){},remove(){this.isConnected=false;},
+    classList:{add(){}},setAttribute(){},removeAttribute(){},focus(){},showModal(){},remove(){this.isConnected=false;},
     append(...children){this.children.push(...children);if(tag==="select"){this.options.push(...children);if(!this.value)this.value=children[0]?.value||"";}},
     addEventListener(name,fn){this[name+"Listener"]=fn;},close(reason){this.reason=reason;this.closeListener?.();}};
    nodes.push(n);return n;
   }
-  const sandbox=vm.createContext({el,appUpdatePending:{current:"1.0.0-rc.1",available:"1.0.0-rc.2",distribution,canInstall,recovery:{needs_review:needsReview},artifacts:[{name:"SPARK-linux-amd64.deb"},{name:"SPARK-windows-x64.exe"}]},appUpdatePromptOpen:false,appUpdateCanPrompt:()=>true,queueAppUpdatePrompt(){},window:{__TAURI__:{core:{Channel:class{}}}},document:{body:{append(){}}},busy:false,sourceBusy:false,collectionBusy:false,selectionBusy:false,usbBusy:false,usbLockTask:null,usbRefreshRunning:false,usbPolling:false,report:x=>reports.push(x),invoke:async(name,args)=>{calls.push({name,args});if(name==="prepare_app_update")return {phase:"ready",version:"1.0.0-rc.2"};if(name==="export_debian_update"){if(saveError)throw Error("destination unavailable");return saveResult;}return null;}});
+  const sandbox=vm.createContext({el,appUpdatePending:{current:"1.0.0-rc.1",available:"1.0.0-rc.2",distribution,canInstall,recovery:{needs_review:needsReview},artifacts:[{name:"SPARK-linux-amd64.deb"},{name:"SPARK-windows-x64.exe"}]},appUpdatePromptOpen:false,appUpdateCanPrompt:()=>true,queueAppUpdatePrompt(){},window:{__TAURI__:{core:{Channel:class{}}}},document:{body:{append(){}}},busy:false,sourceBusy:false,collectionBusy:false,selectionBusy:false,usbBusy:false,usbLockTask:null,usbRefreshRunning:true,usbPolling:true,report:x=>reports.push(x),invoke:async(name,args)=>{calls.push({name,args});if(name==="prepare_app_update")return {phase:"ready",version:"1.0.0-rc.2"};if(name==="export_debian_update"){if(saveError)throw Error("destination unavailable");return saveResult;}return null;}});
   vm.runInContext(app.slice(start,end)+"\nthis.present=presentAppUpdate;",sandbox);
   sandbox.present();
   return {nodes,calls,reports,button:label=>nodes.find(n=>n.tag==="button"&&n.textContent===label),setSave:v=>{saveResult=v;},setError:v=>{saveError=v;}};
@@ -91,3 +92,8 @@ console.log("Update progress bounds and preparation dialog contract passed");
  }
  console.log("Platform update dialog, Debian save cancellation/retry and Windows activation passed");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+const helper=fs.readFileSync(path.join(__dirname,"../src-tauri/src/app_update_helper.rs"),"utf8");
+const handoff=fs.readFileSync(path.join(__dirname,"../src-tauri/src/app_update_handoff.rs"),"utf8");
+assert.match(helper,/Command::new\(&helper\)\.creation_flags\(0x08000000\)/);
+assert.equal([...handoff.matchAll(/Command::new\(&self\.current\)\.creation_flags\(0x08000000\)/g)].length,2);
