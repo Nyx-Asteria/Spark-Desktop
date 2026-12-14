@@ -1,0 +1,128 @@
+name: Publish verified SPARK 1.0.0
+on:
+  push:
+    branches: ['Release/Publish-1.0.0']
+    paths: ['.github/workflows/publish-1.0.0.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: spark-publish-1.0.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Nyx-Asteria/Spark-Desktop
+      SOURCE_SHA: 1d558da3a42fd5d4b113d996331cc0203401a52e
+      RUN_ID: '49217539785'
+      ARTIFACT_ID: '16720205553'
+      ARCHIVE_SHA: '7eae601503954b39588ad5b0b8d9a4a27c61433f7cd44fa801e6b7f8121f2f76'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1d558da3a42fd5d4b113d996331cc0203401a52e
+          persist-credentials: false
+      - name: Verify build provenance and download signed archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" > artifact.json
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('run.json'))
+          a=json.load(open('artifact.json'))
+          assert r['conclusion']=='success' and r['head_sha']==os.environ['SOURCE_SHA']
+          assert r['id']==int(os.environ['RUN_ID'])
+          assert a['name']=='SPARK-1.0.0-signed-stable' and not a['expired']
+          assert a['workflow_run']['id']==r['id']
+          assert a['workflow_run']['head_sha']==r['head_sha']
+          assert a['digest']=='sha256:'+os.environ['ARCHIVE_SHA']
+          PY
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > signed.zip
+          echo "$ARCHIVE_SHA  signed.zip" | sha256sum -c -
+      - name: Verify exact files, checksums and publisher signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, os, pathlib, subprocess, tempfile, zipfile
+          expected={'SPARK-windows-x64.exe','SPARK-linux-amd64.deb','SPARK-windows-x64.exe.sig','SPARK-linux-amd64.deb.sig','SOURCE-COMMIT.txt','SHA256SUMS.txt'}
+          root=pathlib.Path('publish')
+          root.mkdir()
+          with zipfile.ZipFile('signed.zip') as z:
+              assert set(z.namelist())==expected and len(z.namelist())==len(expected)
+              for n in expected:
+                  assert 0<z.getinfo(n).file_size<=256*1024*1024
+                  (root/n).write_bytes(z.read(n))
+          assert (root/'SOURCE-COMMIT.txt').read_text().strip()==os.environ['SOURCE_SHA']
+          rows=[line.split() for line in (root/'SHA256SUMS.txt').read_text().splitlines()]
+          assert len(rows)==5 and {row[1] for row in rows}==expected-{'SHA256SUMS.txt'}
+          for digest,name in rows:
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest
+          with tempfile.TemporaryDirectory() as d:
+              temp=pathlib.Path(d)
+              key=base64.b64decode(pathlib.Path('desktop/update-public-key.txt').read_text().strip(),validate=True)
+              assert len(key)==32
+              (temp/'key.der').write_bytes(bytes.fromhex('302a300506032b6570032100')+key)
+              for n in ('SPARK-windows-x64.exe','SPARK-linux-amd64.deb'):
+                  data=(root/n).read_bytes()
+                  msg=f"SPARK application update v1\nrepository=Nyx-Asteria/Spark-Desktop\nversion=1.0.0\nasset={n}\nsize={len(data)}\nsha256={hashlib.sha256(data).hexdigest()}\n"
+                  (temp/'message').write_bytes(msg.encode('ascii'))
+                  sig=base64.b64decode((root/(n+'.sig')).read_text().strip(),validate=True)
+                  assert len(sig)==64
+                  (temp/'signature').write_bytes(sig)
+                  subprocess.run(['openssl','pkeyutl','-verify','-rawin','-pubin','-keyform','DER','-inkey',str(temp/'key.der'),'-in',str(temp/'message'),'-sigfile',str(temp/'signature')],check=True)
+          PY
+      - name: Publish verified release and freeze stable branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Refuse to replace any existing tag, release or stable branch.
+          git ls-remote --exit-code origin refs/tags/v1.0.0 > /dev/null && exit 1 || test "$?" -eq 2
+          git ls-remote --exit-code origin refs/heads/1.0.0 > /dev/null && exit 1 || test "$?" -eq 2
+          if gh release view v1.0.0 --repo "$GH_REPO" >/dev/null 2>&1; then exit 1; fi
+          cat > release-notes.md <<'EOF'
+          # SPARK Desktop 1.0.0
+
+          First stable release of SPARK, a desktop companion for HMG-API.
+
+          - Windows x64 portable and Debian amd64 native distributions.
+          - Package Hub, GitHub repositories, community manifests, package artwork and release selection.
+          - Collections, reviewed USB transfers, version coexistence, locks and durable transaction recovery.
+          - USB contents browser, grouped diagnostics and session exports.
+          - Kia, Hyundai Light, Hyundai Dark and Genesis themes.
+          - Signed application updates; vehicle-package trust remains with HMG-API.
+
+          ## Installation
+          Windows: run the portable executable with WebView2 available.
+          Debian: install with `sudo apt install ./SPARK-linux-amd64.deb`.
+          Compare the SHA-256 checksums; signature sidecars are required by the SPARK updater.
+
+          ## Validation
+          Both platform builds, automated regressions, packaging and publisher signing passed. Physical RC1-to-stable update and targeted acceptance testing remain to be completed. GitHub authentication, the expanded manifest schema and a Windows installer are outside 1.0 scope.
+
+          See the project README and user guides for setup and usage.
+          EOF
+          gh release create v1.0.0 --repo "$GH_REPO" --target "$SOURCE_SHA" --draft --title "SPARK Desktop 1.0.0" --notes-file release-notes.md publish/*
+          gh release view v1.0.0 --repo "$GH_REPO" --json assets,isDraft,tagName > draft.json
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          d=json.load(open('draft.json'))
+          assert d['isDraft'] and d['tagName']=='v1.0.0'
+          files={p.name:p for p in pathlib.Path('publish').iterdir()}
+          assert len(d['assets'])==len(files)
+          for a in d['assets']:
+              p=files[a['name']]
+              assert a['size']==p.stat().st_size
+          PY
+          # Independently verify uploaded asset bytes before publishing.
+          mkdir downloaded
+          gh release download v1.0.0 --repo "$GH_REPO" --dir downloaded --pattern '*'
+          for file in publish/*; do cmp "$file" "downloaded/${file##*/}"; done
+          gh release edit v1.0.0 --repo "$GH_REPO" --draft=false --latest
+          gh api "repos/$GH_REPO/git/refs" -f ref=refs/heads/1.0.0 -f sha="$SOURCE_SHA"
