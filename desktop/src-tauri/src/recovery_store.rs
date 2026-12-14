@@ -20,7 +20,7 @@ fn package_path(dir:&Path,hash:&str)->Result<PathBuf,String>{
  Ok(dir.join(format!("{hash}.package")))
 }
 fn read_exact(dir:&Path,hash:&str,size:u64)->Result<Vec<u8>,String>{
- if size==0||size>64*1024*1024{return Err("Invalid local package size".into())}
+ if size==0||size>crate::limits::PACKAGE{return Err("Invalid local package size".into())}
  transaction_journal::check_directory(dir)?;
  let path=package_path(dir,hash)?;
  let m=fs::symlink_metadata(&path).map_err(|e|e.to_string())?;
@@ -31,7 +31,7 @@ fn read_exact(dir:&Path,hash:&str,size:u64)->Result<Vec<u8>,String>{
  Ok(b)
 }
 fn store_exact(dir:&Path,hash:&str,size:u64,bytes:&[u8])->Result<(),String>{
- if bytes.len() as u64!=size||size==0||size>64*1024*1024||digest(bytes)!=hash{return Err("Package bytes differ from reviewed intent".into())}
+ if bytes.len() as u64!=size||size==0||size>crate::limits::PACKAGE||digest(bytes)!=hash{return Err("Package bytes differ from reviewed intent".into())}
  let path=package_path(dir,hash)?;
  let mut tmp=tempfile::NamedTempFile::new_in(dir).map_err(|e|e.to_string())?;
  tmp.write_all(bytes).and_then(|_|tmp.as_file().sync_all()).map_err(|e|e.to_string())?;
@@ -45,10 +45,30 @@ fn store_exact(dir:&Path,hash:&str,size:u64,bytes:&[u8])->Result<(),String>{
 }
 // A bounded application-owned store. Ordinary previews never open it.
 // In-process serialization covers quota admission and all persistent writes.
-// Cross-process exclusion remains a prerequisite for live execution.
+// Native process lock excludes other SPARK instances sharing this store.
 pub(crate) struct AppRecovery{base:PathBuf,lock:std::sync::Mutex<()>}
-const QUOTA:u64=2*1024*1024*1024;
+const QUOTA:u64=crate::limits::RECOVERY;
 const MAX_OBJECTS:usize=4096;
+// OS-released lock, separate from payload objects. Never remove the lock
+// file: unlinking it would let another process acquire a different inode.
+struct ProcessLock{_file:fs::File}
+impl ProcessLock{
+ fn acquire(dir:&crate::destination::HeldDirectory)->Result<Self,String>{
+  dir.check()?;
+  let path=dir.path().join("SPARK-Recovery.lock");
+  let mut opts=fs::OpenOptions::new();opts.read(true).write(true).create(true);
+  #[cfg(target_os="linux")]{use std::os::unix::fs::OpenOptionsExt;opts.custom_flags(libc::O_NOFOLLOW|libc::O_CLOEXEC|libc::O_NONBLOCK).mode(0o600);}
+  #[cfg(windows)]{use std::os::windows::fs::OpenOptionsExt;opts.share_mode(0).custom_flags(0x00200000);}
+  let file=opts.open(&path).map_err(|e|format!("Recovery store busy or unavailable: {e}"))?;
+  if !plain(&file.metadata().map_err(|e|e.to_string())?){return Err("Invalid recovery lock object".into())}
+  #[cfg(target_os="linux")]{
+   use std::os::fd::AsRawFd;
+   if unsafe{libc::flock(file.as_raw_fd(),libc::LOCK_EX|libc::LOCK_NB)}!=0{return Err("Another SPARK process is using the recovery store".into())}
+  }
+  #[cfg(not(any(target_os="linux",windows)))]return Err("Unsupported recovery lock platform".into());
+  dir.check()?;Ok(Self{_file:file})
+ }
+}
 impl AppRecovery{
  pub(crate) fn new(base:PathBuf)->Self{Self{base,lock:std::sync::Mutex::new(())}}
  fn open(&self,destination:&crate::destination::HeldDirectory)->Result<crate::destination::HeldDirectory,String>{
@@ -71,10 +91,25 @@ impl AppRecovery{
   if !base.same_volume(&held)||held.same_volume(destination){return Err("Recovery directory crosses filesystem boundary".into())}
   Ok(held)
  }
+ // Hold the same local store lock through the entire execution callback.
+ // The OS lock also excludes other SPARK processes sharing this store.
+ pub(crate) fn with_stored<T>(&self,destination:&crate::destination::HeldDirectory,id:&str,run:impl FnOnce(&Path,&StoredTransaction)->Result<T,String>)->Result<T,String>{
+  let _lock=self.lock.lock().map_err(|_|"Recovery store lock unavailable")?;
+  destination.check()?;
+  // Loading must not create a store on a missing path.
+  let dir=crate::destination::HeldDirectory::open(&self.base.join("InstallRecovery"))?;
+  if dir.same_volume(destination){return Err("Local recovery storage is on selected destination filesystem".into())}
+  let _process=ProcessLock::acquire(&dir)?;
+  let stored=load(dir.path(),id)?;
+  dir.check()?;destination.check()?;
+  let result=run(dir.path(),&stored)?;
+  dir.check()?;Ok(result)
+ }
  pub(crate) fn save(&self,destination:&crate::destination::HeldDirectory,intent:&IntentRecord,payload:&InventoryPayload,reader:&mut impl FnMut(usize)->Result<Vec<u8>,String>)->Result<StoredTransaction,String>{
   let _lock=self.lock.lock().map_err(|_|"Recovery store lock unavailable")?;
   destination.check()?;payload.validate(intent)?;
   let dir=self.open(destination)?;
+  let _process=ProcessLock::acquire(&dir)?;
   check_quota(dir.path(),intent,payload,QUOTA)?;
   let result=persist(dir.path(),intent,payload,reader)?;
   dir.check()?;destination.check()?;Ok(result)
@@ -92,7 +127,7 @@ fn check_quota(dir:&Path,intent:&IntentRecord,payload:&InventoryPayload,limit:u6
  // Conservative admission: include all incoming bytes even if some already
  // exist, plus inventory and intent overhead and one temporary package.
  let bytes=intent.entries.iter().try_fold(0u64,|a,e|a.checked_add(e.bytes)).ok_or("Recovery size overflow")?;
- let extra=bytes.checked_add(payload.next.len() as u64).and_then(|n|n.checked_add(payload.previous.as_ref().map_or(0,|b|b.len() as u64))).and_then(|n|n.checked_add(128*1024+64*1024*1024)).ok_or("Recovery size overflow")?;
+ let extra=bytes.checked_add(payload.next.len() as u64).and_then(|n|n.checked_add(payload.previous.as_ref().map_or(0,|b|b.len() as u64))).and_then(|n|n.checked_add(crate::limits::INTENT+crate::limits::PACKAGE)).ok_or("Recovery size overflow")?;
  if total.checked_add(extra).is_none_or(|n|n>limit)||count+intent.entries.len()+4>MAX_OBJECTS{return Err("Local recovery storage limit reached; existing transactions preserved".into())}
  Ok(())
 }
@@ -129,6 +164,13 @@ mod tests{
   let p=InventoryPayload{previous:Some(b"old".to_vec()),next:b"new".to_vec()};
   let r=IntentRecord{schema_version:1,volume_id:"test".into(),root:"/test".into(),capacity:1024*1024,destination_snapshot:digest(b"snapshot"),entries:bytes.iter().enumerate().map(|(i,b)|FileIntent{filename:format!("p{i}.zip"),sha256:digest(b),bytes:b.len() as u64,package_id:format!("p{i}"),version:"1".into(),locked:i==1}).collect(),previous_inventory_sha256:p.previous.as_deref().map(digest),next_inventory_sha256:digest(&p.next)};
   (r,p,bytes)
+ }
+ #[test]fn process_lock_excludes_second_handle_and_releases(){
+  let t=tempfile::tempdir().unwrap();let dir=crate::destination::HeldDirectory::open(t.path()).unwrap();
+  let first=ProcessLock::acquire(&dir).unwrap();
+  assert!(ProcessLock::acquire(&dir).is_err());
+  drop(first);assert!(ProcessLock::acquire(&dir).is_ok());
+  assert!(t.path().join("SPARK-Recovery.lock").is_file());
  }
  #[test]fn quota_admission_preserves_existing_objects(){
   let t=tempfile::tempdir().unwrap();let(r,p,_)=fixture();

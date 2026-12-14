@@ -100,10 +100,10 @@ fn scan(root:&Path)->Result<(Vec<Entry>,Vec<String>),String>{
   if !kind.is_file()||kind.is_symlink(){row.warning=Some("Not a regular file; untouched".into());rows.push(row);continue}
   row.bytes=item.metadata().map_err(|e|e.to_string())?.len();
   if !row.filename.to_ascii_lowercase().ends_with(".zip"){row.warning=Some("Unrecognized file; untouched".into());rows.push(row);continue}
-  if row.bytes>64*1024*1024||budget.saturating_add(row.bytes)>256*1024*1024{row.warning=Some("Inspection budget exceeded; untouched".into());rows.push(row);continue}
+  if row.bytes>crate::limits::PACKAGE||budget.saturating_add(row.bytes)>crate::limits::BATCH{row.warning=Some("Inspection budget exceeded; untouched".into());rows.push(row);continue}
   budget+=row.bytes;
   let result=(||->Result<crate::archive::Candidate,String>{
-   let mut b=vec![];fs::File::open(item.path()).map_err(|e|e.to_string())?.take(64*1024*1024+1).read_to_end(&mut b).map_err(|e|e.to_string())?;
+   let mut b=vec![];fs::File::open(item.path()).map_err(|e|e.to_string())?.take(crate::limits::PACKAGE+1).read_to_end(&mut b).map_err(|e|e.to_string())?;
    if b.len() as u64!=row.bytes{return Err("File changed during inspection".into())}
    let i=crate::archive::inspect(&b)?;
    if i.candidates.len()!=1||i.candidates[0].path!="(archive root)"{return Err("Not a standalone installable package".into())}
@@ -178,7 +178,7 @@ pub async fn prepare_usb_recovery(store:tauri::State<'_,crate::sources::SourceSt
 }
 async fn prepare_transfer(store:&crate::sources::SourceStore,settings:&crate::Store,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,verify_bytes:bool,recovery:Option<std::sync::Arc<crate::recovery_store::AppRecovery>>)->Result<TransferPreview,String>{
  use crate::transfer_plan::{Existing,Lock,plan};
- if requests.is_empty()||requests.len()>64{return Err("Select between 1 and 64 package releases".into())}
+ if requests.is_empty()||requests.len()>crate::limits::PACKAGES{return Err("Select between 1 and 256 package releases".into())}
  let preference={let p=settings.0.lock().map_err(|e|e.to_string())?;crate::read_settings(&p)?.release_preference};
  let (incoming,resolved)=crate::sources::transfer_candidates(store,&requests,&preference)?;
  let planning_incoming=incoming.clone();
@@ -252,4 +252,89 @@ async fn prepare_transfer(store:&crate::sources::SourceStore,settings:&crate::St
   }
  }
  Ok(preview)
+}
+
+
+// Native fresh-install adapter. Deliberately NOT registered as IPC until
+// explicit review/approval, exclusion and real media testing are in place.
+pub(crate) fn execute_fresh(
+ recovery:&crate::recovery_store::AppRecovery,id:&str,root:&str,recovery_id:&str,
+ canceled:&std::sync::atomic::AtomicBool,progress:&mut impl FnMut(crate::install_transaction::Progress)
+)->Result<crate::install_transaction::Outcome,String>{
+ use crate::{destination::Destination,owned_stage::OwnedStage,install_transaction};
+ use std::sync::atomic::Ordering;
+ let volume=select_volume(id,root)?;
+ let path=Path::new(&volume.root);
+ let mut destination=Destination::open(path)?;
+ // Keep a separate held root for local-store exclusion while mutating the
+ // Destination layout only after validating the original exact snapshot.
+ let local_guard=crate::destination::HeldDirectory::open(path)?;
+ recovery.with_stored(&local_guard,recovery_id,|local,stored|{
+  let intent=&stored.intent;
+  if intent.volume_id!=volume.id||intent.root!=volume.root||intent.capacity!=volume.capacity{return Err("Prepared transaction belongs to a different USB volume".into())}
+  usb_inventory::validate_transaction_inventory(intent,&stored.payload)?;
+  destination.check()?;local_guard.check()?;
+  let previous=usb_inventory::read_exact(path)?;
+  if previous!=stored.payload.previous{return Err("USB inventory changed after preparation; review again".into())}
+  let metadata=usb_inventory::status_from_bytes(previous.as_deref());
+  let (entries,warnings)=scan(path)?;
+  if destination_snapshot(&entries,&warnings,&metadata)?!=intent.destination_snapshot{return Err("USB contents changed after preparation; review again".into())}
+  // A fresh execution never adopts any existing target, even exact bytes.
+  if intent.entries.iter().any(|e|entries.iter().any(|x|x.filename.eq_ignore_ascii_case(&e.filename))){return Err("Prepared target already exists; preserved".into())}
+  let required=intent.entries.iter().try_fold(2*1024*1024u64,|a,e|a.checked_add(e.bytes)).ok_or("Transfer size overflow")?;
+  let now=select_volume(id,root)?;
+  if !same_volume(&volume,&now)||now.free<required{return Err("USB changed or insufficient free space".into())}
+  if canceled.load(Ordering::Acquire){return Ok(install_transaction::Outcome::Paused)}
+  // Refuse an existing stage before creating the installation layout.
+  // Recovery will use a separate, explicitly reviewed path.
+  let stage_name=format!("SPARK-TXN-{}",stored.id);
+  for entry in fs::read_dir(path).map_err(|e|e.to_string())?{
+   if entry.map_err(|e|e.to_string())?.file_name().to_string_lossy().eq_ignore_ascii_case(&stage_name){return Err("Transaction stage already exists; use recovery review".into())}
+  }
+  destination.ensure_updates()?;
+  let stage=OwnedStage::create(&destination,stored)?;
+  let updates=destination.updates().ok_or("Missing updates directory")?;
+  let mut guard=||{local_guard.check()?;stage.check(&destination)?;stage.review_entries(stored)};
+  install_transaction::execute_held(local,&stored.id,destination.root(),stage.held(),updates,&mut guard,&usb_inventory::validate_transaction_inventory,&mut |i|stored.read_package(i),canceled,progress)
+ })
+}
+
+
+#[derive(Serialize)]
+pub(crate) struct InstallReview{
+ recovery_id:String,volume:Volume,packages:Vec<crate::transaction_journal::FileIntent>,
+ required_bytes:u64,warnings:Vec<String>
+}
+// Read-only review of persisted exact bytes. No destination paths from
+// the intent are used for selection. A review is not an execution permit.
+#[tauri::command]
+pub async fn review_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::recovery_store::AppRecovery>>,id:String,root:String,recovery_id:String)->Result<InstallReview,String>{
+ let recovery=recovery.inner().clone();
+ tauri::async_runtime::spawn_blocking(move||{
+  let volume=select_volume(&id,&root)?;
+  let path=Path::new(&volume.root);
+  let destination=crate::destination::Destination::open(path)?;
+  recovery.with_stored(destination.root(),&recovery_id,|_,stored|{
+   let intent=&stored.intent;
+   if intent.volume_id!=volume.id||intent.root!=volume.root||intent.capacity!=volume.capacity{return Err("Prepared transaction belongs to a different USB volume".into())}
+   usb_inventory::validate_transaction_inventory(intent,&stored.payload)?;
+   let previous=usb_inventory::read_exact(path)?;
+   if previous!=stored.payload.previous{return Err("USB inventory changed; prepare again".into())}
+   let metadata=usb_inventory::status_from_bytes(previous.as_deref());let (entries,warnings)=scan(path)?;
+   if destination_snapshot(&entries,&warnings,&metadata)?!=intent.destination_snapshot{return Err("USB contents changed; prepare again".into())}
+   if intent.entries.iter().any(|e|entries.iter().any(|x|x.filename.eq_ignore_ascii_case(&e.filename))){return Err("Prepared target already exists; preserved".into())}
+   let stage_name=format!("SPARK-TXN-{}",stored.id);
+   for entry in fs::read_dir(path).map_err(|e|e.to_string())?{
+    if entry.map_err(|e|e.to_string())?.file_name().to_string_lossy().eq_ignore_ascii_case(&stage_name){return Err("Existing transaction requires recovery review".into())}
+   }
+   let required_bytes=intent.entries.iter().try_fold(2*1024*1024u64,|a,e|a.checked_add(e.bytes)).ok_or("Transfer size overflow")?;
+   let now=select_volume(&id,&root)?;
+   if !same_volume(&volume,&now)||now.free<required_bytes{return Err("USB changed or insufficient space".into())}
+   destination.check()?;
+   Ok(InstallReview{recovery_id:stored.id.clone(),volume:now,packages:intent.entries.clone(),required_bytes,warnings:vec![
+    "Publisher signatures and head-unit compatibility have not been independently verified.".into(),
+    "Add-only installation: existing files are preserved; interrupted transfers may require recovery.".into()
+   ]})
+  })
+ }).await.map_err(|e|e.to_string())?
 }
