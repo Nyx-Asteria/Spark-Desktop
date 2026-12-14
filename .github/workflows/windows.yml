@@ -1,10 +1,7 @@
 name: Windows portable test build
-# Test Pass 6 candidate: all feature phases implemented; final release-mode validation.
+# Explicit preview build; no automatic build on ordinary main commits.
 on:
   push:
-    branches: ['main']
-    paths:
-      - '.github/workflows/windows.yml'
     tags:
       - 'v*'
       - '[0-9]*'
@@ -31,9 +28,9 @@ jobs:
           for file in desktop/ui/*.js; do node --check "$file" || exit 1; done
           for file in desktop/tests/*.test.js; do node "$file" || exit 1; done
       - name: Rust tests
-        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
       - name: Build portable executable
-        run: cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
+        run: cargo build --locked --release --manifest-path desktop/src-tauri/Cargo.toml
       - name: Record portable build checksum
         shell: pwsh
         run: |

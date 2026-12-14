@@ -19,8 +19,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu
-      - name: Resolve dependency lock for this validation
-        run: cargo generate-lockfile --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Verify committed dependency lock
+        run: cargo metadata --locked --format-version 1 --no-deps --manifest-path desktop/src-tauri/Cargo.toml
       - name: Build isolated package
         shell: bash
         run: bash desktop/scripts/package-debian.sh "$RUNNER_TEMP/spark-debian-validation"
