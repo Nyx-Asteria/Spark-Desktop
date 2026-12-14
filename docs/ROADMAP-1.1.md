@@ -41,8 +41,8 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - RC milestone A: first 1.1 RC after phases 1–4.5. User testing and chat handoff.
 
 ## Phase 5 — Installer wizard
-- [ ] USB Library / Installers: select drive, acknowledge exFAT formatting, optional backup.
-- [ ] Dynamic framework list from manifests with valid installer definitions; empty state links to repositories with plus action.
+- [ ] USB Library / Installers: select drive, acknowledge exFAT formatting, validate required MBR partition table, optional backup; explicit confirmation before any repartitioning.
+- [ ] Dynamic framework list from manifests with valid installer definitions, including unreleased frameworks. Successful release discovery with no matching artifact shows Not yet released; API failure and invalid/ambiguous assets have distinct unavailable states. No hardcoded release status. Empty state links to repositories with plus action.
 - [ ] Framework details reuse Package Hub layout, Select replaces Install, no Add to Collection. Choose installer release/version; compact compatibility dropdown (small icon, name, author). Show packages compatible with the selected framework, including inherited compatibility where declared.
 - [ ] Back navigation before confirmation; editable review of drive, backup, framework and version; preserve other selections.
 - [ ] Confirm then dedicated progress screen inspired by HMG-API installer; download/verify, optional backup, format exFAT, copy installer files to USB root, validate. No destructive action before explicit confirmation. Revalidate destination identity and backup success before formatting.
