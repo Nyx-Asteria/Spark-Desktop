@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/Open-HMG/HMG-API",
+  "packages": [
+    {
+      "id": "hmgapi",
+      "name": "HMG-API"
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "hmgapi-*-update.zip",
+      "format": "framework-update",
+      "packages": [
+        "hmgapi"
+      ]
+    }
+  ]
+}
