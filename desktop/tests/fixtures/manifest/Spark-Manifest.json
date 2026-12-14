@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/example/spark-fixture",
+  "author": "Fixture publisher",
+  "packages": [
+    {
+      "id": "fixture-ui",
+      "name": "SPARK artwork fixture",
+      "author": "Fixture author",
+      "forkBy": "Fixture fork",
+      "upstreamRepository": "https://github.com/example/upstream",
+      "internalId": "fixture-ui-internal",
+      "description": "Short description test",
+      "longDescription": "# Fixture details\n\n**Bold**, *italic*, `code` and a [link](https://example.com).\n\n- First item\n- Second item",
+      "preferredArtwork": "tile",
+      "icon": "art/icon.png",
+      "tile": "art/tile.png",
+      "preview_0": "art/preview_0.png",
+      "preview_1": "art/preview_1.png",
+      "preview_2": "art/preview_2.png",
+      "preview_3": "art/preview_3.png",
+      "preview_4": "art/preview_4.png",
+      "preview_5": "art/preview_5.png",
+      "preview_6": "art/preview_6.png",
+      "preview_7": "art/preview_7.png",
+      "preview_8": "art/preview_8.png",
+      "preview_9": "art/preview_9.png",
+      "requires": [
+        "fixture-core >=1.0",
+        {
+          "id": "fixture-addon",
+          "version": "^1.0",
+          "reason": "Dependency object coverage",
+          "repository": "https://github.com/example/spark-fixture",
+          "bundled": true
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "fixture-legacy",
+          "version": "<2.0",
+          "reason": "Conflict test"
+        }
+      ],
+      "replaces": [
+        "fixture-old"
+      ]
+    },
+    {
+      "id": "fixture-core",
+      "name": "Core fixture",
+      "preferredArtwork": "preview",
+      "preview_3": "art/preview_3.png"
+    },
+    {
+      "id": "fixture-addon",
+      "name": "Addon fixture"
+    },
+    {
+      "id": "fixture-wrapper",
+      "name": "Wrapper fixture"
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "ui-*.zip",
+      "format": "standalone",
+      "packages": [
+        "fixture-ui"
+      ]
+    },
+    {
+      "assetPattern": "bundle-*.zip",
+      "format": "bundle",
+      "packages": [
+        "fixture-core",
+        "fixture-addon"
+      ],
+      "members": [
+        {
+          "package": "fixture-core",
+          "path": "core.zip"
+        },
+        {
+          "package": "fixture-addon",
+          "path": "nested/addon.zip"
+        }
+      ]
+    },
+    {
+      "assetPattern": "wrapper-*.zip",
+      "format": "wrapper",
+      "packages": [
+        "fixture-wrapper"
+      ],
+      "members": [
+        {
+          "package": "fixture-wrapper",
+          "path": "wrapper.zip"
+        }
+      ]
+    }
+  ]
+}
