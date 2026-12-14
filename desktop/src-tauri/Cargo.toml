@@ -36,3 +36,5 @@ arboard = { version = "3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+# Use the native GTK clipboard on Linux, including Wayland sessions.
+gtk = "0.19"

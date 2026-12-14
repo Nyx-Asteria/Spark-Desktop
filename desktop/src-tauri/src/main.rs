@@ -88,16 +88,38 @@ fn window_control(window: tauri::WebviewWindow, action: &str) -> Result<(), Stri
         _ => return Err("Unsupported window action".into()),
     }.map_err(|e| e.to_string())
 }
+fn validate_pasted_url(text:&str)->Result<String,String>{
+    let text=text.trim();
+    if text.is_empty()||text.len()>8192||text.chars().any(char::is_control){
+        return Err("Clipboard does not contain a single usable URL".into());
+    }
+    Ok(text.to_owned())
+}
+#[cfg(target_os="linux")]
+#[tauri::command]
+async fn paste_url_text(app:tauri::AppHandle)->Result<String,String>{
+    // GTK owns the display connection used by the actual application.
+    // Request asynchronously on its main loop, never block the UI thread.
+    let (tx,rx)=std::sync::mpsc::sync_channel(1);
+    app.run_on_main_thread(move||{
+        let clipboard=gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        clipboard.request_text(move|_,text|{
+            let result=text.ok_or_else(||"Clipboard does not contain readable text".to_string())
+                .and_then(|text|validate_pasted_url(text.as_str()));
+            let _=tx.send(result);
+        });
+    }).map_err(|_|"Clipboard unavailable".to_string())?;
+    tauri::async_runtime::spawn_blocking(move||{
+        rx.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_|"Clipboard request timed out; try Ctrl+V".to_string())?
+    }).await.map_err(|_|"Clipboard operation failed".to_string())?
+}
+#[cfg(not(target_os="linux"))]
 #[tauri::command]
 async fn paste_url_text() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let mut clipboard = arboard::Clipboard::new().map_err(|_| "Clipboard unavailable".to_string())?;
         let text = clipboard.get_text().map_err(|_| "Clipboard does not contain readable text".to_string())?;
-        let text = text.trim();
-        if text.is_empty() || text.len() > 8192 || text.chars().any(char::is_control) {
-            return Err("Clipboard does not contain a single usable URL".into());
-        }
-        Ok(text.to_owned())
+        validate_pasted_url(&text)
     }).await.map_err(|_| "Clipboard operation failed".to_string())?
 }
 #[tauri::command]
@@ -176,4 +198,19 @@ mod tests {
     #[test] fn invalid_settings_rejected() {
         let mut s = Settings::default(); s.schema_version = 99; assert!(s.validate().is_err());
     }
+}
+
+#[cfg(test)]
+mod clipboard_url_tests{
+ use super::validate_pasted_url;
+ #[test]fn accepts_repository_and_manifest_urls(){
+  for url in ["https://github.com/example/repo","https://raw.githubusercontent.com/example/repo/main/Spark-Manifest.json"]{
+   assert_eq!(validate_pasted_url(&format!(" {url}\n")).unwrap(),url);
+  }
+ }
+ #[test]fn rejects_empty_multiline_and_oversized_text(){
+  assert!(validate_pasted_url(" ").is_err());
+  assert!(validate_pasted_url("https://example.com\nhttps://example.org").is_err());
+  assert!(validate_pasted_url(&"a".repeat(8193)).is_err());
+ }
 }
