@@ -493,7 +493,7 @@ mod tests{
  }
  fn intent(j:&Journal,previous:Option<&[u8]>,next:&[u8])->(IntentRecord,InventoryPayload){
   use crate::transaction_journal::FileIntent;
-  (IntentRecord{retirements:vec![],schema_version:1,volume_id:j.volume_id.clone(),root:j.root.clone(),capacity:j.capacity,destination_snapshot:digest(b"scan"),entries:j.entries.iter().map(|e|FileIntent{filename:e.filename.clone(),sha256:e.sha256.clone(),bytes:e.bytes,package_id:"example".into(),version:"1".into(),locked:true}).collect(),previous_inventory_sha256:previous.map(digest),next_inventory_sha256:digest(next)},InventoryPayload{previous:previous.map(|b|b.to_vec()),next:next.to_vec()})
+  (IntentRecord{attempt:0,retirements:vec![],schema_version:1,volume_id:j.volume_id.clone(),root:j.root.clone(),capacity:j.capacity,destination_snapshot:digest(b"scan"),entries:j.entries.iter().map(|e|FileIntent{filename:e.filename.clone(),sha256:e.sha256.clone(),bytes:e.bytes,package_id:"example".into(),version:"1".into(),locked:true}).collect(),previous_inventory_sha256:previous.map(digest),next_inventory_sha256:digest(next)},InventoryPayload{previous:previous.map(|b|b.to_vec()),next:next.to_vec()})
  }
  #[test]fn managed_inventory_commit_and_interrupted_backup(){
   let (d,j,s,u)=fixture();let root=crate::destination::HeldDirectory::open(d.path()).unwrap();

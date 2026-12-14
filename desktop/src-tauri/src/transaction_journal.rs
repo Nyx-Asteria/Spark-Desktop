@@ -17,6 +17,9 @@ pub(crate) struct FileIntent{
 #[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(deny_unknown_fields,rename_all="camelCase")]
 pub(crate) struct IntentRecord{
+ // Zero preserves the exact serialized bytes and IDs of RC1 journals.
+ #[serde(default,skip_serializing_if="zero_attempt")]
+ pub attempt:u32,
  #[serde(default,skip_serializing_if="Vec::is_empty")]
  pub retirements:Vec<FileIntent>,
  pub schema_version:u32,pub volume_id:String,pub root:String,pub capacity:u64,
@@ -24,7 +27,9 @@ pub(crate) struct IntentRecord{
  // Exact old and proposed inventory bytes, not parsed/reformatted equivalence.
  pub previous_inventory_sha256:Option<String>,pub next_inventory_sha256:String,
 }
+fn zero_attempt(n:&u32)->bool{*n==0}
 impl IntentRecord{
+ pub(crate) fn identity(&self)->Result<String,String>{Ok(digest(&encode(self)?))}
  pub(crate) fn model(&self)->Journal{
   Journal{volume_id:self.volume_id.clone(),root:self.root.clone(),capacity:self.capacity,
    entries:self.entries.iter().map(|e|Entry{filename:e.filename.clone(),sha256:e.sha256.clone(),bytes:e.bytes}).collect()}
@@ -158,7 +163,7 @@ pub(crate) fn observe_inventory(record:&IntentRecord,actual:Option<&[u8]>)->Obse
 }
 #[cfg(test)]mod tests{
  use super::*;
- fn fixture()->IntentRecord{IntentRecord{retirements:vec![],schema_version:1,volume_id:"fixture-id".into(),root:"fixture-root".into(),capacity:1_000_000,destination_snapshot:digest(b"scan"),entries:vec![FileIntent{filename:"example.zip".into(),sha256:digest(b"zip"),bytes:3,package_id:"example".into(),version:"1.0".into(),locked:true}],previous_inventory_sha256:Some(digest(b"old")),next_inventory_sha256:digest(b"new")}}
+ fn fixture()->IntentRecord{IntentRecord{attempt:0,retirements:vec![],schema_version:1,volume_id:"fixture-id".into(),root:"fixture-root".into(),capacity:1_000_000,destination_snapshot:digest(b"scan"),entries:vec![FileIntent{filename:"example.zip".into(),sha256:digest(b"zip"),bytes:3,package_id:"example".into(),version:"1.0".into(),locked:true}],previous_inventory_sha256:Some(digest(b"old")),next_inventory_sha256:digest(b"new")}}
  #[test]fn immutable_roundtrip(){
   let d=tempfile::tempdir().unwrap();let r=fixture();let id=persist(d.path(),&r).unwrap();assert_eq!(load(d.path(),&id).unwrap(),r);assert_eq!(persist(d.path(),&r).unwrap(),id);
   let p=d.path().join(format!("{id}.json"));fs::write(&p,b"changed").unwrap();assert!(load(d.path(),&id).is_err());assert!(persist(d.path(),&r).is_err());assert_eq!(fs::read(p).unwrap(),b"changed");
