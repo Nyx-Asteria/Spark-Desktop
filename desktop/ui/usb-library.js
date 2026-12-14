@@ -17,7 +17,7 @@
  function safeLogPath(path){
   return typeof path==="string"&&path.length<=4096&&!internal(path)&&path.split("/").every(x=>x&&x!=="."&&x!==".."&&!/[:\\\x00-\x1f]/.test(x));
  }
- function supportedLog(name){return /\.(log|txt|json)$/i.test(name)||/\.log\.\d{1,6}$/i.test(name)||/_(short|long)$/i.test(name);}
+ function supportedLog(name){return /\.(log|txt|json)$/i.test(name)||/\.log\.(?:\d{1,6}|tmp)$/i.test(name)||/_(short|long)$/i.test(name);}
  function glob(pattern,name){
   if(typeof pattern!=="string"||pattern.length>256||name.length>1024)return false;
   let row=new Uint8Array(name.length+1);row[0]=1;
@@ -40,7 +40,7 @@
    if(expected[i].includes("{session}")){
     const value=sessionId(expected[i],actual[i]);if(!value||session!==null)return null;
     session=value;sessionRoot=actual.slice(0,i+1).join("/");
-   }else if(expected[i].toLowerCase()!==actual[i].toLowerCase())return null;
+   }else if(expected[i]==="{package}"){if(session!==null||!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(actual[i])||actual[i].endsWith("."))return null;session=actual[i];sessionRoot=actual.slice(0,i+1).join("/");}else if(expected[i].toLowerCase()!==actual[i].toLowerCase())return null;
   }
   return {session,sessionRoot};
  }
@@ -56,7 +56,7 @@
   const definitions=logDefinitions(sources),categories=new Map(),files=new Map(),byDirectory=new Map(),dynamicDirectories=new Map();
   for(const def of definitions)for(const rule of def.c.files){
    if(typeof rule.directory!=="string"||typeof rule.pattern!=="string")continue;
-   const key=rule.directory.toLowerCase(),target=key.includes("{session}")?dynamicDirectories:byDirectory;
+   const key=rule.directory.toLowerCase(),target=(key.includes("{session}")||key.includes("{package}"))?dynamicDirectories:byDirectory;
    if(!target.has(key))target.set(key,[]);target.get(key).push({def,rule});
   }
   const directoryCache=new Map();

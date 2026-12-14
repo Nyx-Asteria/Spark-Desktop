@@ -108,3 +108,11 @@ console.log("Manifest-driven category, session, artwork and severity tests passe
  assert.deepEqual(bundles.map(g=>g.files.length),[2,3]);assert.equal(U.logGroupSummary(groups),"2 collections");
  assert(!bundles[1].files.some(f=>f.path.includes("random.log")||f.path.includes("20261213")));
 }
+
+{
+ const src={key:"example/framework",packages:[{id:"core",logs:[{id:"core",name:"Core",files:[{id:"tmp",directory:"Exports",pattern:"core.log.tmp",type:"diagnostic"}]},{id:"services",name:"Services",files:[{id:"service",directory:"Exports/{package}",pattern:"*.log",type:"diagnostic"}]}]}]};
+ const index=U.logIndex(["Exports/core.log.tmp","Exports/projection.wifi/service.log","Exports/other/deep/service.log"].map(path=>({path})),[src]);
+ assert.equal(index.categories.find(c=>c.name==="Core").files.length,1);
+ const service=index.categories.find(c=>c.name==="Services");assert.equal(service.files.length,1);assert.equal(service.files[0].session,"projection.wifi");
+ assert.equal(U.newestLogGroups(service.files,service.key)[0].name,"Collection projection.wifi");
+}

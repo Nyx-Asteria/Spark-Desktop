@@ -178,7 +178,7 @@ fn log_path(root:&Path,relative:&str)->Result<PathBuf,String>{
  if parts.iter().any(|p|p.is_empty()||*p=="."||*p==".."||p.contains(':')||p.eq_ignore_ascii_case(".SPARK")||p.eq_ignore_ascii_case("SPARK-Inventory.json")||p.to_ascii_lowercase().starts_with("spark-txn-")||p.to_ascii_lowercase().starts_with("spark-edit-")){return Err("Invalid USB log path".into())}
  let name=parts.last().unwrap().to_ascii_lowercase();
  let rotated=name.rsplit_once(".log.").is_some_and(|(prefix,suffix)|!prefix.is_empty()&&!suffix.is_empty()&&suffix.len()<=6&&suffix.bytes().all(|b|b.is_ascii_digit()));
- if !(name.ends_with(".log")||name.ends_with(".txt")||name.ends_with(".json")||name.ends_with("_short")||name.ends_with("_long")||rotated){return Err("Unsupported text log type".into())}
+ if !(name.ends_with(".log")||name.ends_with(".log.tmp")||name.ends_with(".txt")||name.ends_with(".json")||name.ends_with("_short")||name.ends_with("_long")||rotated){return Err("Unsupported text log type".into())}
  let mut path=root.to_path_buf();
  for (i,part) in parts.iter().enumerate(){
   path.push(part);let meta=fs::symlink_metadata(&path).map_err(|e|e.to_string())?;
