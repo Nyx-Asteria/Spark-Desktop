@@ -48,3 +48,5 @@ Phase 3 includes relative references and directory inclusion for one manifest pe
 
 ## Log collection checkpoint
 Added directory session tokens and manifest-defined export-group buttons scoped to selected detected session/collection. Added synthetic timestamped collection coverage, including nested directories and export subset selection. Native/frontend CI pending. Directory templates are deliberately bounded and non-recursive; arbitrary mod subdirectory discovery may need additional explicit rules or a bounded segment-pattern extension during Phase 3.
+
+Frontend run 49281431118 reached the USB library suite after passing navigation; fixed a stale duplicate-session assertion left behind during fixture migration, retaining coverage with manifest-classified file records. Native run 49281431122 was in progress at this checkpoint.

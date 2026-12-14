@@ -23,8 +23,7 @@ const updates=U.updateGroups([{repository:"a/b",packageId:"x",update:{state:"ava
 const deletionRows=[{filename:"one.zip",package:{sha256:"a"},association:{lock_state:"unlocked"}},{filename:"two.zip",package:{sha256:"b"},association:{lock_state:"locked"}},{filename:"three.zip",package:{sha256:"c"},association:{lock_state:"unknown"}}];const deletionSelection=new Set(deletionRows.map(U.deleteKey));assert.deepEqual(U.reconcileDeletion(deletionRows,deletionSelection).map(r=>r.filename),["one.zip"]);assert.equal(U.reconcileDeletion([{...deletionRows[0],package:{sha256:"changed"}}],deletionSelection).length,0);
 
 
-// Folder identity, unrelated files, and ambiguous session variants.
-assert.equal(duplicate[0].files.length,2);assert.equal(new Set(duplicate[0].files.map(f=>f.label)).size,2);
+
 
 
 
@@ -80,6 +79,8 @@ const index=U.logIndex(entries,[source]);
 assert.equal(index.categories.length,4);
 const session=index.categories.find(c=>c.name==="Navigation sessions"),waze=index.categories.find(c=>c.name==="Waze diagnostics");
 assert.equal(session.files.length,2);assert.equal(waze.files.length,1);
+const duplicate=U.newestLogGroups([{path:"Nav_logs/Nav_1_Short.log",session:"1",kind:"short",label:"Short"},{path:"Nav_logs/Nav_1_Short.txt",session:"1",kind:"short",label:"Short"}],session.key);
+assert.equal(duplicate[0].files.length,2);assert.equal(new Set(duplicate[0].files.map(f=>f.label)).size,2);
 assert.equal(U.newestLogGroups(session.files,session.key)[0].files.length,2);
 assert.equal(U.newestLogGroups(waze.files,waze.key)[0].name,"Session 1");
 assert.equal(U.severity("WARN: example",waze.files[0].severityMappings),"warning");
