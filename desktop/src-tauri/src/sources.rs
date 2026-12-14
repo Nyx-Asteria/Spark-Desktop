@@ -20,7 +20,20 @@ struct Package {
     #[serde(default, skip_serializing_if="Option::is_none")] preferred_artwork: Option<String>,
     #[serde(default)] icon: Option<String>,
     #[serde(default)] tile: Option<String>,
-    #[serde(default)] previews: Vec<String>,
+    #[serde(flatten)] previews: NumberedPreviews,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct NumberedPreviews {
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_0: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_1: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_2: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_3: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_4: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_5: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_6: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_7: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_8: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] preview_9: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all="camelCase")]
@@ -79,10 +92,16 @@ fn normalize_artwork(raw:&mut serde_json::Value){
             let Some(obj)=p.as_object_mut()else{continue};
             let artwork=obj.get("artwork").and_then(|v|v.as_object()).cloned().unwrap_or_default();
             for kind in ["icon","tile"]{if !obj.contains_key(kind){if let Some(v)=artwork.get(kind){obj.insert(kind.into(),v.clone());}}}
-            let mut numbered=Vec::new();let mut explicit=false;
-            for i in 0..10{let key=format!("preview_{i}");if let Some(v)=obj.get(&key).or_else(||artwork.get(&key)){explicit=true;if let Some(path)=v.as_str().filter(|s|!s.trim().is_empty()){numbered.push(serde_json::Value::String(path.into()));}}}
-            if explicit{obj.insert("previews".into(),serde_json::Value::Array(numbered));}
-            else if let Some(list)=obj.get_mut("previews").and_then(|v|v.as_array_mut()){list.retain(|v|v.as_str().is_some_and(|s|!s.trim().is_empty()));list.truncate(10);}
+            // The numbered fields are the only screenshot representation.
+            // Empty fields are omitted; missing slots never renumber later slots.
+            obj.remove("previews");
+            for i in 0..10{
+                let key=format!("preview_{i}");
+                let value=obj.get(&key).or_else(||artwork.get(&key)).cloned();
+                if let Some(path)=value.as_ref().and_then(|v|v.as_str()).map(str::trim).filter(|s|!s.is_empty()){
+                    obj.insert(key,serde_json::Value::String(path.into()));
+                }else{obj.remove(&key);}
+            }
         }
     }
 }
@@ -129,7 +148,7 @@ async fn discover(k:&str)->Result<Source,String>{
     let mut source=Source{key:k.into(),name:meta.name.clone(),enabled:true,publisher_manifest:false,packages:vec![],distribution:vec![],warning:None,imported_snapshot:false,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()};
     source.default_branch=Some(meta.default_branch.clone());source.pushed_at=meta.pushed_at.clone();
     if r.status()==StatusCode::NOT_FOUND{
-        source.packages.push(Package{id:meta.name.to_ascii_lowercase(),name:meta.name,author:None,fork_by:if meta.fork{Some(meta.owner.login.clone())}else{None},upstream_repository:meta.parent.as_ref().map(|p|format!("https://github.com/{}",p.full_name)),internal_id:None,requires:vec![],conflicts:vec![],replaces:vec![],description:meta.description,long_description:None,preferred_artwork:None,icon:None,tile:None,previews:vec![]});
+        source.packages.push(Package{id:meta.name.to_ascii_lowercase(),name:meta.name,author:None,fork_by:if meta.fork{Some(meta.owner.login.clone())}else{None},upstream_repository:meta.parent.as_ref().map(|p|format!("https://github.com/{}",p.full_name)),internal_id:None,requires:vec![],conflicts:vec![],replaces:vec![],description:meta.description,long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default()});
     }else{
         if !r.status().is_success(){return Err(status_error(r.status()))}
         let m=parse_manifest(&body(r).await?)?;
@@ -361,6 +380,55 @@ pub async fn link_community_snapshots(store:tauri::State<'_,SourceStore>)->Resul
  }
  save(&p,&state)?;Ok(state.sources)
 }
+#[derive(Serialize)]
+pub(crate) struct CommunityMigration{key:String,name:String,identical:bool,local_override:bool,changes:Vec<String>,expected:String,proposed:String}
+fn manifest_token(s:&Source)->Result<String,String>{
+ use sha2::{Digest,Sha256};
+ Ok(format!("{:x}",Sha256::digest(serde_json::to_vec(&manifest_for(s)).map_err(|e|e.to_string())?)))
+}
+fn migration_preview(old:&Source,new:&Source)->Result<Option<CommunityMigration>,String>{
+ if !old.imported_snapshot||old.publisher_manifest||old.manifest_origin.is_some()||old.key!=new.key{return Ok(None)}
+ let (_,issues)=distribution_rules(new);if !issues.is_empty(){return Err(issues.join("; "))}
+ let expected=manifest_token(old)?;let proposed=manifest_token(new)?;
+ let mut changes=Vec::new();
+ if old.distribution!=new.distribution{changes.push("Package distribution mappings changed".into());}
+ for p in &old.packages{
+  match new.packages.iter().find(|q|q.id==p.id){
+   None=>changes.push(format!("Package removed: {}",p.name)),
+   Some(q) if serde_json::to_value(p).map_err(|e|e.to_string())?!=serde_json::to_value(q).map_err(|e|e.to_string())?=>changes.push(format!("Package metadata or artwork changed: {}",p.name)),
+   _=>{}
+  }
+ }
+ for p in &new.packages{if !old.packages.iter().any(|q|q.id==p.id){changes.push(format!("Package added: {}",p.name));}}
+ if expected!=proposed&&changes.is_empty(){changes.push("Manifest ordering or metadata changed".into());}
+ Ok(Some(CommunityMigration{key:old.key.clone(),name:old.name.clone(),identical:expected==proposed,local_override:old.warning.as_deref()==Some("Local manifest overrides applied"),changes,expected,proposed}))
+}
+#[tauri::command]
+pub async fn preview_community_migration(store:tauri::State<'_,SourceStore>)->Result<Vec<CommunityMigration>,String>{
+ let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;let incoming=decode_import(data.as_bytes())?;
+ let p=store.0.lock().map_err(|e|e.to_string())?;let state=read(&p)?;let mut rows=Vec::new();
+ for old in &state.sources{if let Some(new)=incoming.iter().find(|s|s.key==old.key){if let Some(row)=migration_preview(old,new)?{rows.push(row);}}}
+ Ok(rows)
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MigrationChoice{key:String,expected:String,proposed:String}
+#[tauri::command]
+pub async fn apply_community_migration(store:tauri::State<'_,SourceStore>,choices:Vec<MigrationChoice>,confirmed:bool)->Result<Vec<Source>,String>{
+ if !confirmed||choices.is_empty()||choices.len()>256{return Err("Select and confirm the reviewed repositories".into())}
+ let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;let incoming=decode_import(data.as_bytes())?;
+ let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;let mut seen=HashSet::new();
+ for choice in choices{
+  if !seen.insert(choice.key.clone()){return Err("Duplicate migration selection".into())}
+  let old=state.sources.iter_mut().find(|s|s.key==choice.key).ok_or("Repository no longer configured")?;
+  let new=incoming.iter().find(|s|s.key==choice.key).ok_or("Repository missing from community catalog")?;
+  let preview=migration_preview(old,new)?.ok_or("Repository no longer eligible for migration")?;
+  if preview.expected!=choice.expected||preview.proposed!=choice.proposed{return Err("Manifest changed since review; review again".into())}
+  if preview.identical{old.manifest_origin=Some(COMMUNITY_MANIFEST.into());old.warning=None;}
+  else{let mut linked=old.clone();linked.manifest_origin=Some(COMMUNITY_MANIFEST.into());*old=merge_linked_manifest(&linked,new.clone())?;}
+ }
+ save(&p,&state)?;Ok(state.sources)
+}
 #[cfg(test)]
 mod import_tests{
     use super::*;
@@ -378,6 +446,14 @@ mod import_tests{
       old.manifest_origin=Some(COMMUNITY_MANIFEST.into());old.enabled=true;old.preferences.insert("one".into(),"stable".into());
       let next=merge_linked_manifest(&old,new).unwrap();
       assert!(next.enabled);assert_eq!(next.packages[0].name,"New");assert_eq!(next.manifest_origin,old.manifest_origin);assert_eq!(next.preferences,old.preferences);
+    }
+    #[test]fn migration_review_detects_changed_distribution_and_local_metadata(){
+      let old=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"one","name":"Old"}]}"#).unwrap().remove(0);
+      let new=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"one","name":"New"}]}"#).unwrap().remove(0);
+      let same=migration_preview(&old,&old).unwrap().unwrap();assert!(same.identical);
+      let different=migration_preview(&old,&new).unwrap().unwrap();assert!(!different.identical);assert_eq!(different.changes.len(),1);assert_ne!(different.expected,different.proposed);
+      let mut local=old.clone();local.warning=Some("Local manifest overrides applied".into());assert!(migration_preview(&local,&new).unwrap().unwrap().local_override);
+      local.manifest_origin=Some(COMMUNITY_MANIFEST.into());assert!(migration_preview(&local,&new).unwrap().is_none());
     }
     #[test]fn missing_source(){assert!(decode_import(br#"{"schemaVersion":1,"packages":[{"id":"a","name":"A"}]}"#).is_err());}
 }
@@ -436,13 +512,13 @@ pub fn apply_manifest_metadata(store:tauri::State<'_,SourceStore>,key:String,dat
         next
     });
     edited.inspections.clear();retain_matching_inspections(&mut edited,old);
-    edited.commit_resolution=None;edited.warning=None;*old=edited;
+    edited.commit_resolution=None;edited.warning=Some("Local manifest overrides applied".into());*old=edited;
     save(&p,&state)?;Ok(state.sources)
 }
 #[cfg(test)]
 mod discovery_tests {
     use super::*;
-    #[test]fn numbered_previews(){let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A","artwork":{"preview_6":"six.png","preview_4":"four.png"}}]}"#).unwrap().remove(0);assert_eq!(s.packages[0].previews,vec!["four.png","six.png"]);}
+    #[test]fn numbered_previews(){let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A","artwork":{"preview_6":"six.png","preview_4":"four.png"}}]}"#).unwrap().remove(0);assert_eq!(s.packages[0].previews.preview_4.as_deref(),Some("four.png"));assert_eq!(s.packages[0].previews.preview_6.as_deref(),Some("six.png"));assert!(s.packages[0].previews.preview_0.is_none());let exported=serde_json::to_value(manifest_for(&s)).unwrap();let p=&exported["packages"][0];assert_eq!(p["preview_4"],"four.png");assert_eq!(p["preview_6"],"six.png");assert!(p.get("previews").is_none());assert!(p.get("preview_0").is_none());let again=decode_import(&serde_json::to_vec(&exported).unwrap()).unwrap();assert_eq!(again[0].packages[0].previews.preview_6.as_deref(),Some("six.png"));}
     #[test]fn diagnostics(){
         let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A"}]}"#).unwrap().remove(0);
         let d=classify(&s,vec![]);assert_eq!(d.status,"no_releases");assert_eq!(d.warnings.len(),2);
@@ -872,7 +948,7 @@ fn discover_packages_from_inspections(source:&mut Source){
         for p in &cache.result.preferred{
             if !Relation::Text(p.id.clone()).validate()||p.id.chars().any(char::is_whitespace){continue}
             let Some(c)=cache.result.assets.iter().find(|a|a.asset==p.asset).and_then(|a|a.candidates.iter().find(|c|c.path==p.path&&c.sha256==p.sha256))else{continue};
-            found.entry(c.id.clone()).or_insert_with(||Package{id:c.id.clone(),name:c.name.clone(),author:if c.authors.is_empty(){None}else{Some(c.authors.join(", "))},fork_by:template.as_ref().and_then(|p|p.fork_by.clone()),upstream_repository:template.as_ref().and_then(|p|p.upstream_repository.clone()),internal_id:Some(c.id.clone()),requires:vec![],conflicts:vec![],replaces:vec![],description:template.as_ref().and_then(|p|p.description.clone()),long_description:None,preferred_artwork:None,icon:None,tile:None,previews:vec![]});
+            found.entry(c.id.clone()).or_insert_with(||Package{id:c.id.clone(),name:c.name.clone(),author:if c.authors.is_empty(){None}else{Some(c.authors.join(", "))},fork_by:template.as_ref().and_then(|p|p.fork_by.clone()),upstream_repository:template.as_ref().and_then(|p|p.upstream_repository.clone()),internal_id:Some(c.id.clone()),requires:vec![],conflicts:vec![],replaces:vec![],description:template.as_ref().and_then(|p|p.description.clone()),long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default()});
         }
     }
     if !found.is_empty(){
