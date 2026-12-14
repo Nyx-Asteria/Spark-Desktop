@@ -687,10 +687,120 @@
           "name": "Wireless CarPlay + Android Auto",
           "author": "VysseCodes",
           "description": "Cut the cable! Enable wireless CarPlay and Android Auto on your compatible head unit.",
-          "longDescription": "Use your head unit's Wi-Fi hotspot for wireless CarPlay and Android Auto. Published 2.x releases also include experimental turn-by-turn guidance on compatible clusters and HUDs. Turn-by-turn is being separated into its own mod; it conflicts with wireless versions earlier than 3.0.0-beta.1. Version 2.2.0 requires HMG-API >=1.1.0; earlier release candidates have their own minimum versions. Requires compatible Wi-Fi hardware and a matching enabled hook map.",
-          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/Open-HMG/hmgapi-wireless-cp-aa/artwork/icon.png",
-          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/HMG-API-Utilities/Custom-Manifests/Repositories/Open-HMG/hmgapi-wireless-cp-aa/artwork/tile.png",
-          "previews": []
+          "longDescription": "Use your head unit's Wi-Fi hotspot for wireless CarPlay and Android Auto. Published 2.x releases also include experimental turn-by-turn guidance on compatible clusters and HUDs. Turn-by-turn is being separated into its own mod; it conflicts with wireless versions earlier than 3.0.0-beta.1. Version 2.2.0 requires HMG-API >=1.1.0; earlier release candidates have their own minimum versions. Requires compatible Wi-Fi hardware and a matching enabled hook map.\n\nSee the selected release's documentation for supported vehicles, firmware and settings. The optional CarPlay diagnostic log is collected through HMG-API's problem-report feature and can contain phone-identifying information.",
+          "icon": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/hmgapi-wireless-cp-aa/artwork/icon.png",
+          "tile": "https://raw.githubusercontent.com/Nyx-Asteria/Spark-Desktop/Custom-Manifests/Repositories/Open-HMG/hmgapi-wireless-cp-aa/artwork/tile.png",
+          "previews": [],
+          "categories": [
+            "open-hmg",
+            "hmg-api",
+            "phone-projection"
+          ],
+          "tags": [
+            "Wireless",
+            "CarPlay",
+            "Android Auto"
+          ],
+          "license": "AGPL-3.0",
+          "lifecycle": {
+            "status": "active"
+          },
+          "compatibleFrameworks": [
+            {
+              "id": "hmgapi",
+              "version": ">=1.1.0"
+            }
+          ],
+          "requiredEquipment": [
+            "Compatible head-unit Wi-Fi hardware",
+            "Matching HMG-API hook map"
+          ],
+          "documentation": [
+            {
+              "label": "Official documentation",
+              "url": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa#readme"
+            },
+            {
+              "label": "Release downloads",
+              "url": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases"
+            }
+          ],
+          "support": [
+            {
+              "label": "Report an issue",
+              "url": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa/issues"
+            }
+          ],
+          "installationWarnings": [
+            "Wireless projection requires supported Wi-Fi hardware and a matching hook map. Refer to the selected release's vehicle compatibility table.",
+            "Published 2.x releases include turn-by-turn functionality. Do not combine them with the standalone projection-tbt mod.",
+            "HMG-API 2.0 and later wireless releases are moving away from NEMESIS integration; the legacy NEMESIS wrappers are not distributed through SPARK."
+          ],
+          "conflicts": [
+            {
+              "id": "projection-tbt",
+              "repository": "https://github.com/Open-HMG/projection-tbt",
+              "reason": "Published 2.x wireless releases include the same turn-by-turn functionality."
+            },
+            {
+              "id": "wireless.projection",
+              "reason": "Publisher-declared NEMESIS conflict."
+            },
+            {
+              "id": "projection.tbt",
+              "reason": "Publisher-declared NEMESIS conflict."
+            },
+            {
+              "id": "enhanced.projection",
+              "reason": "Publisher-declared NEMESIS conflict."
+            }
+          ],
+          "releaseOverrides": [
+            {
+              "tag": "v2.2.0-rc.9",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.1.0-rc.8"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v2.2.0-rc.8",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.1.0-rc.6"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v2.2.0-rc.7",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.1.0-rc.3"
+                  }
+                ]
+              }
+            },
+            {
+              "tag": "v2.2.0-rc.6",
+              "fields": {
+                "compatibleFrameworks": [
+                  {
+                    "id": "hmgapi",
+                    "version": ">=1.1.0-rc.3"
+                  }
+                ]
+              }
+            }
+          ]
         }
       ],
       "distribution": [
@@ -729,7 +839,9 @@
             "wireless-carplay-aa"
           ]
         }
-      ]
+      ],
+      "manifestVersion": 2,
+      "maintainer": "Nyx-Asteria"
     },
     {
       "schemaVersion": 1,
