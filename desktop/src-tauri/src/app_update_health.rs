@@ -36,9 +36,60 @@ impl Supervision{
 #[serde(deny_unknown_fields)]
 pub(crate) struct Acknowledgement{schema:u32,token:String,version:String,sha256:String,pid:u32}
 impl Acknowledgement{
+ pub(crate) fn current(token:String)->Result<Self,String>{
+  let path=std::env::current_exe().map_err(|e|e.to_string())?;
+  let identity=crate::app_update_replace::identity(&path)?;
+  Ok(Self{schema:1,token,version:env!("CARGO_PKG_VERSION").into(),sha256:identity.sha256,pid:std::process::id()})
+ }
  pub(crate) fn matches(&self,token:&str,version:&str,sha256:&str,pid:u32)->bool{
   self.schema==1&&token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))&&self.token==token&&self.version==version&&self.sha256==sha256&&self.pid==pid&&pid!=0
  }
+}
+// Only the health-mode launch reads a token. Normal application launches
+// never read stdin, and the frontend cannot supply a token or identity.
+#[derive(Default)]
+pub(crate) struct StartupHealth(std::sync::Mutex<Option<String>>);
+impl StartupHealth{
+ #[cfg(windows)]
+ pub(crate) fn matches_reservation(&self)->bool{
+  use std::io::Read;
+  let Ok(pending)=self.0.lock()else{return false};
+  let Some(token)=pending.as_ref()else{return false};
+  let Ok(exe)=std::env::current_exe()else{return false};
+  let Some(parent)=exe.parent()else{return false};
+  let marker=parent.join("SPARK.update-reservation");
+  let Ok(meta)=std::fs::symlink_metadata(&marker)else{return false};
+  use std::os::windows::fs::MetadataExt;
+  if !meta.is_file()||meta.file_attributes()&0x400!=0||meta.len()!=64{return false}
+  let Ok(file)=std::fs::File::open(marker)else{return false};
+  let mut bytes=Vec::new();
+  file.take(65).read_to_end(&mut bytes).is_ok()&&bytes==token.as_bytes()
+ }
+ pub(crate) fn from_launch()->Self{
+  #[cfg(windows)]
+  {
+   let args:Vec<_>=std::env::args_os().skip(1).collect();
+   if args.len()==1&&args[0]=="--spark-update-health"&&crate::app_update_process::private_pipes(){
+    let token=crate::app_update_helper::read_startup_token();
+    if let Ok(token)=token{
+     if token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
+      return Self(std::sync::Mutex::new(Some(token)))
+     }
+    }
+   }
+  }
+  Self::default()
+ }
+}
+#[tauri::command]
+pub(crate) fn acknowledge_app_startup(state:tauri::State<'_,StartupHealth>)->Result<(),String>{
+ let mut pending=state.0.lock().map_err(|_|"Startup health state unavailable")?;
+ if let Some(token)=pending.as_ref(){
+  let ack=Acknowledgement::current(token.clone())?;
+  crate::app_update_helper::write_frame(std::io::stdout().lock(),&ack)?;
+  *pending=None;
+ }
+ Ok(())
 }
 #[cfg(test)]
 mod tests{

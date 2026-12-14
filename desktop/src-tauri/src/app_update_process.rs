@@ -9,7 +9,10 @@ mod windows {
  extern "system"{
   fn WaitForSingleObject(handle:*mut c_void,milliseconds:u32)->u32;
   fn GetProcessId(handle:*mut c_void)->u32;
+  fn GetFileType(handle:*mut c_void)->u32;
   fn GetCurrentProcess()->*mut c_void;
+  fn CreateMutexW(attributes:*mut c_void,initial_owner:i32,name:*const u16)->*mut c_void;
+  fn ReleaseMutex(handle:*mut c_void)->i32;
   fn DuplicateHandle(source_process:*mut c_void,source_handle:*mut c_void,target_process:*mut c_void,target_handle:*mut *mut c_void,access:u32,inherit:i32,options:u32)->i32;
   fn QueryFullProcessImageNameW(process:*mut c_void,flags:u32,name:*mut u16,size:*mut u32)->i32;
  }
@@ -23,6 +26,39 @@ mod windows {
    return Err("Unable to transfer original process handle".into())
   }
   Ok(remote as usize)
+ }
+ // A process-wide application lease, held by the main thread throughout
+ // normal application execution. Windows releases ownership on process exit.
+ pub(crate) struct InstanceLease{handle:OwnedHandle}
+ impl InstanceLease{
+  pub(crate) fn acquire()->Result<Self,String>{Self::named("Local\\SPARK.Desktop.Instance.v1")}
+  pub(crate) fn update_gate()->Result<Self,String>{Self::named("Local\\SPARK.Desktop.Update.v1")}
+  fn named(name:&str)->Result<Self,String>{
+   use std::os::windows::io::FromRawHandle;
+   let name:Vec<u16>=name.encode_utf16().chain(std::iter::once(0)).collect();
+   let raw=unsafe{CreateMutexW(std::ptr::null_mut(),0,name.as_ptr())};
+   if raw.is_null(){return Err("Unable to create SPARK instance mutex".into())}
+   let handle=unsafe{OwnedHandle::from_raw_handle(raw)};
+   match unsafe{WaitForSingleObject(handle.as_raw_handle(),0)}{
+    0|128=>Ok(Self{handle}),
+    258=>Err("Another SPARK instance is running".into()),
+    _=>Err("Unable to acquire SPARK instance mutex".into())
+   }
+  }
+ }
+ impl Drop for InstanceLease{fn drop(&mut self){unsafe{ReleaseMutex(self.handle.as_raw_handle());}}}
+ // Check the supplied handle before taking ownership. The private helper
+ // accepts only real process handles with the requested identity.
+ pub(crate) fn adopt_process_handle(raw:usize,pid:u32)->Result<OriginalProcess,String>{
+  use std::os::windows::io::FromRawHandle;
+  if raw==0||raw==usize::MAX||pid==0||pid==std::process::id()||unsafe{GetProcessId(raw as *mut c_void)}!=pid{return Err("Invalid transferred process handle".into())}
+  OriginalProcess::new(unsafe{OwnedHandle::from_raw_handle(raw as *mut c_void)},pid)
+ }
+ pub(crate) fn private_pipes()->bool{
+  // FILE_TYPE_PIPE on both inherited standard streams. Reject console,
+  // disk redirection and missing handles before reading protocol bytes.
+  use std::os::windows::io::AsRawHandle;
+  unsafe{GetFileType(std::io::stdin().as_raw_handle())==3&&GetFileType(std::io::stdout().as_raw_handle())==3}
  }
  pub(crate) struct OriginalProcess{handle:OwnedHandle,pid:u32}
  impl OriginalProcess{
@@ -53,7 +89,7 @@ mod windows {
  }
 }
 #[cfg(windows)]
-pub(crate) use windows::{OriginalProcess,transfer_to_child};
+pub(crate) use windows::{OriginalProcess,transfer_to_child,InstanceLease,adopt_process_handle,private_pipes};
 fn bounded_timeout(timeout:std::time::Duration)->Result<u32,String>{
  if timeout.is_zero()||timeout>std::time::Duration::from_secs(300){return Err("Invalid process exit timeout".into())}
  Ok(timeout.as_millis().max(1) as u32)

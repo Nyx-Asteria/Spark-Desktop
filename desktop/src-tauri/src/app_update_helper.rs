@@ -2,6 +2,22 @@
 #![allow(dead_code)]
 use std::io::{Read,Write};
 const MAX:usize=4096;
+#[cfg(windows)]
+pub(crate) fn fresh_token()->Result<String,String>{
+ #[link(name="bcrypt")]
+ extern "system"{fn BCryptGenRandom(algorithm:*mut std::ffi::c_void,buffer:*mut u8,length:u32,flags:u32)->i32;}
+ let mut bytes=[0u8;32];
+ if unsafe{BCryptGenRandom(std::ptr::null_mut(),bytes.as_mut_ptr(),32,2)}!=0{return Err("Unable to generate updater token".into())}
+ Ok(bytes.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join(""))
+}
+// A bounded read avoids hanging the main application on direct invocation
+// of a private health-mode flag without a supplying parent pipe.
+#[cfg(windows)]
+pub(crate) fn read_startup_token()->Result<String,String>{
+ let (tx,rx)=std::sync::mpsc::sync_channel(1);
+ std::thread::spawn(move||{let _=tx.send(read_frame::<String>(std::io::stdin().lock()));});
+ rx.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_|"Startup token unavailable".to_string())?
+}
 #[derive(serde::Serialize,serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request{pub schema:u32,pub token:String,pub parent_pid:u32,pub handle:usize}
@@ -114,7 +130,6 @@ pub(crate) fn launch(stage:&std::path::Path,token:String)->Result<PreparedHelper
 // anything. The production entrypoint is deliberately not enabled yet.
 #[cfg(windows)]
 pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate::app_update_process::OriginalProcess,crate::app_update_handoff::PortableTransaction),String>{
- use std::os::windows::io::{OwnedHandle,FromRawHandle};
  let request:Request=read_frame(&mut input)?;
  request.validate()?;
  let executable=std::env::current_exe().map_err(|e|e.to_string())?;
@@ -123,8 +138,7 @@ pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate:
  let handoff=crate::app_update_handoff::ValidatedHandoff::open(stage,&request.token)?;
  // This numeric value is valid only in this process's handle table.
  // The private parent pipe is the intended source of the duplicated handle.
- let handle=unsafe{OwnedHandle::from_raw_handle(request.handle as *mut std::ffi::c_void)};
- let original=crate::app_update_process::OriginalProcess::new(handle,request.parent_pid)?;
+ let original=crate::app_update_process::adopt_process_handle(request.handle,request.parent_pid)?;
  if crate::app_update_replace::identity(&executable)?!=crate::app_update_replace::identity(&original.image_path()?)?{return Err("Helper image differs from original".into())}
  let transaction=crate::app_update_handoff::PortableTransaction::prepare_for_process(handoff,&original)?;
  let helper_pid=std::process::id();
@@ -133,6 +147,17 @@ pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate:
  if !commit.matches(&request,helper_pid){return Err("Publication not authorized".into())}
  write_frame(&mut output,&Ready{schema:1,token:request.token,helper_pid})?;
  Ok((original,transaction))
+}
+// Internal helper lifecycle. Deliberately not dispatched from main until
+// the parent stage lifetime and native/UI readiness integration are ready.
+#[cfg(windows)]
+pub(crate) fn run_authorized()->Result<(),String>{
+ if crate::app_update::distribution()!=crate::app_update::Distribution::Portable||!crate::app_update_process::private_pipes(){return Err("Private portable helper launch required".into())}
+ // Hold the gate through publication, restart, and rollback.
+ let _gate=crate::app_update_process::InstanceLease::update_gate()?;
+ let (original,transaction)=receive(std::io::stdin().lock(),std::io::stdout().lock())?;
+ transaction.wait_and_publish(&original,std::time::Duration::from_secs(60))?;
+ transaction.restart_and_supervise()
 }
 #[cfg(test)]
 mod tests{
