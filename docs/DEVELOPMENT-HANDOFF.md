@@ -1,5 +1,23 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 destination reservation and commit acknowledgement (2026-12-12)
+Native launch CI 49067456927 passed; authorization 49067543265 pending at inspection. Added persistent exclusive create-new destination reservation, token readback on transaction checks, held file; second matching commit acknowledgement over retained pipes, bounded parent wait and exact-child cleanup on failure. No automatic marker reclamation, no app-wide single-instance exclusion, no production activation. Failed prepare may leave marker requiring review. Next native readiness/restart and parent activation, packaging/signing integration. Native CI pending. No release/build.
+
+## RC1 — Phase 2 explicit publication authorization (2026-12-12)
+Helper launch CI 49067456927 in progress at inspection. Private handshake now retains parent stdin after ready; PreparedHelper requires separate authorize call, Commit frame binds token and both PIDs, receiver rejects EOF/malformed/negative commit before returning transaction. Tests cover wrong PID, negative authorization and EOF. No CLI activation or IPC; commit acknowledgement, bounded receiver wait, abandoned stage cleanup, exclusive destination ownership, native shutdown and restart remain pending. No release/build. Native CI pending.
+
+## RC1 — Phase 2 helper launch and receiver implementation (2026-12-12)
+Native CI 49066575671 and 49066704443 passed. Added internal Windows helper launch and receive: verified copy of running image in owned stage, fixed argument, piped stdin/stdout, terminate/reap exact child on negotiation failure, derive stage from own image, validate signed handoff, compare helper/original identities, prepare transaction before readiness. No CLI entrypoint or IPC activation yet. Private parent-channel authentication before raw handle adoption, explicit publication authorization, interprocess destination lock, stage lifetime and cleanup, restart/health acknowledgement remain necessary. No live execution tested; CI pending. No release/build.
+
+## RC1 — Phase 2 private helper handshake transport (2026-12-12)
+Native CI 49066482329 passed; handle-transfer CI 49066575671 pending at inspection. Added app_update_helper.rs bounded framed request/ready protocol and Windows parent-side negotiation through child stdin/stdout with restricted handle transfer and 30-second readiness timeout. Tests for malformed/truncated frames and mismatched response. Actual helper spawn, receiver, error cleanup and readiness-to-exit wiring not implemented; no production execution. Native CI pending. No release/build.
+
+## RC1 — Phase 2 restricted handle transfer and process-bound destination (2026-12-12)
+Native transaction CI 49066369196 passed. Process wait CI 49066482329 in progress at inspection. Added DuplicateHandle current process -> exact spawned Child, least access SYNCHRONIZE|QUERY_LIMITED_INFORMATION, non-inheritable; QueryFullProcessImageNameW derives actual original executable path. Coordinator prepare_for_process and wait_and_publish, raw publication private. No helper launch/entrypoint or transport of remote handle value yet; interprocess exclusion and readiness handshake still pending. Windows API integration not physically validated. Native CI pending. No release/build.
+
+## RC1 — Phase 2 Windows process wait (2026-12-12)
+Native coordinated transaction CI 49066369196 in progress at inspection. Added app_update_process.rs Windows owned process handle synchronization, GetProcessId consistency check, bounded WaitForSingleObject, no PID reopen/termination. Tests cover bounds and Windows real child exit. Handle duplication/transport, helper entrypoint and publication wiring remain outstanding; no execution IPC. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 coordinated portable transaction (2026-12-12)
 Native CI 49066082153 and 49066220905 passed. Connected ValidatedHandoff to PortableTransaction: held destination, exact original identity, fixed exclusive sibling names, immutable receipt before candidate copy, publication/rollback bound to rechecked signature, payload and receipt. No actual helper launch or IPC. Caller must establish exact process exit and interprocess destination exclusion before invoking mutation methods. Absolute SPARK.exe only for now; renamed portable binaries and FAT/exFAT unsupported. Existing primitive regression coverage retained; positive end-to-end production signature fixture pending. Native CI pending. Next actual process ownership/launch protocol, readiness and signing workflow integration. No release/build.
 

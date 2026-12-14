@@ -75,3 +75,27 @@ The helper-side validation module now defines a bounded, exclusive handoff recor
 ## Coordinated portable transaction
 
 ValidatedHandoff now feeds a single PortableTransaction that checks the original executable identity, reserves fixed sibling names without overwriting existing artifacts, persists the receipt before copying the candidate, and binds publication and rollback to the same verified handoff and held destination directory. Publication and rollback methods are internal and require the future helper to independently establish exact process exit and exclusive destination ownership. The current path is restricted to an absolute SPARK.exe location; renamed portable executables are not yet supported by this coordinator. No helper entry point or execution IPC is enabled. A positive production-signed transaction test remains unavailable until signing workflow validation.
+
+## Windows process-exit synchronization
+
+Added a Windows owned process-handle wrapper with PID consistency checking and bounded WaitForSingleObject. It does not reopen processes by PID or terminate them. The helper must receive a duplicated handle with SYNCHRONIZE and process-query rights from the authenticated parent handoff; that transport and helper entrypoint are not implemented yet. Timeout or wait failure must prevent publication. Windows-only test waits on a real short-lived child process; portable test covers timeout bounds. No execution path enabled.
+
+## Windows handle transfer and process-derived destination
+
+Added a restricted DuplicateHandle operation that transfers the current process handle directly into an already spawned child (SYNCHRONIZE and limited process query only, non-inheritable). The destination executable path can now be derived from QueryFullProcessImageNameW on that exact handle, rather than a caller-supplied path. The portable coordinator exposes a bounded wait-and-publish method; raw publication is private. The transport for the remote handle value, helper spawn/entrypoint, authenticated readiness handshake, and interprocess exclusion still need implementation. Windows validation pending. No updater execution enabled.
+
+## Private helper handshake transport
+
+Added bounded length-prefixed JSON request/ready frames and Windows parent-side negotiation over a spawned child's piped stdin/stdout. The parent transfers its restricted process handle to the exact child and sends the token and PID, then requires a matching readiness response from the still-running child within 30 seconds. Failure must keep the parent alive and terminate/reap the helper; that cleanup and the actual spawn/receiver entrypoint are not wired yet. No execution IPC enabled. Tests cover framing, truncation, bounds and mismatched PID.
+
+## Helper launch and receiver implementation
+
+Added internal Windows launch/receive functions. Launch copies the running SPARK executable into the owned stage with exact byte verification and starts that copy with piped stdio and a fixed helper-mode argument. Negotiation failures terminate/reap only the spawned child, keeping the parent alive. Receiver derives the stage from its own executable location, validates the signed handoff, adopts the transferred process handle, compares its image with the original, and prepares the transaction before acknowledging readiness. The production CLI entrypoint is deliberately not wired: raw handle transport must be treated as trusted only after private parent-channel validation, and destination interprocess exclusion, explicit publication authorization, stage lifetime, cleanup, restart and health acknowledgement remain required. No live update is enabled.
+
+## Explicit publication authorization
+
+The private helper protocol now keeps the parent input pipe open after readiness. Launch returns a PreparedHelper, which must receive explicit authorization from the native parent before sending a separate Commit frame bound to both PIDs and the token. Receiver does not return a prepared transaction for publication unless the Commit frame validates; EOF or invalid authorization prevents publication. Production entry point remains disabled. Abandoned prepared-stage cleanup, interprocess destination ownership, bounded receiver wait and commit acknowledgement, parent shutdown wiring and restart are still required.
+
+## Destination reservation and commit acknowledgement
+
+Portable preparation exclusively creates a persistent destination reservation marker before staging sibling files, holds the file and checks its token before mutation. Existing reservations block another helper; automatic reclamation is not enabled. The parent retains both pipes and requires a matching second acknowledgement after commit within 30 seconds, otherwise attempts to terminate/reap the helper. This is cooperative exclusion between updater helpers, not an application-wide single-instance lock or protection from arbitrary same-user filesystem changes. Failed preparation can leave a marker requiring review. Production activation remains disabled pending lifecycle and cleanup integration.
