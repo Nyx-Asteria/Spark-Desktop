@@ -1002,15 +1002,79 @@
           },
           "minProperties": 1,
           "additionalProperties": false
+        },
+        "operation": {
+          "enum": [
+            "extract",
+            "copy"
+          ]
+        },
+        "archiveFormat": {
+          "enum": [
+            "zip",
+            "7z"
+          ]
+        },
+        "copyTo": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/path"
+            },
+            {
+              "minLength": 1
+            }
+          ]
         }
       },
       "required": [
         "id",
         "name",
-        "assetPattern",
-        "extraction"
+        "assetPattern"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "copy"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "required": [
+              "copyTo"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "extraction"
+                  ]
+                },
+                {
+                  "required": [
+                    "archiveFormat"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "extraction"
+            ],
+            "not": {
+              "required": [
+                "copyTo"
+              ]
+            }
+          }
+        }
+      ]
     },
     "distribution": {
       "type": "object",
@@ -1143,6 +1207,17 @@
           },
           "minItems": 1,
           "maxItems": 256
+        },
+        "companionAssets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$"
+          },
+          "maxItems": 256,
+          "uniqueItems": true
         }
       },
       "required": [

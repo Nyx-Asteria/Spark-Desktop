@@ -194,10 +194,23 @@ pub(crate) fn validate(raw: &Value) -> Result<()> {
             unique(&mut seen,required(i,"id")?)?;
             text(required(i,"name")?,"installer name",4096)?;
             pattern(required(i,"assetPattern")?)?;
-            let rules=list(required(i,"extraction")?,"extraction")?;
-            if rules.is_empty(){return Err(bad("empty extraction"));}
-            let mut destinations=HashSet::new();
-            for rule in rules {let r=object(rule,"extraction rule")?;safe_path(required(r,"from")?)?;let to=required(r,"to")?;safe_path(to)?;if !destinations.insert(to.as_str().unwrap_or("").to_ascii_lowercase()){return Err(bad("duplicate extraction destination"));}}
+            let mode=i.get("operation").map(|v|text(v,"installer operation",32)).transpose()?.unwrap_or("extract");
+            match mode {
+                "extract" => {
+                    if i.contains_key("copyTo"){return Err(bad("copy destination on extraction installer"));}
+                    if let Some(v)=i.get("archiveFormat"){choice(v,"installer archive format",&["zip","7z"])?;}
+                    let rules=list(required(i,"extraction")?,"extraction")?;
+                    if rules.is_empty(){return Err(bad("empty extraction"));}
+                    let mut destinations=HashSet::new();
+                    for rule in rules {let r=object(rule,"extraction rule")?;safe_path(required(r,"from")?)?;let to=required(r,"to")?;safe_path(to)?;if !destinations.insert(to.as_str().unwrap_or("").to_ascii_lowercase()){return Err(bad("duplicate extraction destination"));}}
+                }
+                "copy" => {
+                    if i.contains_key("extraction")||i.contains_key("archiveFormat"){return Err(bad("extraction fields on copy installer"));}
+                    safe_path(required(i,"copyTo")?)?;
+                    text(required(i,"copyTo")?,"copy destination",512)?;
+                }
+                _ => return Err(bad("installer operation")),
+            }
             if let Some(v)=i.get("mediaLayout"){
                 let media=object(v,"installer media layout")?;
                 if media.keys().any(|k|!["filesystem","partitionTable"].contains(&k.as_str())){return Err(bad("installer media layout field"));}
@@ -212,7 +225,7 @@ pub(crate) fn validate(raw: &Value) -> Result<()> {
         }
     }
     if let Some(v)=m.get("frameworkUpdates"){
-        for entry in list(v,"framework updates")? {let u=object(entry,"framework update")?;if Some(id(required(u,"package")?)?)!=framework_package{return Err(bad("framework update package"));}pattern(required(u,"assetPattern")?)?;if let Some(v)=u.get("releaseTags"){if list(v,"release tags")?.is_empty(){return Err(bad("empty release tags"));}strings(v,"release tags",256)?;}}
+        for entry in list(v,"framework updates")? {let u=object(entry,"framework update")?;if Some(id(required(u,"package")?)?)!=framework_package{return Err(bad("framework update package"));}pattern(required(u,"assetPattern")?)?;if let Some(v)=u.get("companionAssets"){let mut seen=HashSet::new();for entry in list(v,"companion assets")?{let name=text(entry,"companion asset",256)?;safe_path(entry)?;if name.contains('/')||!seen.insert(name.to_ascii_lowercase()){return Err(bad("companion asset filename"));}}}if let Some(v)=u.get("releaseTags"){if list(v,"release tags")?.is_empty(){return Err(bad("empty release tags"));}strings(v,"release tags",256)?;}}
     }
     if let Some(v)=m.get("artifactChecksums"){
         let mut seen=HashSet::new();
@@ -256,6 +269,15 @@ mod tests {
         m["installers"][0]["mediaLayout"]["partitionTable"]=json!("gpt");assert!(validate(&m).is_err());
         m["installers"][0]["mediaLayout"]["partitionTable"]=json!("mbr");
         m["installers"][0]["mediaLayout"]["filesystem"]=json!("unknown");assert!(validate(&m).is_err());
+    }
+    #[test] fn validates_copy_and_archive_installers(){
+        let mut m=json!({"packages":[{"id":"a","name":"A"}],"framework":{"id":"a","package":"a"},"installers":[{"id":"usb","name":"USB","assetPattern":"a.7z","archiveFormat":"7z","extraction":[{"from":"","to":""}]},{"id":"dsp","name":"DSP","assetPattern":"ota.tar","operation":"copy","copyTo":"ota.tar"}],"frameworkUpdates":[{"assetPattern":"a-*.zip","package":"a","companionAssets":["descriptor.data"]}]});
+        validate(&m).unwrap();
+        m["installers"][1]["copyTo"]=json!("../ota.tar");assert!(validate(&m).is_err());
+        m["installers"][1]["copyTo"]=json!("ota.tar");
+        m["installers"][1]["extraction"]=json!([{"from":"","to":""}]);assert!(validate(&m).is_err());
+        m["installers"][1].as_object_mut().unwrap().remove("extraction");
+        m["frameworkUpdates"][0]["companionAssets"]=json!(["dir/descriptor.data"]);assert!(validate(&m).is_err());
     }
     #[test] fn rejects_bad_checksum_and_identity_override(){
         let mut m=json!({"packages":[{"id":"a","name":"A"}],"artifactChecksums":[{"tag":"v1","asset":"a.zip","sha256":"invalid"}]});
