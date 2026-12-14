@@ -142,6 +142,69 @@ fn tree_snapshot(root:&Path)->Result<(Vec<UsbTreeEntry>,bool,String),String>{
  let fingerprint=format!("{:x}",Sha256::digest(serde_json::to_vec(&(&entries,limited)).map_err(|e|e.to_string())?));
  Ok((entries,limited,fingerprint))
 }
+const MAX_LOG_BYTES:u64=16*1024*1024;
+fn log_path(root:&Path,relative:&str)->Result<PathBuf,String>{
+ if relative.is_empty()||relative.len()>4096||relative.contains('\\')||relative.chars().any(char::is_control){return Err("Invalid USB log path".into())}
+ let parts:Vec<_>=relative.split('/').collect();
+ if parts.iter().any(|p|p.is_empty()||*p=="."||*p==".."||p.contains(':')){return Err("Invalid USB log path".into())}
+ let name=parts.last().unwrap().to_ascii_lowercase();
+ if !(name.ends_with(".log")||name.ends_with(".txt")||name.ends_with(".json")||name.ends_with("_short")||name.ends_with("_long")){return Err("Unsupported text log type".into())}
+ let mut path=root.to_path_buf();
+ for (i,part) in parts.iter().enumerate(){
+  path.push(part);let meta=fs::symlink_metadata(&path).map_err(|e|e.to_string())?;
+  if meta.file_type().is_symlink(){return Err("USB log links are not supported".into())}
+  #[cfg(target_os="windows")] {use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return Err("USB reparse points are not supported".into())}}
+  if i+1<parts.len(){if !meta.is_dir(){return Err("Invalid log directory".into())}}else if !meta.is_file(){return Err("Not a regular log file".into())}
+ }
+ if !path.canonicalize().map_err(|e|e.to_string())?.starts_with(root.canonicalize().map_err(|e|e.to_string())?){return Err("Log outside USB root".into())}
+ Ok(path)
+}
+fn read_log_bytes(id:&str,root:&str,relative:&str)->Result<Vec<u8>,String>{
+ let v=select_volume(id,root)?;let guard=crate::destination::HeldDirectory::open(Path::new(&v.root))?;
+ let path=log_path(guard.path(),relative)?;
+ let mut bytes=Vec::new();fs::File::open(&path).map_err(|e|e.to_string())?.take(MAX_LOG_BYTES+1).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
+ if bytes.len() as u64>MAX_LOG_BYTES{return Err("Log exceeds 16 MiB viewing/export limit".into())}
+ guard.check()?;if !same_volume(&v,&select_volume(id,root)?){return Err("USB changed during log read".into())}Ok(bytes)
+}
+#[tauri::command]
+pub async fn read_usb_log(id:String,root:String,relative:String)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||read_log_bytes(&id,&root,&relative).map(|b|String::from_utf8_lossy(&b).into_owned())).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+pub async fn export_usb_log(id:String,root:String,relative:String)->Result<bool,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let bytes=read_log_bytes(&id,&root,&relative)?;
+  let name=relative.rsplit('/').next().ok_or("Missing log filename")?;
+  let Some(path)=rfd::FileDialog::new().set_file_name(name).save_file()else{return Ok(false)};
+  // Export only to a user-selected new file outside the source USB.
+  let parent=path.parent().ok_or("Missing export directory")?.canonicalize().map_err(|e|e.to_string())?;
+  if parent.starts_with(Path::new(&root).canonicalize().map_err(|e|e.to_string())?){return Err("Select an export location outside the source USB".into())}
+  use std::io::Write;let mut file=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
+  file.write_all(&bytes).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;Ok(true)
+ }).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+pub async fn open_usb_folder(id:String,root:String,relative:String)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let volume=select_volume(&id,&root)?;
+  let base=crate::destination::HeldDirectory::open(Path::new(&volume.root))?;
+  let mut path=base.path().to_path_buf();
+  if !relative.is_empty(){
+   if relative.len()>4096||relative.contains('\\')||relative.chars().any(char::is_control){return Err("Invalid USB folder".into())}
+   for part in relative.split('/'){
+    if part.is_empty()||part=="."||part==".."||part.contains(':'){return Err("Invalid USB folder".into())}
+    path.push(part);
+    let held=crate::destination::HeldDirectory::open(&path)?;
+    if !base.same_volume(&held){return Err("Folder crosses USB volume boundary".into())}
+   }
+  }
+  let held=crate::destination::HeldDirectory::open(&path)?;base.check()?;held.check()?;
+  if !base.same_volume(&held)||!same_volume(&volume,&select_volume(&id,&root)?){return Err("USB changed before opening folder".into())}
+  #[cfg(windows)]{Command::new("explorer.exe").arg(held.path()).spawn().map_err(|e|e.to_string())?;Ok(())}
+  #[cfg(target_os="linux")]{Command::new("xdg-open").arg(held.path()).spawn().map_err(|e|e.to_string())?;Ok(())}
+  #[cfg(not(any(windows,target_os="linux")))]{Err("Unsupported platform".into())}
+ }).await.map_err(|e|e.to_string())?
+}
 #[tauri::command]
 pub async fn inspect_usb_tree(id:String,root:String)->Result<UsbTree,String>{
  tauri::async_runtime::spawn_blocking(move||{
@@ -172,6 +235,12 @@ pub async fn inspect_usb_volume(id:String,root:String)->Result<Inventory,String>
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn usb_log_paths_are_bounded_and_relative(){
+  let d=tempfile::tempdir().unwrap();let p=d.path().join("NCPU_logs");fs::create_dir(&p).unwrap();fs::write(p.join("NCPU_Session_1_Short"),b"test").unwrap();
+  assert!(log_path(d.path(),"NCPU_logs/NCPU_Session_1_Short").is_ok());
+  for bad in ["../outside.txt","/outside.txt","C:/outside.txt","NCPU_logs/../outside.txt","NCPU_logs//a.txt","NCPU_logs/a.zip"]{assert!(log_path(d.path(),bad).is_err());}
+ }
+ #[test]fn bounded_test_delay(){assert_eq!(test_delay_ms(None),0);assert_eq!(test_delay_ms(Some("invalid")),0);assert_eq!(test_delay_ms(Some("3000")),3000);assert_eq!(test_delay_ms(Some("999999")),10000);}
  #[test]fn volume_identity(){let a=Volume{id:"a".into(),root:"/mnt/usb".into(),label:"USB".into(),filesystem:"exFAT".into(),capacity:100,free:50};let mut b=a.clone();b.free=20;assert!(same_volume(&a,&b));b.id="b".into();assert!(!same_volume(&a,&b));}
  #[test]fn snapshot_detects_change(){let d=tempfile::tempdir().unwrap();let p=d.path().join("HMGAPI/updates");fs::create_dir_all(&p).unwrap();let (a,w)=scan(d.path()).unwrap();let m=usb_inventory::read(d.path());let old=destination_snapshot(&a,&w,&m).unwrap();fs::write(p.join("unrelated.txt"),b"x").unwrap();let (b,w)=scan(d.path()).unwrap();assert_ne!(old,destination_snapshot(&b,&w,&m).unwrap());}
  #[test]fn tree_detects_external_changes(){let d=tempfile::tempdir().unwrap();let (_,_,a)=tree_snapshot(d.path()).unwrap();fs::create_dir(d.path().join("NCPU_logs")).unwrap();fs::write(d.path().join("NCPU_logs/session.txt"),b"log").unwrap();let (rows,limited,b)=tree_snapshot(d.path()).unwrap();assert!(!limited);assert_ne!(a,b);assert!(rows.iter().any(|r|r.path=="NCPU_logs/session.txt"&&!r.directory&&r.bytes==3));}
@@ -336,7 +405,11 @@ pub(crate) fn execute_fresh(
   let updates=destination.updates().ok_or("Missing updates directory")?;
   let mut guard=||{local_guard.check()?;stage.check(&destination)?;stage.review_entries(stored)};
   let result=install_transaction::execute_held(local,&stored.id,destination.root(),stage.held(),updates,&mut guard,&usb_inventory::validate_transaction_inventory,&mut |i|stored.read_package(i),canceled,progress)?;
-  if result==install_transaction::Outcome::Complete{crate::recovery_store::mark_complete(local,&stored.id)?;}
+  if result==install_transaction::Outcome::Complete{
+   crate::recovery_store::mark_complete(local,&stored.id)?;
+   if let Err(e)=stage.compact_completed(&destination,stored){eprintln!("[Warning] Completed USB stage retained: {e}");}
+   if let Err(e)=crate::recovery_store::reclaim_completed(local){eprintln!("[Warning] Completed local payload retained: {e}");}
+  }
   Ok(result)
  })
 }
@@ -448,6 +521,23 @@ pub fn pause_usb_install(session:tauri::State<'_,std::sync::Arc<InstallSession>>
  s.cancel.as_ref().ok_or("No active cancellation handle")?.store(true,std::sync::atomic::Ordering::Release);
  s.status.cancel_requested=true;Ok(())
 }
+// Explicit development-only interruption fixture; normal execution has no delay.
+fn test_delay_ms(value:Option<&str>)->u64{
+ value.and_then(|v|v.parse::<u64>().ok()).unwrap_or(0).min(10000)
+}
+fn interruption_test_delay_after_status(session:&InstallSession,event:crate::install_transaction::Progress,cancel:&std::sync::atomic::AtomicBool,ms:u64){
+ use crate::install_transaction::Progress;
+ use std::sync::atomic::Ordering;
+ let eligible=matches!(&event,Progress::Staging{..}|Progress::Publishing{..});
+ session.update(event);
+ if ms==0||!eligible{return}
+ let until=std::time::Instant::now()+std::time::Duration::from_millis(ms);
+ while !cancel.load(Ordering::Acquire){
+  let remaining=until.saturating_duration_since(std::time::Instant::now());
+  if remaining.is_zero(){break}
+  std::thread::sleep(remaining.min(std::time::Duration::from_millis(50)));
+ }
+}
 #[tauri::command]
 pub async fn execute_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::recovery_store::AppRecovery>>,session:tauri::State<'_,std::sync::Arc<InstallSession>>,id:String,root:String,recovery_id:String,confirmed:bool)->Result<String,String>{
  if !usb_execution_enabled(){return Err("Experimental USB writing is disabled".into())}
@@ -455,9 +545,11 @@ pub async fn execute_usb_install(recovery:tauri::State<'_,std::sync::Arc<crate::
  let recovery=recovery.inner().clone();let session=session.inner().clone();
  let (cancel,resume)=session.start(&id,&root,&recovery_id)?;
  let worker=session.clone();
+ let delay=test_delay_ms(std::env::var("SPARK_TEST_TRANSFER_DELAY_MS").ok().as_deref());
  let result=tauri::async_runtime::spawn_blocking(move||{
-  if resume{execute_resume(&recovery,&id,&root,&recovery_id,&cancel,&mut |p|worker.update(p))}
-  else{execute_fresh(&recovery,&id,&root,&recovery_id,&cancel,&mut |p|worker.update(p))}
+  let mut progress=|p|{interruption_test_delay_after_status(&worker,p,&cancel,delay);};
+  if resume{execute_resume(&recovery,&id,&root,&recovery_id,&cancel,&mut progress)}
+  else{execute_fresh(&recovery,&id,&root,&recovery_id,&cancel,&mut progress)}
  }).await;
  match result{
   Ok(Ok(crate::install_transaction::Outcome::Complete))=>{session.finish("Verified complete");Ok("complete".into())},
@@ -565,7 +657,11 @@ fn execute_resume(recovery:&crate::recovery_store::AppRecovery,id:&str,root:&str
   let updates=d.updates().ok_or("Recovery updates directory missing")?;
   let mut guard=||{stage.check(&d)?;stage.review_entries(stored)};
   let result=install_transaction::execute_held(local,&stored.id,d.root(),stage.held(),updates,&mut guard,&usb_inventory::validate_transaction_inventory,&mut |i|stored.read_package(i),canceled,progress)?;
-  if result==install_transaction::Outcome::Complete{crate::recovery_store::mark_complete(local,&stored.id)?;}
+  if result==install_transaction::Outcome::Complete{
+   crate::recovery_store::mark_complete(local,&stored.id)?;
+   if let Err(e)=stage.compact_completed(&d,stored){eprintln!("[Warning] Completed USB stage retained: {e}");}
+   if let Err(e)=crate::recovery_store::reclaim_completed(local){eprintln!("[Warning] Completed local payload retained: {e}");}
+  }
   Ok(result)
  })
 }
