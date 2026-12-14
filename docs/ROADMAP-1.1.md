@@ -26,6 +26,7 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [ ] Physical USB acceptance at RC A; verify migrated legacy rules during Phase 3.
 
 ## Phase 3 — Community manifests
+- [ ] Populate categories and tags for all reviewed manifests as future discovery metadata. In 1.1, expose only framework selection (HMG-API, NEMESIS or both) using structured framework identity/compatibility; no general category or tag browsing/filtering.
 - [ ] Update community manifests to agreed v2 schema; split into one authoritative manifest per community-maintained repository, alongside its artwork.
 - [ ] Support relative manifest references and bounded directory inclusion from the catalog repository at the same ref. Maintain a generated flattened legacy catalog at the existing URL for 1.0 clients; avoid duplicate hand-maintained metadata.
 - [ ] Match imported repository URLs to existing community manifests automatically, rather than generate generic metadata; preserve existing user source configuration.
@@ -58,7 +59,7 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - RC milestone C: first-launch/upgrade testing and chat handoff.
 
 ## Phase 7 — Remaining manifest integration and release
-- [ ] Integrate approved fields naturally during earlier phases; finish anything outstanding here (e.g. categories if approved).
+- [ ] Integrate approved fields naturally during earlier phases; finish outstanding approved 1.1 integration; general category/tag filtering is deferred beyond 1.1.
 - [ ] Full regression, upgrade, platform and manifest testing; update docs and release preparation.
 - RC milestone D: final RC cycle, then stable 1.1.0 after successful testing.
 
