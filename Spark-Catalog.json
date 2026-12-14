@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "manifestVersion": 2,
+  "kind": "spark-repositories",
+  "manifestIncludes": [
+    {
+      "directory": "Repositories",
+      "pattern": "*/*/Spark-Manifest.json"
+    }
+  ]
+}
