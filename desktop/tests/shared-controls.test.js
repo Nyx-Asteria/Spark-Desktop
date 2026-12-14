@@ -41,3 +41,13 @@ assert.match(app,/packageActionIcon\("trash","Remove repository "\+s\.key\)/);
 assert.match(app,/packageActionIcon\("trash","Remove package from manifest"\)/);
 assert.match(app,/packageActionIcon\("trash","Remove package from selection"\)/);
 assert.doesNotMatch(app,/confirmAction\("(Delete collection|Remove repository)"/);
+
+// RC1 detail, repository and contents refinements.
+assert.match(app,/collect=el\("button","\+"\)/);
+assert.match(app,/collect\.setAttribute\("aria-label","Add to collection"\)/);
+assert.match(app,/collect\.title=collectionReason\|\|"Add to collection"/);
+assert.match(css,/\.store-action-pair\{[^}]*grid-template-columns:minmax\(0,1fr\) 38px/);
+assert.match(css,/\.source-card:is\(:hover,:focus-within\)\{background:var\(--selected\);border-color:var\(--accent\)/);
+assert.match(app,/isLog\)\{name\.type="button";[^}]*name\.onclick=\(\)=>openUSBLog\(v,e\)/);
+assert.doesNotMatch(app,/el\("button","Open log"\)/);
+assert.match(app,/No matching imports\. Use Add to import missing repositories\./);
