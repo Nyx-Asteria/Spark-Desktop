@@ -10,7 +10,7 @@ function render(){
   for(const id of ["theme","view","hub-view","hub-sort","release"]) $(id).disabled=busy||!ready;
 }
 const main=document.querySelector("main"), pageStack=[], pageScroll=new Map();
-let activePage="hub";
+let activePage="hub",mainReturn=null,usbTab="packages",usbFolder="";
 function basePage(){return $(activePage);}
 function visiblePage(){return pageStack.at(-1)?.node||basePage();}
 function updatePageChrome(){
@@ -26,6 +26,8 @@ function animatePage(node,back=false){
 }
 $("window-back").onclick=()=>{const top=pageStack.at(-1);if(top)popPage(top.node);};
 function navigate(page){
+  if(page==="usb"){enterUSB();return;}
+  if(activePage==="usb"){leaveUSB(page);return;}
   if(!document.querySelector('nav button[data-page="'+page+'"]'))return;
   if(!pageStack.length)pageScroll.set(activePage,main.scrollTop);
   while(pageStack.length)pageStack.pop().node.remove();
@@ -34,7 +36,7 @@ function navigate(page){
   for(const s of main.children)s.hidden=s.id!==page;
   main.scrollTop=pageScroll.get(page)||0;
   updatePageChrome();animatePage(basePage());
-  if(page==="usb"&&!usbBusy&&!selectionBusy)refreshUSB();
+  if(page==="usb"&&!usbDiscovered&&!usbBusy&&!selectionBusy)refreshUSB();
 }
 function pushPage(node){
   const origin=visiblePage();
@@ -64,7 +66,27 @@ async function change(key,value){
   catch(e){$("status").textContent="Settings not saved: "+String(e);}
   finally{busy=false;render();}
 }
-document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+document.querySelectorAll("#main-nav button").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+function enterUSB(){
+ if(activePage==="usb")return;
+ mainReturn={page:activePage,node:visiblePage(),scroll:main.scrollTop};
+ mainReturn.node.hidden=true;activePage="usb";$("usb").hidden=false;main.scrollTop=0;
+ $("navigation-shell").classList.add("usb-open");$("main-nav").inert=true;$("usb-nav").inert=false;
+ $("window-back").hidden=true;$("window-page-title").hidden=true;
+ selectUSBTab("packages");animateUSBPage(false);
+ if(!usbDiscovered&&!usbBusy&&!selectionBusy)refreshUSB();
+}
+function leaveUSB(target){
+ if(activePage!=="usb")return;
+ $("usb").hidden=true;$("navigation-shell").classList.remove("usb-open");$("main-nav").inert=false;$("usb-nav").inert=true;
+ const old=mainReturn;mainReturn=null;activePage=old?.page||"hub";if(old){old.node.hidden=false;main.scrollTop=old.scroll;}else $(activePage).hidden=false;
+ updatePageChrome();animateUSBPage(true);
+ if(target&&target!==activePage)navigate(target);
+}
+function animateUSBPage(back){if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)visiblePage().animate?.([{transform:"translateX("+(back?-16:16)+"px)"},{transform:"translateX(0)"}],{duration:500,easing:"cubic-bezier(.22,1,.36,1)"});}
+function selectUSBTab(tab){usbTab=tab;for(const b of $("usb-nav").querySelectorAll("[data-usb-tab]")){if(b.dataset.usbTab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}for(const t of ["packages","logs","contents"])$("usb-"+t+"-pane").hidden=t!==tab;$("usb-title").textContent={packages:"Packages",logs:"Logs",contents:"Contents"}[tab];renderUSBExtras();main.scrollTop=0;}
+$("usb-back").onclick=()=>leaveUSB();
+for(const b of $("usb-nav").querySelectorAll("[data-usb-tab]"))b.onclick=()=>selectUSBTab(b.dataset.usbTab);
 $("open-repos").addEventListener("click",()=>navigate("repos"));
 function hubTab(collections){$("packages").setAttribute("aria-pressed",String(!collections));$("collections").setAttribute("aria-pressed",String(collections));$("package-empty").hidden=collections;$("collection-empty").hidden=!collections; drawCatalog();}
 $("packages").addEventListener("click",()=>hubTab(false));
@@ -85,6 +107,14 @@ let activeArtwork=0;const artworkQueue=[];
 function queueArtwork(task){return new Promise((resolve,reject)=>{artworkQueue.push({task,resolve,reject});pumpArtwork();});}
 function pumpArtwork(){while(activeArtwork<3&&artworkQueue.length){const {task,resolve,reject}=artworkQueue.shift();activeArtwork++;Promise.resolve().then(task).then(resolve,reject).finally(()=>{activeArtwork--;pumpArtwork();});}}
 const refreshArtwork=new Set(),artworkRevalidations=new Map();
+const artworkWarmed=new Set();
+function warmArtwork(){
+ for(const s of sources)for(const p of s.packages)for(const kind of ["icon","tile"]){
+  const path=p[kind]?.trim();if(!path)continue;
+  const k=[s.key,p.id,kind,path].join("\n");if(artworkWarmed.has(k))continue;artworkWarmed.add(k);
+  fetchArtwork(s.key,path,p.id,kind).then(result=>{if(result.warning)artworkErrors.set(k,result.warning);else artworkErrors.delete(k);updateArtworkIndicators(s.key);}).catch(e=>{artworkErrors.set(k,String(e));updateArtworkIndicators(s.key);});
+ }
+}
 function fetchArtwork(repository,path,packageId,kind){
  const k=[repository,packageId,kind,path].join("\n");
  if(!artworkRequests.has(k)){
@@ -139,7 +169,7 @@ function updateSelectionToolbar(){
  $("selection-toolbar").hidden=collections||!selected.size;
  $("selection-count").textContent=selected.size+" selected";
  $("selection-clear").disabled=selectionBusy;
- $("selection-review").disabled=selectionBusy||sourceBusy||selected.size>256;
+ setInstallAvailability($("selection-review"),selectionBusy||sourceBusy||selected.size>256);
  $("selection-review").textContent="Install "+selected.size+" selected";
 }
 $("selection-clear").onclick=()=>{selected.clear();selectedReleases.clear();drawCatalog();};
@@ -158,6 +188,7 @@ function drawCatalog(){
  $("package-empty").hidden=collection||packages.length>0;
  $("package-empty").querySelector("h2").textContent=sources.length?"No packages from enabled sources":"No repositories added";
  $("package-empty").querySelector("p").textContent=sources.length?"Enable or refresh a repository to discover its packages.":"Add a source to discover packages. SPARK starts with no configured sources.";
+ warmArtwork();
  if(collection)return;
  for(const {s,p} of packages){
   const k=s.key+"/"+p.id,card=el("article"),title=el("button",p.name),check=el("input");
@@ -167,7 +198,7 @@ function drawCatalog(){
   check.onchange=()=>{if(check.checked)selected.add(k);else {selected.delete(k);selectedReleases.delete(k);}card.classList.toggle("is-selected",check.checked);updateSelectionToolbar();$("source-summary").textContent=sources.filter(s=>s.enabled).length+" enabled / "+sources.length+" sources · "+packages.length+" packages"+(selected.size?" · "+selected.size+" selected":"");};
   card.onclick=()=>openPackageDetails(s,p);
   title.type="button";title.className="package-title";title.setAttribute("aria-label","Open "+p.name+" details");
-  const visuals=el("div");visuals.className="package-art";visuals.append(artwork(p,mode==="list"?"tile":mode==="previews"?"preview":"icon",s.key));
+  const visuals=el("div");visuals.className="package-art";visuals.append(artwork(p,mode==="list"?"tile":"icon",s.key));
   const info=el("div");info.className="package-info";info.append(title);
   if(mode==="list"){const description=el("p",p.description||"No description supplied.");description.className="package-description";info.append(description);}
   if(mode!=="icons"){
@@ -218,11 +249,12 @@ function drawSources(){
   const exportBtn=el("button","Export manifest");exportBtn.disabled=sourceBusy;exportBtn.onclick=()=>openBuilder(s.key);buttons.append(exportBtn);const inspectBtn=el("button","Inspect local ZIP");inspectBtn.disabled=sourceBusy;inspectBtn.onclick=inspectArchive;buttons.append(inspectBtn);
   const artDetails=el("div");artDetails.className="artwork-failure-details";const folder=el("button","Open repository folder");folder.disabled=sourceBusy;folder.onclick=async()=>{try{await invoke("sync_repository_manifest",{repository:s.key});await invoke("open_repository_folder",{repository:s.key});}catch(e){$("source-status").textContent=String(e);}};buttons.append(folder);body.append(artDetails,buttons);row.append(body);setExpanded(expandedSources.has(s.key));root.append(row);updateArtworkIndicators(s.key);
  }
+ queueMicrotask(()=>{const v=selectedUSB(),cached=v&&usbCache.get(usbKey(v));if(cached?.inventory)renderUSBInventory(cached.inventory);});
  $("add-source").disabled=sourceBusy||!sourceReady;$("paste-source").disabled=sourceBusy||!sourceReady;$("refresh-all").disabled=sourceBusy||!sourceReady||!sources.some(s=>s.enabled);drawCatalog();
 }
 async function sourceAction(command,params){
  if(sourceBusy||selectionBusy||!sourceReady)return;sourceBusy=true;const refreshing=["refresh_source","refresh_linked_manifest"].includes(command);if(refreshing){refreshingSource=params.key;sourceProgress(0,0);}drawSources();$("source-status").textContent=refreshing?"Refreshing repository…":"Working…";
- try{sources=await invoke(command,params);if(command==="refresh_source"||command==="refresh_linked_manifest"){artworkRequests.clear();artworkRevalidations.clear();artworkErrors.clear();refreshArtwork.add(params.key);}if(command==="add_source"||command==="refresh_source"||command==="refresh_linked_manifest")await syncLibrary();$("source-status").textContent="Sources updated";if(command==="add_source")$("source-url").value="";}
+ try{sources=await invoke(command,params);if(command==="refresh_source"||command==="refresh_linked_manifest"){artworkRequests.clear();artworkRevalidations.clear();artworkErrors.clear();artworkWarmed.clear();refreshArtwork.add(params.key);}if(command==="add_source"||command==="refresh_source"||command==="refresh_linked_manifest")await syncLibrary();$("source-status").textContent="Sources updated";if(command==="add_source")$("source-url").value="";}
  catch(e){$("source-status").textContent=String(e);}
  finally{clearSourceProgress();sourceBusy=false;drawSources();}
 }
@@ -271,7 +303,7 @@ $("refresh-all").onclick=async()=>{
    catch(e){failures.push(job.name+": "+String(e));}
    sourceProgress(++done,jobs.length);
   }
-  artworkRequests.clear();artworkRevalidations.clear();artworkErrors.clear();for(const job of jobs)refreshArtwork.add(job.key);
+  artworkRequests.clear();artworkRevalidations.clear();artworkErrors.clear();artworkWarmed.clear();for(const job of jobs)refreshArtwork.add(job.key);
   await syncLibrary();
   $("source-status").textContent=failures.length?"Refresh finished · "+failures.length+" need attention: "+failures.join("; "):"Refreshed "+done+" repositories";
  }catch(e){$("source-status").textContent=String(e);}
@@ -323,7 +355,7 @@ async function openBuilder(key){
     }catch(e){msg.textContent=String(e);}
    };
    header.append(el("h3",p.id),remove);
-   panel.append(header,labelField("Package name",p.name,v=>{p.name=v;draw();}),labelField("Short description",p.description,v=>{p.description=v||null;draw();}),labelField("Long description (optional Markdown)",p.longDescription,v=>{p.longDescription=v||null;sync();}),labelField("Preferred artwork (tile or preview)",p.preferredArtwork,v=>{p.preferredArtwork=v||null;sync();}),labelField("Author",p.author,v=>{p.author=v||null;sync();}),labelField("Fork by",p.forkBy,v=>{p.forkBy=v||null;sync();}),labelField("Upstream repository",p.upstreamRepository,v=>{p.upstreamRepository=v||null;sync();}),labelField("Internal package ID",p.internalId,v=>{p.internalId=v||null;sync();}),labelField("Icon URL or path",p.icon,v=>{p.icon=v||null;delayedDraw();}),labelField("Tile URL or path",p.tile,v=>{p.tile=v||null;delayedDraw();}),labelField("Preview URLs or paths (comma separated)",p.previews.join(", "),v=>{p.previews=v.split(",").map(x=>x.trim()).filter(Boolean);delayedDraw();}),previews);
+   panel.append(header,labelField("Package name",p.name,v=>{p.name=v;draw();}),labelField("Short description",p.description,v=>{p.description=v||null;draw();}),labelField("Long description (optional Markdown)",p.longDescription,v=>{p.longDescription=v||null;sync();}),labelField("Preferred artwork (tile or preview)",p.preferredArtwork,v=>{p.preferredArtwork=v||null;sync();}),labelField("Author",p.author,v=>{p.author=v||null;sync();}),labelField("Fork by",p.forkBy,v=>{p.forkBy=v||null;sync();}),labelField("Upstream repository",p.upstreamRepository,v=>{p.upstreamRepository=v||null;sync();}),labelField("Internal package ID",p.internalId,v=>{p.internalId=v||null;sync();}),labelField("Icon URL or path",p.icon,v=>{p.icon=v||null;delayedDraw();}),labelField("Tile URL or path",p.tile,v=>{p.tile=v||null;delayedDraw();}),labelField("Preview URLs or paths (comma separated)",p.previews.join(", "),v=>{p.previews=v.split(",").map(x=>x.trim()).filter(Boolean).slice(0,10);delayedDraw();}),previews);
    fields.append(panel);draw();
   }
  }
@@ -461,12 +493,29 @@ function releaseDate(value){
  return Number.isNaN(date.getTime())?"":date.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"});
 }
 function detailArtwork(p,s){
- const hasPreview=(p.previews||[]).some(x=>x?.trim()),hasTile=!!p.tile?.trim();
- const kind=hasPreview&&!(p.preferredArtwork==="tile"&&hasTile)?"preview":hasTile?"tile":null;
- if(!kind)return null;
- const hero=artwork(p,kind,s.key,kind==="preview"?p.previews.findIndex(x=>x?.trim()):0);
- hero.classList.add("store-hero");
- return hero;
+ const hero=artwork(p,"tile",s.key);hero.classList.add("store-hero");return hero;
+}
+function screenshotCarousel(p,s){
+ const paths=(p.previews||[]).filter(x=>typeof x==="string"&&x.trim()).slice(0,10);
+ if(!paths.length)return null;
+ const section=el("section");section.className="screenshot-section";
+ const viewport=el("div");viewport.className="screenshot-viewport";
+ const track=el("div");track.className="screenshot-track";viewport.append(track);
+ const controls=el("div");controls.className="screenshot-controls";
+ const prev=el("button","‹"),next=el("button","›"),dots=el("div");dots.className="screenshot-dots";
+ prev.type=next.type="button";prev.setAttribute("aria-label","Previous screenshot");next.setAttribute("aria-label","Next screenshot");
+ let active=0;
+ const slides=paths.map((path,i)=>{
+  const slide=el("div");slide.className="screenshot-slide";
+  const img=el("img");img.alt=p.name+" screenshot "+(i+1);img.draggable=false;
+  const status=el("span","Loading screenshot…");slide.append(status);
+  fetchArtwork(s.key,path.trim(),p.id,"preview").then(result=>{img.onload=()=>{slide.replaceChildren(img);};img.onerror=()=>{status.textContent="Screenshot unavailable";};img.src=result.data;}).catch(()=>{status.textContent="Screenshot unavailable";});
+  track.append(slide);return slide;
+ });
+ const buttons=paths.map((_,i)=>{const b=el("button");b.type="button";b.className="screenshot-dot";b.setAttribute("aria-label","Screenshot "+(i+1));b.onclick=()=>show(i);dots.append(b);return b;});
+ function show(i){active=Math.max(0,Math.min(i,paths.length-1));track.style.transform="translateX(-"+active*100+"%)";buttons.forEach((b,j)=>b.setAttribute("aria-current",String(j===active)));slides.forEach((slide,j)=>slide.setAttribute("aria-hidden",String(j!==active)));prev.disabled=active===0;next.disabled=active===paths.length-1;}
+ prev.onclick=()=>show(active-1);next.onclick=()=>show(active+1);prev.hidden=next.hidden=paths.length===1;
+ controls.append(prev,dots,next);section.append(el("h2","Screenshots"),viewport,controls);show(0);return section;
 }
 function relationName(raw){
  const r=relationParts(raw);
@@ -485,12 +534,13 @@ function openPackageDetails(s,p){
  identity.append(icon,names);
  const controls=el("div");controls.className="store-controls";
  const install=el("button","Install"),versions=el("select"),msg=el("p");
- install.className="primary-action";versions.setAttribute("aria-label","Published version");
- controls.append(install,versions);top.append(identity,controls);d.append(top);
+ install.className="primary-action";install.dataset.usbInstall="true";versions.setAttribute("aria-label","Published version");
+ controls.append(installTooltip(install),versions);top.append(identity,controls);d.append(top);
  const description=el("div");description.className="store-description";
  if(p.longDescription?.trim()){const rendered=SparkMarkdown.render(document,p.longDescription);rendered.className="store-long-description";description.append(rendered);}
  else description.append(el("p",p.description||"No description supplied."));
  d.append(description);
+ const screenshots=screenshotCarousel(p,s);if(screenshots)d.append(screenshots);
  const relations=el("div");relations.className="store-relations";
  const changelog=el("details");changelog.className="store-section";
  const credits=el("details");credits.className="store-section";
@@ -514,7 +564,7 @@ function openPackageDetails(s,p){
   const actual=r?inspectedVersion(current,p,r.tag_name):null;
   const version=actual?("v"+actual.replace(/^v/,"")):r?.tag_name;
   install.textContent=r?"Install "+version:"Install";
-  install.disabled=selectionBusy||!packageReleaseHistory(current,p).length;
+  install.dataset.installBlocked=String(!packageReleaseHistory(current,p).length);setInstallAvailability(install,selectionBusy||sourceBusy||install.dataset.installBlocked==="true");
   msg.textContent=!packageReleaseHistory(current,p).length?(current.discovery?.status==="catalog_only"?"Use the publisher’s installation instructions for this framework.":"No installable published package available."):"";
   relations.replaceChildren();
   const candidate=r?SparkSelection.uniqueCandidate(inspectedCandidates(current,p,r.tag_name)):null;
@@ -582,7 +632,7 @@ function chooseInstallVersions(rows){
  });
 }
 async function prepareInstall(items){
- if(selectionBusy||sourceBusy||usbBusy||!items.length||items.length>256)return;
+ if(selectionBusy||sourceBusy||usbBusy||!usbVolumes.length||!items.length||items.length>256)return;
  selectionBusy=true;updateSelectionToolbar();usbControls();
  const report=text=>{$("status").textContent=text;};
  let requests=[];const rows=[],inspected=new Set();
@@ -674,7 +724,7 @@ async function prepareInstall(items){
   await installResult("Installation preparation complete",requests.length+" package"+(requests.length===1?"":"s")+" reviewed for "+(v.label||v.root)+". "+(plan.staged?.length?plan.staged.length+" package ZIPs verified in temporary local storage. ":"")+(plan.prepared?.local_rehearsal_verified?"Local installation rehearsal passed. ":"")+"No packages were copied to USB.",technical);
   report("Preparation complete · No USB files written");
  }catch(e){hideInstallProgress();report(writeStarted?"Installation needs review":"Installation blocked");await installResult("Installation could not continue",String(e)+(writeStarted?" USB contents may have changed. Preserve transaction files for recovery.":" No USB files were written."));}
- finally{hideInstallProgress();selectionBusy=false;drawSources();usbControls();if(activePage==="usb")await refreshUSB();}
+ finally{hideInstallProgress();selectionBusy=false;drawSources();usbControls();await refreshUSB();}
 }
 
 async function syncLibrary(){for(const s of sources){try{await invoke("sync_repository_manifest",{repository:s.key});}catch(e){artworkErrors.set(s.key+"\nLibrary\nManifest","Library write failed: "+String(e));}}}
@@ -740,13 +790,20 @@ function effectiveRelations(s,p,key){
  return [...new Map([...declared,...native].map(r=>[JSON.stringify(relationParts(r)),r])).values()];
 }
 
-let usbVolumes=[],usbBusy=false,usbDiscovered=false;
+var usbVolumes=[],usbBusy=false,usbDiscovered=false;
 let usbDestination=null;
+const usbCache=new Map();
+let usbPolling=false;
+const usbKey=v=>JSON.stringify([v.id,v.root]);
+function installTooltip(button){const wrap=el("span");wrap.className="install-tooltip";wrap.append(button);return wrap;}
+function setInstallAvailability(button,blocked){const missing=!usbVolumes?.length;button.disabled=blocked||missing||usbBusy;const wrap=button.parentElement;if(wrap?.classList.contains("install-tooltip")){wrap.title=missing?"Insert a USB to install":"";wrap.tabIndex=missing?0:-1;wrap.setAttribute("aria-label",missing?"Insert a USB to install":"");}button.title=missing?"Insert a USB to install":"";}
+function refreshInstallControls(){updateSelectionToolbar();for(const b of document.querySelectorAll("[data-usb-install]"))setInstallAvailability(b,selectionBusy||sourceBusy||b.dataset.installBlocked==="true");}
 function selectedUSB(){
  const value=$("usb-volume").value;
  return value===""?null:usbVolumes[Number(value)]||null;
 }
 function usbControls(){
+ refreshInstallControls();
  $("usb-refresh").disabled=usbBusy||selectionBusy;
  $("usb-volume").disabled=usbBusy||selectionBusy||!usbVolumes.length;
  for(const b of $("usb-recovery").querySelectorAll("button"))b.disabled=usbBusy||selectionBusy||b.dataset.enabled!=="true";
@@ -764,52 +821,96 @@ function capacity(v){
 }
 function renderUSBInventory(result){
  const out=$("usb-inventory");out.replaceChildren();
- const recognized=result.entries.filter(r=>r.package).length;
- $("usb-status").textContent=recognized+" packages · "+result.entries.length+" entries · inventory";
+ const rows=result.entries.filter(r=>r.package);
+ $("usb-status").textContent=rows.length+" package"+(rows.length===1?"":"s")+" on USB";
  capacity(result.volume);
- if(!result.entries.length){
-  const empty=el("div");empty.className="usb-empty";
-  const plus=el("button","+");plus.className="usb-add";plus.type="button";plus.setAttribute("aria-label","Add packages in Package Hub");plus.onclick=()=>{hubTab(false);navigate("hub");};
-  empty.append(plus,el("h2","No packages found"),el("p","Add packages in Package Hub"),el("p","Logs have not been scanned yet."));out.append(empty);
+ if(!rows.length){const empty=el("div");empty.className="usb-empty";const plus=el("button","+");plus.className="usb-add";plus.type="button";plus.setAttribute("aria-label","Add packages");plus.onclick=()=>{leaveUSB("hub");hubTab(false);};empty.append(plus,el("h2","No packages found"),el("p","Add packages from Package Hub"));out.append(empty);}
+ for(const r of rows){
+  const c=r.package,match=SparkUsbLibrary.matchPackage(c,sources,r.association?.provenance);
+  const p=match?.p||{name:c.name,id:c.id};const card=el("article");card.className="usb-package-card";
+  const info=el("div");info.append(el("h3",p.name||c.name),el("p",p.forkBy?p.forkBy+" · Fork of "+(p.author||"upstream project"):p.author||c.authors?.join(", ")||"Unknown author"),el("p","Installed on USB · "+c.version));
+  card.append(artwork(p,"tile",match?.s.key),info);
+  if(r.association?.lock_state==="locked"){const locked=el("span","Locked");locked.className="secondary";card.append(locked);}
+  out.append(card);
  }
- const diagnostic=el("details");diagnostic.append(el("summary","Inventory diagnostics"),el("p",result.metadata.message));for(const w of result.warnings)diagnostic.append(el("p",w));out.append(diagnostic);
- for(const r of result.entries){
-  const card=el("article");card.className="source-card";card.append(el("strong",r.filename),el("p",r.bytes.toLocaleString()+" bytes"));
-  if(r.package)card.append(el("p",r.package.name+" · "+r.package.id+" · "+r.package.version),el("p","SHA-256: "+r.package.sha256),el("p","Origin and signature not verified"));
-  if(r.association&&r.package){
-   card.append(el("p","Lock state: "+r.association.lock_state));
-   if(r.association.provenance){const p=r.association.provenance;card.append(el("p","Recorded origin (unverified): "+p.repository+" · "+p.releaseTag+" · "+p.asset+(p.member?" · "+p.member:"")));}
-   if(r.association.warning)card.append(el("p","⚠ "+r.association.warning));
-  }
-  if(r.warning)card.append(el("p","⚠ "+r.warning));out.append(card);
- }
+ if(result.metadata.status==="invalid"){out.append(el("p","USB inventory needs review. Existing files are preserved."));}
 }
-async function scanSelectedUSB(){
- const v=selectedUSB();$("usb-inventory").replaceChildren();$("usb-recovery").replaceChildren();$("usb-recovery").hidden=true;capacity(v);
- if(!v){usbDestination=null;$("usb-status").textContent="No eligible mounted exFAT USB volumes.";return;}
+let logTab=null;
+function renderUSBExtras(){
+ const v=selectedUSB(),tree=v&&usbCache.get(usbKey(v))?.tree;
+ const logs=$("usb-log-list"),tabs=$("usb-log-tabs"),contents=$("usb-content-list"),crumb=$("usb-breadcrumb");
+ logs.replaceChildren();tabs.replaceChildren();contents.replaceChildren();crumb.replaceChildren();
+ if(!tree){logs.append(el("p","Connect a USB to view logs."));contents.append(el("p","Connect a USB to view contents."));return;}
+ const entries=tree.entries.filter(e=>!SparkUsbLibrary.internal(e.path)||$("usb-show-internal").checked);
+ const found=entries.filter(e=>!e.directory).map(e=>({e,category:SparkUsbLibrary.logCategory(e.path)})).filter(x=>x.category);
+ const categories=["NCPU","STBT","NWP","Comfort","Car Report","Other HMG-API Official","Unknown"].filter(c=>found.some(x=>x.category===c));
+ if(!categories.includes(logTab))logTab=categories[0]||null;
+ for(const c of categories){const b=el("button",c);b.setAttribute("aria-pressed",String(c===logTab));b.onclick=()=>{logTab=c;renderUSBExtras();};tabs.append(b);}
+ if(!found.length)logs.append(el("p","No recognized logs found."));
+ for(const {e,category} of found.filter(x=>x.category===logTab)){const row=el("article");row.className="usb-file-row";row.append(el("strong",e.path.split("/").at(-1)),el("p",e.path+" · "+e.bytes.toLocaleString()+" bytes"));logs.append(row);}
+ if(usbFolder&&!entries.some(e=>e.directory&&e.path===usbFolder))usbFolder="";
+ const segments=usbFolder?usbFolder.split("/"):[];
+ for(let i=0;i<=segments.length;i++){const path=segments.slice(0,i).join("/"),b=el("button",i?segments[i-1]:"USB");b.onclick=()=>{usbFolder=path;renderUSBExtras();};crumb.append(b);}
+ const children=entries.filter(e=>e.path.slice(0,e.path.lastIndexOf("/"))===usbFolder||!usbFolder&&!e.path.includes("/")).filter(e=>usbFolder?e.path.startsWith(usbFolder+"/"):!e.path.includes("/")).sort((a,b)=>Number(b.directory)-Number(a.directory)||a.path.localeCompare(b.path));
+ for(const e of children){const row=el(e.directory?"button":"div");row.className="usb-file-row";row.append(el("strong",(e.directory?"▸ ":"")+e.path.split("/").at(-1)));if(!e.directory)row.append(el("span",e.bytes.toLocaleString()+" bytes"));else row.onclick=()=>{usbFolder=e.path;renderUSBExtras();};contents.append(row);}
+ if(!children.length)contents.append(el("p","This folder is empty."));
+ if(tree.limited)contents.append(el("p","Directory listing reached its scan limit. Some files may not be shown."));
+}
+$("usb-show-internal").onchange=renderUSBExtras;
+function showCachedUSB(v){
+ if(!v){usbDestination=null;$("usb-inventory").replaceChildren();$("usb-recovery").replaceChildren();$("usb-recovery").hidden=true;capacity(null);$("usb-status").textContent="No eligible mounted exFAT USB volumes.";usbFolder="";renderUSBExtras();return;}
  usbDestination={id:v.id,root:v.root};
- $("usb-status").textContent="Inspecting HMGAPI/updates…";
- try{const result=await invoke("inspect_usb_volume",{id:v.id,root:v.root});renderUSBInventory(result);await renderUSBRecovery(v);}
- catch(e){$("usb-status").textContent="Scan failed: "+String(e);capacity(null);usbDestination=null;}
+ const cache=usbCache.get(usbKey(v));
+ capacity(v);
+ renderUSBExtras();
+ if(cache?.inventory){renderUSBInventory(cache.inventory);renderCachedRecovery(v,cache.recovery||[],cache.enabled,cache.recoveryError);}
+ else{$("usb-inventory").replaceChildren();$("usb-recovery").replaceChildren();$("usb-recovery").hidden=true;$("usb-status").textContent="Reading USB packages…";}
 }
-async function refreshUSB(){
+async function cacheUSB(v,force=false){
+ const key=usbKey(v),old=usbCache.get(key);
+ const tree=await invoke("inspect_usb_tree",{id:v.id,root:v.root});
+ // Metadata fingerprint is only a UI cache hint, never write authorization.
+ if(!force&&old?.inventory&&old.tree.fingerprint===tree.fingerprint&&old.inventory.volume.free===v.free&&!tree.limited&&!old.recoveryError){old.tree=tree;return false;}
+ const inventory=await invoke("inspect_usb_volume",{id:v.id,root:v.root});
+ const enabled=await invoke("usb_install_enabled");let recovery=[],recoveryError=null;
+ try{recovery=await invoke("list_usb_recovery",{id:v.id,root:v.root});}catch(e){recoveryError=String(e);}
+ usbCache.set(key,{tree,inventory,recovery,enabled,recoveryError});
+ return true;
+}
+async function refreshUSB(force=true){
  if(usbBusy||selectionBusy)return;usbBusy=true;usbControls();
- const previous=usbDestination;const out=$("usb-inventory");out.replaceChildren();$("usb-recovery").replaceChildren();$("usb-recovery").hidden=true;capacity(null);
- $("usb-status").textContent="Discovering mounted exFAT USB drives…";
+ const previous=usbDestination;
  try{
-  usbVolumes=await invoke("list_usb_volumes");usbDiscovered=true;
-  const select=$("usb-volume");select.replaceChildren(...usbVolumes.map((v,i)=>{const o=el("option",(v.label||"USB")+" · "+v.root);o.value=String(i);return o;}));
-  if(usbVolumes.length){
-   const match=usbVolumes.findIndex(v=>v.id===previous?.id&&v.root===previous?.root);
-   select.value=String(match>=0?match:0);
+  const next=await invoke("list_usb_volumes");usbDiscovered=true;
+  const changed=JSON.stringify(next.map(v=>[v.id,v.root,v.label,v.capacity]))!==JSON.stringify(usbVolumes.map(v=>[v.id,v.root,v.label,v.capacity]));
+  const live=new Set(next.map(usbKey));for(const key of usbCache.keys())if(!live.has(key))usbCache.delete(key);
+  usbVolumes=next;
+  const select=$("usb-volume");const match=usbVolumes.findIndex(v=>v.id===previous?.id&&v.root===previous?.root);
+  if(changed||select.options.length!==next.length){select.replaceChildren(...next.map((v,i)=>{const o=el("option",(v.label||"USB")+" · "+v.root);o.value=String(i);return o;}));}
+  if(next.length)select.value=String(match>=0?match:0);
+  const v=selectedUSB();
+  if(!v){showCachedUSB(null);return;}
+  const switched=v.id!==previous?.id||v.root!==previous?.root;
+  if(force||changed||switched||!usbCache.has(usbKey(v)))showCachedUSB(v);
+  for(const volume of [v,...next.filter(x=>usbKey(x)!==usbKey(v))]){
+   try{
+    const updated=await cacheUSB(volume,force);
+    if(usbKey(volume)===usbKey(v)&&(updated||force||changed||switched))showCachedUSB(volume);
+   }catch(e){
+    usbCache.delete(usbKey(volume));
+    if(usbKey(volume)===usbKey(v)){showCachedUSB(volume);$("usb-status").textContent="USB scan failed: "+String(e);}
+   }
   }
-  await scanSelectedUSB();
- }catch(e){usbVolumes=[];usbDestination=null;$("usb-volume").replaceChildren();$("usb-status").textContent="Drive discovery failed: "+String(e);capacity(null);}
+ }catch(e){usbVolumes=[];usbDestination=null;usbCache.clear();$("usb-volume").replaceChildren();showCachedUSB(null);$("usb-status").textContent="Drive discovery failed: "+String(e);}
  finally{usbBusy=false;usbControls();}
 }
-$("usb-refresh").onclick=refreshUSB;
-$("usb-volume").onchange=async()=>{if(usbBusy||selectionBusy)return;usbBusy=true;usbControls();try{await scanSelectedUSB();}finally{usbBusy=false;usbControls();}};
+$("usb-refresh").onclick=()=>refreshUSB(true);
+$("usb-volume").onchange=()=>{if(usbBusy||selectionBusy)return;const v=selectedUSB();showCachedUSB(v);if(v&&!usbCache.has(usbKey(v)))refreshUSB(true);};
 usbControls();
+async function pollUSB(){if(usbPolling||usbBusy||selectionBusy)return;usbPolling=true;try{await refreshUSB(false);}finally{usbPolling=false;}}
+void pollUSB();
+setInterval(pollUSB,15000);
+window.addEventListener("focus",pollUSB);
 
 async function previewUSB(requests){
  const d=makeDialog("Preview USB transfer"),status=el("p","Discovering USB drives…"),select=el("select"),run=el("button","Plan transfer"),out=el("div"),close=el("button","Close");run.disabled=true;close.onclick=()=>d.close();d.append(status,select,run,out,close);d.showModal();
@@ -852,13 +953,12 @@ async function runUsbInstall(volume,recoveryId){
 }
 
 
-async function renderUSBRecovery(v){
+function renderCachedRecovery(v,rows,enabled,recoveryError){
  const panel=$("usb-recovery");panel.replaceChildren();panel.hidden=true;
  const note=$("usb-mode-note");
  try{
-  const enabled=await invoke("usb_install_enabled");
   note.textContent=enabled?"Experimental USB writing enabled. Only confirmed transactions are written.":"Read-only preview. USB writes are disabled.";
-  const rows=await invoke("list_usb_recovery",{id:v.id,root:v.root});
+  if(recoveryError)throw Error(recoveryError);
   if(!rows.length)return;
   panel.hidden=false;panel.append(el("h2","Installation recovery"));
   for(const r of rows){

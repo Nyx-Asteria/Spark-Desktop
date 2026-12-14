@@ -162,3 +162,24 @@ footer:has(#install-progress:not([hidden])){flex-wrap:wrap;row-gap:7px}
 
 #source-progress{width:100%;margin:0 0 12px;accent-color:var(--accent);}
 .repository-progress{width:60px;height:8px;accent-color:var(--accent);}
+
+.store-hero.art-tile{width:100%;height:200px;min-height:200px;aspect-ratio:auto;align-self:stretch;}
+.store-hero>.publisher-art{object-fit:fill;}
+.screenshot-section{min-width:0;}
+.screenshot-viewport{overflow:hidden;width:100%;border-radius:8px;background:var(--panel);}
+.screenshot-track{display:flex;align-items:center;transition:transform 500ms cubic-bezier(.22,1,.36,1);}
+.screenshot-slide{flex:0 0 100%;min-width:0;display:grid;place-items:center;min-height:100px;}
+.screenshot-slide img{display:block;width:100%;height:auto;object-fit:contain;}
+.screenshot-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;}
+.screenshot-dots{display:flex;justify-content:center;align-items:center;gap:4px;flex:1;}
+.screenshot-dot{position:relative;width:24px;height:24px;min-width:0;padding:0;border:0;background:transparent;}
+.screenshot-dot::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--text);opacity:.35;}
+.screenshot-dot[aria-current=true]::after{background:var(--accent);opacity:1;}
+@media(prefers-reduced-motion:reduce){.screenshot-track{transition:none;}}
+
+#navigation-shell{position:relative;overflow:hidden;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+#navigation-shell nav{position:absolute;inset:0;border:0;overflow:auto;transition:transform 500ms cubic-bezier(.22,1,.36,1)}
+#usb-nav{z-index:1}#main-nav{z-index:2;background:var(--panel)}#navigation-shell.usb-open #main-nav{transform:translateX(-100%)}
+.install-tooltip{display:inline-flex;max-width:100%}.install-tooltip:has(button:disabled){cursor:not-allowed}.install-tooltip button:disabled{pointer-events:none}
+.usb-package-card{display:flex;align-items:center;gap:18px;border:1px solid var(--line);background:var(--panel);padding:14px;margin:10px 0}.usb-package-card>.art-tile{flex:0 0 180px;width:180px}.usb-package-card h3,.usb-package-card p{margin:4px 0}.usb-file-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.usb-file-row p{margin:0}.usb-internal-toggle{display:flex;align-items:center;gap:8px;margin:12px 0}
+@media(prefers-reduced-motion:reduce){#navigation-shell nav{transition:none}}

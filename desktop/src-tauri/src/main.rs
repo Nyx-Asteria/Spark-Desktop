@@ -31,7 +31,7 @@ impl Default for Settings {
 impl Settings {
     fn validate(&self) -> Result<(), String> {
         if self.schema_version != 1 || !["kia","hyundai_light","hyundai_dark","genesis"].contains(&self.theme.as_str())
-            || !["icons","previews","list"].contains(&self.display_mode.as_str())
+            || !["icons","list"].contains(&self.display_mode.as_str())
             || !["updated","alphabetical","release_date"].contains(&self.catalog_sort.as_str())
             || !["stable","prerelease","commit"].contains(&self.release_preference.as_str()) {
             return Err("Unsupported settings values or schema".into());
@@ -42,7 +42,7 @@ impl Settings {
 struct Store(Mutex<PathBuf>);
 fn read_settings(path: &std::path::Path) -> Result<Settings, String> {
     match fs::read(path) {
-        Ok(bytes) => { let s: Settings = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?; s.validate()?; Ok(s) },
+        Ok(bytes) => { let mut s: Settings = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?; if s.display_mode=="previews"{s.display_mode="icons".into();} s.validate()?; Ok(s) },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
         Err(e) => Err(e.to_string())
     }
@@ -97,7 +97,7 @@ fn main() {
         app.manage(std::sync::Arc::new(recovery_store::AppRecovery::new(app.path().app_local_data_dir()?)));
         app.manage(std::sync::Arc::new(media::InstallSession::default()));
         Ok(())
-    }).invoke_handler(tauri::generate_handler![paste_url_text, window_control, load_settings, save_settings, sources::list_sources, sources::add_source, sources::refresh_source, sources::change_source, sources::export_manifest_data, sources::save_manifest_file, sources::open_manifest_file, sources::fetch_manifest_url, sources::preview_manifest, sources::import_manifest, sources::refresh_linked_manifest, sources::link_community_snapshots, sources::apply_manifest_metadata, sources::set_package_preference, sources::resolve_latest_by_commit, artwork::load_artwork, artwork::sync_repository_manifest, artwork::open_repository_folder, archive::inspect_local_archive, sources::inspect_release_assets, media::list_usb_volumes, media::inspect_usb_volume, media::preview_usb_transfer, media::prepare_usb_recovery, media::review_usb_install, media::usb_install_enabled, media::usb_install_status, media::pause_usb_install, media::execute_usb_install, media::list_usb_recovery, media::review_usb_recovery])
+    }).invoke_handler(tauri::generate_handler![paste_url_text, window_control, load_settings, save_settings, sources::list_sources, sources::add_source, sources::refresh_source, sources::change_source, sources::export_manifest_data, sources::save_manifest_file, sources::open_manifest_file, sources::fetch_manifest_url, sources::preview_manifest, sources::import_manifest, sources::refresh_linked_manifest, sources::link_community_snapshots, sources::apply_manifest_metadata, sources::set_package_preference, sources::resolve_latest_by_commit, artwork::load_artwork, artwork::sync_repository_manifest, artwork::open_repository_folder, archive::inspect_local_archive, sources::inspect_release_assets, media::list_usb_volumes, media::inspect_usb_tree, media::inspect_usb_volume, media::preview_usb_transfer, media::prepare_usb_recovery, media::review_usb_install, media::usb_install_enabled, media::usb_install_status, media::pause_usb_install, media::execute_usb_install, media::list_usb_recovery, media::review_usb_recovery])
       .run(tauri::generate_context!()).expect("SPARK startup failed");
 }
 #[cfg(test)]
