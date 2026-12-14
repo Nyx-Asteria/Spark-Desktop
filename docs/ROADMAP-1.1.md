@@ -20,9 +20,10 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [ ] Document schema, examples, validation, migration and backwards compatibility. Existing versioned requires/conflicts, replaces, and framework-update are already in v1; preserve existing distribution formats and trust checks.
 
 ## Phase 2.5 — Manifest-driven Log Viewer
-- [ ] Discover package log categories, file rules, session types, display labels, severity mappings and export groups from manifests.
-- [ ] Retain only Car Report and Unknown as permanent built-in categories. Support legacy paths through manifest rules and standardized packageshortname_logs, short/long sessions and [Status]/[Warning]/[Error].
-- [ ] Validate log discovery, overlap handling and exports before community manifest migration.
+- [x] Discover package log categories, file rules, session types, display labels, severity mappings and export groups from manifests.
+- [x] Retain only Car Report and Unknown as permanent built-in categories. Support legacy paths through manifest rules and standardized packageshortname_logs, short/long sessions and [Status]/[Warning]/[Error].
+- [x] Automated log discovery, overlap handling and export selection checks (frontend 49281675568, native 49281431122).
+- [ ] Physical USB acceptance at RC A; verify migrated legacy rules during Phase 3.
 
 ## Phase 3 — Community manifests
 - [ ] Update community manifests to agreed v2 schema; split into one authoritative manifest per community-maintained repository, alongside its artwork.

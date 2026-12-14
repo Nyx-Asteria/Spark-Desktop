@@ -99,3 +99,5 @@ Relative references (`manifestReferences` entries with `path`) resolve against t
 
 ### Directory-based log collections
 A log file rule's `directory` may contain one `{session}` token within a single path segment, e.g. `Exports/Export-{session}/config`. This captures a bounded collection ID, groups files across subdirectories of the same captured root, and does not recurse or match arbitrary directories. A rule uses either the directory token or filename sessionPattern, not both. Export group buttons include only the detected rule IDs from the selected session/collection; absent files are not invented. File read and export remain subject to native path/type/size guards.
+
+The existing community repository layout is `Repositories/<owner>/<repository>/Spark-Manifest.json` with adjacent artwork; retain it. A modular index can include `*/*/Spark-Manifest.json` under `Repositories` with fixed-depth matching. The legacy flattened catalog stays at Spark-Repositories.json; the modular entry point is separate.

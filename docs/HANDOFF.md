@@ -3,7 +3,7 @@
 ## Current state
 - Repository: Nyx-Asteria/Spark-Desktop
 - Working branch: 1.1.0; created directly from 1.0.0 at 1d558da3a42fd5d4b113d996331cc0203401a52e.
-- Current phase: 2 (manifest design); Phase 1 stability fixes; modal selection fix implemented; updater UI idle/feedback/request deduplication and Windows console suppression implemented; repository refresh recovery implemented with a persisted queue and regression coverage. Frontend CI passed; native and physical WebView acceptance pending.
+- Current phase: 3 (community catalog); Phase 2.5 initial logging implementation passes automated checks; Phase 1 stability fixes; modal selection fix implemented; updater UI idle/feedback/request deduplication and Windows console suppression implemented; repository refresh recovery implemented with a persisted queue and regression coverage. Frontend and native CI passed; physical WebView acceptance pending.
 - Approved manifest scope: [Manifest revision 2 decisions](MANIFEST-V2-DECISIONS.md) (42 approved, 7 rejected; wire specification draft available: [MANIFEST-V2-DRAFT.md](MANIFEST-V2-DRAFT.md); schema and examples committed; metadata retention implemented; validation and integration pending).
 - Roadmap: [SPARK 1.1 roadmap](ROADMAP-1.1.md).
 - Keep 1.0.0 and main untouched. Do not squash history unnecessarily.
@@ -50,3 +50,6 @@ Phase 3 includes relative references and directory inclusion for one manifest pe
 Added directory session tokens and manifest-defined export-group buttons scoped to selected detected session/collection. Added synthetic timestamped collection coverage, including nested directories and export subset selection. Native/frontend CI pending. Directory templates are deliberately bounded and non-recursive; arbitrary mod subdirectory discovery may need additional explicit rules or a bounded segment-pattern extension during Phase 3.
 
 Frontend run 49281431118 reached the USB library suite after passing navigation; fixed a stale duplicate-session assertion left behind during fixture migration, retaining coverage with manifest-classified file records. Native run 49281431122 was in progress at this checkpoint.
+
+## Phase 2.5 automated acceptance and Phase 3 audit
+Frontend 49281675568 and native 49281431122 passed. Begin Phase 3 while retaining the pending actual 1.0 parser fixture and physical USB acceptance. Custom-Manifests already has ten individual manifests under Repositories/<owner>/<repository>/ with artwork; retain that layout instead of relocating assets. Existing Spark-Repositories.json is the flattened public entry point. Some child artwork URLs still use the old repository name; verify and correct during migration. Existing fetch_manifest_url returns validated inline JSON and linked refresh stores only catalog URL; modular resolution must preserve child provenance, validate same-origin references and avoid discarding old cached metadata on failure. No changes to Custom-Manifests until generation and resolution contracts are tested.
