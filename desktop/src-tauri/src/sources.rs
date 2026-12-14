@@ -116,6 +116,7 @@ fn normalize_artwork(raw:&mut serde_json::Value){
 fn parse_manifest(bytes:&[u8])->Result<Manifest,String>{
     let mut raw:serde_json::Value=serde_json::from_slice(bytes).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     normalize_artwork(&mut raw);
+    crate::manifest_metadata::validate(&raw)?;
     let m:Manifest=serde_json::from_value(raw).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     if m.schema_version!=1 || m.packages.is_empty() || m.packages.len()>256 {return Err("Unsupported manifest schema or package count".into())}
     if let Some(revision)=m.extra.get("manifestVersion"){if !revision.as_u64().is_some_and(|v|v>=1){return Err("Invalid manifest feature revision".into())}}

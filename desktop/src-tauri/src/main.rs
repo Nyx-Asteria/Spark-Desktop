@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf, sync::Mutex};
 use tauri::Manager;
 mod sources;
+mod manifest_metadata;
 mod artwork;
 mod archive;
 mod relations;

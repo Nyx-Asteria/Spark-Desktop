@@ -33,3 +33,6 @@ Use authoritative per-repository manifest references instead of copied metadata.
 
 ## Revision 2 implementation checkpoint
 Repository and package metadata retention is implemented in sources.rs; new fields are inert until validated and integrated. Source-local state remains separate. Individual and inner catalog manifest fields roundtrip; aggregate envelope extras are not persisted. Rust tests added for example metadata retention; native compilation and tests pending. Positive integer future feature revisions now remain readable; breaking schemaVersion changes still reject. Unknown metadata remains inert. Nearly all fields remain optional and generated repository listings remain supported. Defaults, field-level validation, editor reference cleanup and compatibility tests remain outstanding.
+
+## Metadata validation checkpoint
+Added manifest_metadata.rs and connected it to manifest parsing. Known metadata is checked for types, bounds, local references, safe relative paths and log export references; unknown fields remain stored. Added a non-mutating defaults/selected-tag resolver and unit tests. Resolution is not yet wired into UI/transfer decisions. Runtime cross-repository inheritance graphs, actual archive extraction collision checks, scoped mapping semantics, editor integration, and native CI remain pending.
