@@ -127,3 +127,27 @@ Added a separate session-local update gate held by the helper across replacement
 ## Portable Update action integration
 
 Registered distribution, automatic-install eligibility and explicit install IPC. The native command accepts only the previously verified exact portable version and explicit confirmation, performs blocking helper negotiation off the GUI thread, exits only after acknowledgement and reserves USB shutdown separately from ordinary close. The frontend offers Download then Update and restart only when native eligibility allows the portable asset. Installed, Debian and unknown builds use manual release links. Existing recovery sibling files block automatic installation. This is implemented but not end-to-end validated; packaging must mark portable builds, interrupted recovery remains manual, and release signing plus Windows real-process regression are mandatory before release.
+
+## Aborted prepublication transaction cleanup
+
+When the helper receives EOF, rejected authorization, a readiness/commit pipe error, or observes the original process exit timeout, it now attempts cancellation of an unpublished transaction. Cleanup requires the signed stage, matching receipt and reservation, exact old executable, no backup/failed sibling, and an absent or exact new candidate. Only the verified candidate and reservation are removed; unexpected files remain untouched. The stage remains retained. Abrupt helper termination, failures before transaction preparation completes, and postpublication interrupted states still require explicit recovery. Native CI pending; previous native 59/60 and frontend 94 passed. No release build.
+
+## Confirmed rollback cleanup
+
+Restored previous SPARK now receives the private restart token and is supervised for up to 60 seconds with exact PID, original executable hash and helper build version. After its actual UI acknowledgement, a rolled-back receipt is persisted and verified backup/failed siblings and reservation are removed. Signed staged payload and receipts remain for inspection. Missing/tampered siblings or failed restart retain evidence and block another automatic update. Tests exercise exact cleanup and rejection of unexpected candidate and modified failed image. Abrupt interruption during cleanup remains review-required; real Windows signed lifecycle testing pending.
+
+## Persistent helper outcome diagnostics
+
+Authorized helper records a bounded schema-1 outcome.json in its validated retained stage after publication failure or completion of restart supervision. Contains target version, terminal phase and success flag, not token, filesystem paths or raw OS errors. Exclusive create prevents overwriting an earlier outcome. Acceptance/rollback receipts remain the authoritative transaction evidence; diagnostics are best effort and cannot change update result. Errors before authorized transaction acquisition and abrupt process death may lack an outcome. UI recovery reporting and signed process-level validation remain outstanding.
+
+## User-visible interrupted-update status
+
+Added read-only native recovery status for the four fixed executable sibling names. Portable update eligibility shares the same check, including inaccessible or unexpected file types. Settings reports recovery before the network release check, and the update dialog distinguishes recovery from distribution restrictions. Unknown files are never deleted or opened; status lists fixed names only, not paths. A regression covers unrelated files, candidate and unexpected directory. This is conservative detection, not automatic interrupted-transaction repair. Native/frontend validation pending.
+
+## Interrupted cleanup preflight and frontend regression
+
+Fixed the outdated manual-check assertion from frontend run 95 and added a behavioral VM regression proving that offline release checks retain the native recovery warning. Transaction preflight now verifies original, sibling absence and signed payload before creating the destination reservation, reducing stranded markers on early errors. Reservation reparse points are rejected. Restored-image sibling cleanup is idempotent for already-removed exact siblings, while rejecting unexpected bytes. This prepares retry after an interrupted cleanup; discovering the signed stage and authorizing recovery from the running GUI are not yet wired. Native/frontend CI pending.
+
+## Explicit interrupted transaction repair
+
+Portable Settings now offers a confirmed recovery action. Native recovery acquires the update gate, locates exactly one matching signed retained stage using the local reservation token (bounded scan of 1024 entries), verifies the receipt and running image, and clears only an intact unpublished candidate or matching accepted/rolled-back cleanup siblings. It never replaces a running executable, never treats mere launch as acceptance, and refuses ambiguous, unsigned or conflicting records. Missing executable and nonterminal postpublication states still require manual review. Native/frontend CI pending.

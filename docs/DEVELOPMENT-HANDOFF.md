@@ -1,5 +1,23 @@
 # SPARK — authoritative continuation after test pass 5 (2026-12-10)
 
+## RC1 — Phase 2 explicit interrupted transaction repair (2026-12-13)
+Native 49073257648 and frontend 49073365931 passed; native 49073365898 pending at inspection. Added explicit portable Settings recovery command, update gate, bounded stage discovery by exact marker token, publisher and receipt validation, safe cancellation or terminal cleanup of verified siblings only. No running image replacement; missing executable/nonterminal publication/ambiguous records remain manual review. Native/frontend CI pending; signed real-process tests remain. No release/build.
+
+## RC1 — Phase 2 recovery preflight and regression repair (2026-12-13)
+Frontend 49073257624 failed stale app-update.test.js regex after recovery precedence changed; corrected assertion and added behavioral offline recovery warning regression. Native 49073257648 pending at inspection. Move reservation creation after identity/sibling/payload preflight, reject marker reparse points, make verified restored sibling cleanup idempotent across partial cleanup. Recovery stage discovery/GUI authorization and signed full process testing still outstanding. Native/frontend CI pending. No release/build.
+
+## RC1 — Phase 2 user-visible interrupted-update status (2026-12-13)
+Native 49072860097 and 49073014182 passed. Added read-only fixed-sibling recovery status shared with portable install eligibility; settings reports before network check, update dialog distinguishes recovery from unsupported distribution, preserves files, no arbitrary paths. Regression covers unrelated file and unexpected directory. Automatic interrupted recovery and full signed process lifecycle remain outstanding. Native/frontend CI pending. No release/build.
+
+## RC1 — Phase 2 persistent helper outcome diagnostics (2026-12-13)
+Native cancellation 49072726923 passed; rollback 49072860097 pending at inspection. Authorized helper writes bounded exclusive outcome.json in validated stage after publication failure or restart completion, target version/phase/success only; no tokens/paths/raw errors. Best effort, never substitutes for receipt validation. Preauthorization failure/abrupt death can lack outcome; UI recovery reporting and signed real-process regression remain. Native CI pending. No release/build.
+
+## RC1 — Phase 2 confirmed rollback cleanup (2026-12-13)
+Native cancellation CI 49072726923 in progress at inspection. Restored old process now receives private token and is supervised for exact PID/version/hash UI ack before rollback receipt and verified sibling/reservation cleanup. Stage retained for diagnostics. Tests reject unknown candidate and modified failed file; successful cleanup preserves original. Abrupt cleanup interruption and signed real-process lifecycle tests pending. Native CI pending. No release/build.
+
+## RC1 — Phase 2 prepublication cancellation cleanup (2026-12-13)
+Native 49072256650, 49072397688 and frontend 49072397723 passed. Helper now cleans up exact unpublished candidate/reservation on invalid or broken handshake and original-process exit timeout, after validating signed stage, receipt, exact old/new identities and absent backup/failed siblings. Regression covers occupied backup, tampered candidate and successful cancellation. Abrupt termination/preparation failure/postpublication interruption still require recovery; signed real-process lifecycle remains untested. Native CI pending. No release/build.
+
 ## RC1 — Phase 2 portable Update action integration (2026-12-13)
 Native instance CI 49072152168 passed; restart gate CI 49072256650 pending at inspection. Registered native distribution/eligibility/install commands, explicit confirmation, exact staged version, blocking worker, separate update shutdown reservation blocks normal close, app.exit only after helper commit acknowledgement. Frontend Download -> Update and restart only for native-eligible portable; manual link otherwise. Existing reservation/candidate/backup/failed siblings block activation. No release build, no physical validation. Interrupted recovery manual, installed/Debian package handling, marked packaging and signed full lifecycle regression outstanding. Native/frontend CI pending.
 

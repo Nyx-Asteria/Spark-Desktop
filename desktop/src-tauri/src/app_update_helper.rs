@@ -142,10 +142,16 @@ pub(crate) fn receive(mut input:impl Read,mut output:impl Write)->Result<(crate:
  if crate::app_update_replace::identity(&executable)?!=crate::app_update_replace::identity(&original.image_path()?)?{return Err("Helper image differs from original".into())}
  let transaction=crate::app_update_handoff::PortableTransaction::prepare_for_process(handoff,&original)?;
  let helper_pid=std::process::id();
- write_frame(&mut output,&Ready{schema:1,token:request.token.clone(),helper_pid})?;
- let commit:Commit=read_frame(&mut input)?;
- if !commit.matches(&request,helper_pid){return Err("Publication not authorized".into())}
- write_frame(&mut output,&Ready{schema:1,token:request.token,helper_pid})?;
+ let authorization=(||{
+  write_frame(&mut output,&Ready{schema:1,token:request.token.clone(),helper_pid})?;
+  let commit:Commit=read_frame(&mut input)?;
+  if !commit.matches(&request,helper_pid){return Err("Publication not authorized".into())}
+  write_frame(&mut output,&Ready{schema:1,token:request.token,helper_pid})?;
+  Ok::<(),String>(())
+ })();
+ if let Err(error)=authorization{
+  return Err(match transaction.cancel_before_publication(){Ok(())=>error,Err(cleanup)=>format!("{error}; cleanup requires review: {cleanup}")})
+ }
  Ok((original,transaction))
 }
 // Internal helper lifecycle. Deliberately not dispatched from main until
@@ -156,8 +162,13 @@ pub(crate) fn run_authorized()->Result<(),String>{
  // Hold the gate through publication, restart, and rollback.
  let _gate=crate::app_update_process::InstanceLease::update_gate()?;
  let (original,transaction)=receive(std::io::stdin().lock(),std::io::stdout().lock())?;
- transaction.wait_and_publish(&original,std::time::Duration::from_secs(60))?;
- transaction.restart_and_supervise()
+ if let Err(error)=transaction.wait_and_publish(&original,std::time::Duration::from_secs(60)){
+  let _=transaction.record_outcome("publication",false);
+  return Err(error)
+ }
+ let result=transaction.restart_and_supervise();
+ let _=transaction.record_outcome("restart",result.is_ok());
+ result
 }
 #[cfg(test)]
 mod tests{
