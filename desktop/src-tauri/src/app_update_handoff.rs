@@ -71,9 +71,15 @@ pub(crate) struct PortableTransaction{
  backup:PathBuf,
  failed:PathBuf,
  receipt:Receipt,
+ _reservation:fs::File,
 }
 impl PortableTransaction{
- pub(crate) fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
+ #[cfg(windows)]
+ pub(crate) fn prepare_for_process(handoff:ValidatedHandoff,process:&crate::app_update_process::OriginalProcess)->Result<Self,String>{
+  // Destination comes from the OS process handle, never a launch argument.
+  Self::prepare(handoff,&process.image_path()?)
+ }
+ fn prepare(handoff:ValidatedHandoff,current:&Path)->Result<Self,String>{
   if !current.is_absolute()||!current.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("SPARK.exe")){
    return Err("Expected absolute SPARK.exe location".into())
   }
@@ -82,6 +88,8 @@ impl PortableTransaction{
   let candidate=destination.path().join("SPARK.next");
   let backup=destination.path().join("SPARK.previous");
   let failed=destination.path().join("SPARK.failed");
+  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(destination.path().join("SPARK.update-reservation")).map_err(|e|format!("Destination reservation unavailable: {e}"))?;
+  reservation.write_all(handoff.record.token.as_bytes()).and_then(|_|reservation.sync_all()).map_err(|e|e.to_string())?;
   let receipt=handoff.receipt()?;
   let (old,new)=receipt.identities();
   if replace::identity(&current)?!=*old{return Err("Original executable changed".into())}
@@ -90,10 +98,15 @@ impl PortableTransaction{
   receipt.save(&record)?;
   replace::copy_candidate(&handoff.payload()?,&candidate,new)?;
   destination.check()?;
-  Ok(Self{handoff,destination,current,candidate,backup,failed,receipt})
+  Ok(Self{handoff,destination,current,candidate,backup,failed,receipt,_reservation:reservation})
  }
  fn check(&self)->Result<(),String>{
   self.destination.check()?;
+  let marker=self.destination.path().join("SPARK.update-reservation");
+  let meta=fs::symlink_metadata(&marker).map_err(|e|e.to_string())?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()!=64{return Err("Destination reservation changed".into())}
+  let mut token=Vec::new();fs::File::open(marker).map_err(|e|e.to_string())?.take(65).read_to_end(&mut token).map_err(|e|e.to_string())?;
+  if token!=self.handoff.record.token.as_bytes(){return Err("Destination reservation changed".into())}
   self.handoff.payload()?;
   let stored=Receipt::load(&self.handoff.directory.path().join("replacement.json"))?;
   if stored!=self.receipt{return Err("Replacement receipt changed".into())}
@@ -101,7 +114,12 @@ impl PortableTransaction{
  }
  // Call only after the exact old process is observed exited, with exclusive
  // ownership of the destination. No caller-controlled boolean is exposed.
- pub(crate) fn publish_after_exit(&self)->Result<(),String>{
+ #[cfg(windows)]
+ pub(crate) fn wait_and_publish(&self,process:&crate::app_update_process::OriginalProcess,timeout:std::time::Duration)->Result<(),String>{
+  if !process.wait(timeout)?{return Err("Original SPARK process did not exit; replacement withheld".into())}
+  self.publish_after_exit()
+ }
+ fn publish_after_exit(&self)->Result<(),String>{
   self.check()?;
   let (old,new)=self.receipt.identities();
   if self.receipt.classify(&self.current,&self.candidate,&self.backup)!=replace::Recovery::OriginalIntact{return Err("Unexpected replacement state".into())}
