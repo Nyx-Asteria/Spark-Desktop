@@ -1,15 +1,23 @@
 "use strict";
 (function(root){
- function ids(source,pkg){
+ function ids(source,pkg,tag=null){
   const meta=source.manifest_extra||{};
   if(meta.framework?.package===pkg.id&&typeof meta.framework.id==="string")return [meta.framework.id.toLowerCase()];
-  const declared=pkg.compatibleFrameworks??meta.defaults?.compatibleFrameworks;
+  const override=tag&&pkg.releaseOverrides?.find(x=>x.tag===tag)?.fields;
+  const declared=override?.compatibleFrameworks??pkg.compatibleFrameworks??meta.defaults?.compatibleFrameworks;
   return Array.isArray(declared)?declared.filter(x=>typeof x?.id==="string").map(x=>x.id.toLowerCase()):[];
  }
- function matches(source,pkg,filter){
+ function matches(source,pkg,filter,tag=null,frameworks=[]){
   if(!filter||filter==="both")return true;
-  const families=ids(source,pkg);
-  return !families.length||families.includes(filter);
+  const families=ids(source,pkg,tag);
+  if(!families.length||families.includes(filter))return true;
+  const seen=new Set(),pending=[filter];
+  while(pending.length){const id=pending.pop();if(seen.has(id))continue;seen.add(id);
+   if(families.includes(id))return true;
+   const declared=frameworks.filter(f=>f?.id?.toLowerCase()===id);
+   if(declared.length===1&&Array.isArray(declared[0].inherits))pending.push(...declared[0].inherits.filter(x=>typeof x==="string").map(x=>x.toLowerCase()));
+  }
+  return false;
  }
  // Shared artwork + distinct single framework editions identify a badge group.
  function badge(source,pkg,kind){

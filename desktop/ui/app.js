@@ -357,7 +357,8 @@ function drawCatalog(){
  const collection=$("collections").getAttribute("aria-pressed")==="true";
  const mode=state.display_mode;
  root.hidden=collection;root.dataset.mode=mode;
- const packages=SparkCatalogSort.sort(sources.filter(s=>s.enabled).flatMap(s=>s.packages.filter(p=>SparkFramework.matches(s,p,state.framework_filter)).map(p=>({s,p}))),state.catalog_sort,packageReleaseHistory);
+ const frameworks=sources.filter(s=>s.enabled).map(s=>s.manifest_extra?.framework).filter(Boolean);
+ const packages=SparkCatalogSort.sort(sources.filter(s=>s.enabled).flatMap(s=>s.packages.filter(p=>SparkFramework.matches(s,p,state.framework_filter,chosenRelease(s,p).tag,frameworks)).map(p=>({s,p}))),state.catalog_sort,packageReleaseHistory);
  $("hub-framework").disabled=$("hub-sort").disabled=$("hub-view").disabled=busy||!ready||collection;
  $("hub-framework").parentElement.hidden=$("hub-sort").parentElement.hidden=$("hub-view").parentElement.hidden=collection;
  const eligible=new Set(packages.map(({s,p})=>s.key+"/"+p.id));

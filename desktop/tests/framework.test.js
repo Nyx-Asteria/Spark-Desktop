@@ -21,3 +21,9 @@ assert.equal(badge({packages:[sharedH]},sharedH,"icon"),null);
 assert.equal(badge(editions,sharedH,"preview"),null);
 assert.equal(badge({...editions,manifest_extra:{framework:{id:"hmgapi",package:"h"}}},sharedH,"icon"),null);
 assert.equal(badge({packages:[sharedH,{...sharedN,icon:"different"}]},sharedH,"icon"),null);
+
+const overridden={...h,releaseOverrides:[{tag:"v2",fields:{compatibleFrameworks:[{id:"nemesis"}]}}]};
+assert(matches(s,overridden,"hmgapi","v1"));assert(!matches(s,overridden,"hmgapi","v2"));assert(matches(s,overridden,"nemesis","v2"));
+assert(matches(s,h,"derived",null,[{id:"derived",inherits:["hmgapi"]}]));
+assert(!matches(s,h,"derived",null,[{id:"derived",inherits:["other"]},{id:"other",inherits:["derived"]}]));
+assert(!matches(s,h,"derived",null,[{id:"derived",inherits:["hmgapi"]},{id:"derived",inherits:[]} ]));
