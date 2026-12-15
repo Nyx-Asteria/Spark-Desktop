@@ -278,10 +278,30 @@ fn normalize_artwork(raw:&mut serde_json::Value){
         }
     }
 }
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum ReleaseCachePolicy { OnDemand, Latest, All }
+fn parse_cache_policy(value:Option<&serde_json::Value>,private_repository:bool)->Result<ReleaseCachePolicy,String>{
+    match value{
+        None=>Ok(if private_repository{ReleaseCachePolicy::All}else{ReleaseCachePolicy::OnDemand}),
+        Some(v)=>match v.as_str(){
+            Some("onDemand")=>Ok(ReleaseCachePolicy::OnDemand),
+            Some("latest")=>Ok(ReleaseCachePolicy::Latest),
+            Some("all")=>Ok(ReleaseCachePolicy::All),
+            _=>Err("cacheReleases must be onDemand, latest or all".into()),
+        }
+    }
+}
+impl Source{
+    #[allow(dead_code)]
+    fn release_cache_policy(&self)->Result<ReleaseCachePolicy,String>{
+        parse_cache_policy(self.manifest_extra.get("cacheReleases"),self.private_repository)
+    }
+}
 fn parse_manifest(bytes:&[u8])->Result<Manifest,String>{
     let mut raw:serde_json::Value=serde_json::from_slice(bytes).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     normalize_artwork(&mut raw);
     crate::manifest_metadata::validate(&raw)?;
+    parse_cache_policy(raw.get("cacheReleases"),false)?;
     let m:Manifest=serde_json::from_value(raw).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     if m.schema_version!=1 || m.packages.is_empty() || m.packages.len()>256 {return Err("Unsupported manifest schema or package count".into())}
     if let Some(revision)=m.extra.get("manifestVersion"){if !revision.as_u64().is_some_and(|v|v>=1){return Err("Invalid manifest feature revision".into())}}
@@ -445,6 +465,22 @@ pub fn change_source(store:tauri::State<'_,SourceStore>,key:String,action:String
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn release_cache_policy_defaults_and_overrides(){
+        use ReleaseCachePolicy::*;
+        assert_eq!(parse_cache_policy(None,false).unwrap(),OnDemand);
+        assert_eq!(parse_cache_policy(None,true).unwrap(),All);
+        for (value,expected) in [("onDemand",OnDemand),("latest",Latest),("all",All)]{
+            for private in [false,true]{
+                assert_eq!(parse_cache_policy(Some(&serde_json::json!(value)),private).unwrap(),expected);
+            }
+        }
+        for invalid in [serde_json::json!("everything"),serde_json::json!(true),serde_json::Value::Null]{
+            assert!(parse_cache_policy(Some(&invalid),true).is_err());
+        }
+        let source=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","cacheReleases":"all","packages":[{"id":"a","name":"A"}]}"#).unwrap().remove(0);
+        assert_eq!(source.release_cache_policy().unwrap(),All);
+        assert_eq!(manifest_for(&source).extra.get("cacheReleases"),Some(&serde_json::json!("all")));
+    }
     #[test]fn urls(){assert_eq!(key("https://github.com/Nyx-Asteria/SPARK.git").unwrap(),"nyx-asteria/spark");for bad in ["http://github.com/a/b","https://github.com.evil/a/b","https://github.com/a/b/releases","https://x@github.com/a/b","https://github.com/a/b?x=1"]{assert!(key(bad).is_err())}}
     #[test]fn manifests(){assert!(parse_manifest(br#"{"schemaVersion":1,"packages":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}"#).is_ok());assert!(parse_manifest(br#"{"schemaVersion":1,"packages":[{"id":"a","name":"A"},{"id":"A","name":"B"}]}"#).is_err());assert!(parse_manifest(br#"{"schemaVersion":2,"packages":[{"id":"a","name":"A"}]}"#).is_err());}
     #[test]fn corrupt_state(){let d=tempfile::tempdir().unwrap();let p=d.path().join("sources.json");fs::write(&p,b"bad").unwrap();assert!(read(&p).is_err());}
@@ -918,6 +954,9 @@ mod commit_tests{
     #[test]fn encoded_tag(){let u=api_path("a/b",&["commits","release/v1"]).unwrap();assert!(u.as_str().ends_with("/commits/release%2Fv1"));}
 }
 
+pub(crate) fn raw_artwork_location(url:&Url)->Result<(String,String,String),String>{
+    catalog::raw_origin(url)
+}
 pub(crate) fn artwork_branch(store:&SourceStore,k:&str)->Result<Option<String>,String>{
     let p=store.0.lock().map_err(|e|e.to_string())?;
     let state=read(&p)?;

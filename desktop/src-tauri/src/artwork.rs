@@ -86,7 +86,7 @@ pub fn open_repository_folder(app:tauri::AppHandle,store:tauri::State<'_,SourceS
 #[derive(serde::Serialize)]
 pub struct Artwork{data:String,warning:Option<String>}
 #[tauri::command]
-pub async fn load_artwork(app:tauri::AppHandle,store:tauri::State<'_,SourceStore>,repository:String,package_id:String,kind:String,path:String,refresh:bool)->Result<Artwork,String>{
+pub async fn load_artwork(app:tauri::AppHandle,store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,repository:String,package_id:String,kind:String,path:String,refresh:bool)->Result<Artwork,String>{
     let k=key(&format!("https://github.com/{repository}"))?;
     let branch=artwork_branch(&store,&k)?;
     let url=image_url(&k,branch.as_deref(),path.trim())?;
@@ -107,10 +107,21 @@ pub async fn load_artwork(app:tauri::AppHandle,store:tauri::State<'_,SourceStore
     }
     let fetch=async{
         let c=Client::builder().user_agent("SPARK-desktop/0.1").timeout(Duration::from_secs(15)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
-        let mut r=c.get(url).header(reqwest::header::CACHE_CONTROL,"no-cache").send().await.map_err(|e|e.to_string())?;
-        if !r.status().is_success(){return Err(format!("Artwork HTTP {}",r.status()))}
-        let mut b=Vec::new();while let Some(chunk)=r.chunk().await.map_err(|e|e.to_string())?{if b.len()+chunk.len()>MAX_BYTES{return Err("Artwork exceeds 4 MiB".into())}b.extend_from_slice(&chunk);}
+        let auth=session.snapshot()?;
+        let mut r=c.get(url.clone()).header(reqwest::header::CACHE_CONTROL,"no-cache").send().await.map_err(|_|"Artwork request failed")?;
+        let b=if r.status().is_success(){
+            let mut b=Vec::new();while let Some(chunk)=r.chunk().await.map_err(|_|"Artwork download interrupted")?{if b.len()+chunk.len()>MAX_BYTES{return Err("Artwork exceeds 4 MiB".into())}b.extend_from_slice(&chunk);}
+            b
+        }else if matches!(r.status(),reqwest::StatusCode::NOT_FOUND|reqwest::StatusCode::FORBIDDEN|reqwest::StatusCode::UNAUTHORIZED)&&auth.account_key().is_ok(){
+            // Repository-relative paths retain the complete branch name, even
+            // when it contains a slash. Explicit raw links use the catalog parser.
+            let (repo,reference,file)=if Url::parse(path.trim()).is_err(){
+                (k.clone(),branch.clone().ok_or("Refresh repository to discover its default branch")?,path.trim().to_owned())
+            }else{crate::sources::raw_artwork_location(&url)?};
+            crate::github_auth::fetch_contents(&auth,&repo,&reference,&file,MAX_BYTES).await?
+        }else{return Err(format!("Artwork HTTP {}",r.status()))};
         let data=as_data(&b)?;
+        session.while_current(&auth,||Ok(()))?;
         let ext=match validate_image(&b)?{"image/png"=>"png","image/jpeg"=>"jpg",_=>"webp"};
         let warning=write_managed(&artwork_file(&dir,&id,ext),&b).err().map(|e|format!("Artwork library write failed: {e}"));
         if warning.is_none(){for old in ["png","jpg","webp"]{if old!=ext{let _=fs::remove_file(artwork_file(&dir,&id,old));}}}
