@@ -46,8 +46,8 @@ mod tests {
     }
 }
 
-// Tokens live exclusively in native memory until a platform credential store
-// is implemented. Never serialize this state or return a token through IPC.
+// GitHub CLI is the sole credential provider. SPARK keeps only a native
+// session copy; never serialize it or return credentials through IPC.
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
@@ -84,11 +84,14 @@ impl GitHubSession {
     fn begin(&self) -> Result<u64, String> {
         let mut session = self.0.lock().map_err(|_| "GitHub session unavailable")?;
         session.generation = session.generation.checked_add(1).ok_or("GitHub session limit")?;
+        session.token = None;
+        session.account = AccountStatus::default();
         Ok(session.generation)
     }
     fn publish(&self, generation: u64, token: String, account: AccountStatus) -> Result<AccountStatus, String> {
         let mut session = self.0.lock().map_err(|_| "GitHub session unavailable")?;
         if session.generation != generation { return Err("GitHub connection superseded".into()); }
+        session.generation = session.generation.checked_add(1).ok_or("GitHub session limit")?;
         session.token = Some(token);
         session.account = account.clone();
         Ok(account)
@@ -154,9 +157,79 @@ async fn validate_account(token: &str) -> Result<AccountStatus, String> {
     Ok(AccountStatus { login: Some(user.login), limit, remaining, reset })
 }
 
+// Non-interactive GH queries only. Never invoke a shell or log subprocess output.
+// GH owns authentication and its persistent credential store.
+fn gh_output(args: &[&str]) -> Result<Vec<u8>, String> {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    let mut command = Command::new("gh");
+    command.args(args).env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1").env("GH_NO_EXTENSION_UPDATE_NOTIFIER", "1")
+        .env_remove("GH_DEBUG").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound { "GitHub CLI is not installed or not on PATH" }
+        else { "GitHub CLI could not be started" }
+    })?;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => {
+                let output = child.wait_with_output().map_err(|_| "GitHub CLI output unavailable")?;
+                if output.stdout.len() > 4096 { return Err("Unexpected GitHub CLI output".into()); }
+                return Ok(output.stdout);
+            }
+            Ok(Some(_)) => return Err("GitHub CLI command failed; check your GH setup".into()),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("GitHub CLI did not respond".into());
+            }
+        }
+    }
+}
+
+fn parse_gh_token(bytes: Vec<u8>) -> Result<String, String> {
+    let token = String::from_utf8(bytes).map_err(|_| "Invalid GitHub CLI credential")?;
+    let token = token.trim();
+    if token.is_empty() || token.len() > 1024 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("Invalid GitHub CLI credential".into());
+    }
+    Ok(token.to_owned())
+}
+
+#[derive(Serialize)]
+pub(crate) struct GhStatus {
+    installed: bool,
+    authenticated: bool,
+    message: String,
+}
+
 #[tauri::command]
-pub(crate) async fn github_connect(session: tauri::State<'_, GitHubSession>, token: String) -> Result<AccountStatus, String> {
+pub(crate) async fn github_cli_status() -> Result<GhStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        if let Err(message) = gh_output(&["--version"]) {
+            return GhStatus { installed: false, authenticated: false, message };
+        }
+        let authenticated = gh_output(&["auth", "status", "--hostname", "github.com"]).is_ok();
+        GhStatus {
+            installed: true, authenticated,
+            message: if authenticated { "GitHub CLI authentication available" } else { "Run gh auth login --hostname github.com to authenticate" }.into(),
+        }
+    }).await.map_err(|_| "GitHub CLI detection failed".into())
+}
+
+#[tauri::command]
+pub(crate) async fn github_connect(session: tauri::State<'_, GitHubSession>) -> Result<AccountStatus, String> {
     let generation = session.begin()?;
+    let token = tauri::async_runtime::spawn_blocking(|| {
+        parse_gh_token(gh_output(&["auth", "token", "--hostname", "github.com"])?)
+    }).await.map_err(|_| "GitHub CLI credential unavailable")??;
     let account = validate_account(&token).await?;
     session.publish(generation, token, account)
 }
@@ -187,6 +260,13 @@ mod session_tests {
         assert!(!serde_json::to_string(&state.status().unwrap()).unwrap().contains("secret"));
         state.disconnect().unwrap();
         assert!(state.0.lock().unwrap().token.is_none());
+    }
+    #[test]
+    fn gh_token_parser_rejects_invalid_output() {
+        assert_eq!(parse_gh_token(b"test-token\r\n".to_vec()).unwrap(), "test-token");
+        for bytes in [b"".as_slice(), b"one\ntwo".as_slice(), b"invalid token".as_slice()] {
+            assert!(parse_gh_token(bytes.to_vec()).is_err());
+        }
     }
     #[test]
     fn newer_connection_supersedes_older_one() {
