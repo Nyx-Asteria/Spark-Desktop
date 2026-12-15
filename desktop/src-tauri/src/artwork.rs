@@ -34,14 +34,14 @@ fn validate_image(b:&[u8])->Result<&'static str,String>{
     Ok(mime)
 }
 fn as_data(b:&[u8])->Result<String,String>{Ok(format!("data:{};base64,{}",validate_image(b)?,STANDARD.encode(b)))}
-fn safe_component(s:&str)->String{
+pub(crate) fn safe_component(s:&str)->String{
     // Always suffix a digest, avoiding reserved Windows device names, case collisions,
     // trailing dots and unsafe path components.
     let clean:String=s.chars().take(64).map(|c|if c.is_ascii_alphanumeric()||c=='-'||c=='_'{c}else{'_'}).collect();
     let hash=format!("{:x}",Sha256::digest(s.as_bytes()));
     format!("{clean}-{}",&hash[..10])
 }
-fn repository_dir(app:&tauri::AppHandle,k:&str)->Result<PathBuf,String>{
+pub(crate) fn repository_dir(app:&tauri::AppHandle,k:&str)->Result<PathBuf,String>{
     let (owner,repo)=k.split_once('/').ok_or("Invalid repository identity")?;
     Ok(app.path().document_dir().map_err(|e|e.to_string())?.join("SPARK").join("Repositories").join(safe_component(owner)).join(safe_component(repo)))
 }
@@ -129,26 +129,6 @@ pub async fn load_artwork(app:tauri::AppHandle,store:tauri::State<'_,SourceStore
     }.await;
     match fetch{Ok(a)=>Ok(a),Err(e)=>if let Some(b)=cached{Ok(Artwork{data:as_data(&b)?,warning:Some(format!("Cached artwork — {e}"))})}else{Err(e)}}
 }
-// Private artwork deliberately bypasses the public Documents/SPARK library.
-// No disk or webview-persistent cache; the caller must discard in-memory images
-// on session change. This helper is not yet registered as an IPC command.
-#[allow(dead_code)]
-pub(crate) async fn load_private_artwork(
-    store:&crate::sources::PrivateSourceStore,session:&crate::github_auth::GitHubSession,
-    catalog_url:&str,repository:&str,package_id:&str,field:&str
-)->Result<Artwork,String>{
-    let auth=session.snapshot()?;
-    let (repo,reference,path)=store.artwork_location(session,&auth,catalog_url,repository,package_id,field).await?;
-    let bytes=crate::github_auth::fetch_contents(&auth,&repo,&reference,&path,MAX_BYTES).await?;
-    let data=as_data(&bytes)?;
-    session.while_current(&auth,||Ok(Artwork{data,warning:None}))
-}
-
-#[tauri::command]
-pub(crate) async fn private_package_artwork(store:tauri::State<'_,crate::sources::PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,catalog_url:String,repository:String,package_id:String,field:String)->Result<Artwork,String>{
-    load_private_artwork(&store,&session,&catalog_url,&repository,&package_id,&field).await
-}
-
 #[cfg(test)]
 mod tests{
  use super::*;

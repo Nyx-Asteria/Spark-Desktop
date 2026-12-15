@@ -1,5 +1,5 @@
 //! Local staging only. No removable-media paths or write authority.
-use crate::{sources::{ResolvedTransfer,release_asset_client,download_release_asset},transfer_plan::Incoming,archive};
+use crate::{sources::{ResolvedTransfer,release_asset_client,release_bytes},transfer_plan::Incoming,archive};
 use serde::Serialize;
 use sha2::{Digest,Sha256};
 use std::{collections::BTreeMap,fs,io::{Read,Write},path::{Path,PathBuf}};
@@ -48,7 +48,7 @@ fn write_exact(dir:&Path,index:usize,bytes:&[u8],expected:&str)->Result<PathBuf,
  verify_file(&path,expected,bytes.len() as u64)?;
  Ok(path)
 }
-pub(crate) async fn stage(incoming:&[Incoming],resolved:&[ResolvedTransfer],indices:&[usize])->Result<StagedBatch,String>{
+pub(crate) async fn stage(incoming:&[Incoming],resolved:&[ResolvedTransfer],indices:&[usize],app:&tauri::AppHandle,session:&crate::github_auth::GitHubSession)->Result<StagedBatch,String>{
  if incoming.len()!=resolved.len()||indices.len()>crate::limits::PACKAGES{return Err("Invalid staging selection".into())}
  let mut groups:BTreeMap<(String,String,String),Vec<usize>>=BTreeMap::new();
  let mut total=0u64;let mut seen=std::collections::HashSet::new();
@@ -67,10 +67,11 @@ pub(crate) async fn stage(incoming:&[Incoming],resolved:&[ResolvedTransfer],indi
  }
  if downloads>MAX_BATCH{return Err("Selected archives exceed 2 GiB download limit".into())}
  let dir=tempfile::Builder::new().prefix("spark-verify-").tempdir().map_err(|e|e.to_string())?;
- let client=release_asset_client()?;let mut files=Vec::new();
+ let client=release_asset_client()?;let mut files=Vec::new();let auth=session.snapshot()?;
  for ((repo,tag,_),group) in groups{
   let r=&resolved[group[0]];
-  let (bytes,hash,publisher_digest_verified)=download_release_asset(&client,&repo,&tag,&r.asset_metadata).await?;
+  let root=crate::artwork::repository_dir(app,&repo)?.join("Releases");
+  let (bytes,hash,publisher_digest_verified)=release_bytes(&client,&repo,&tag,&r.asset_metadata,&root,r.private_repository,r.cache_release,session,&auth,Some(&r.asset_sha256)).await?;
   if hash!=r.asset_sha256{return Err("Release archive changed since inspection; refresh and review again".into())}
   for index in group{
    let i=&incoming[index];let r=&resolved[index];

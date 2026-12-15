@@ -165,7 +165,6 @@ fn main() {
     }).setup(move |app| {
         let path = app.path().app_config_dir()?.join("settings.json");
         app.manage(sources::SourceStore(Mutex::new(path.with_file_name("sources.json"))));
-        app.manage(sources::PrivateSourceStore::new(path.with_file_name("private-catalogs")));
         app.manage(collections::CollectionStore(Mutex::new(path.with_file_name("collections.json"))));
         app.manage(github_auth::GitHubPreference(Mutex::new(path.with_file_name("github-auth.json"))));
         app.manage(Store(Mutex::new(path)));

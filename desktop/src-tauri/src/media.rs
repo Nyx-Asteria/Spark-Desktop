@@ -846,16 +846,16 @@ pub(crate) struct UpdateTarget{repository:String,package_id:String,filename:Stri
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub(crate) struct LockedOverride{policy:crate::transfer_plan::LockedPolicy,token:String}
 #[tauri::command]
-pub async fn preview_usb_transfer(store:tauri::State<'_,crate::sources::SourceStore>,settings:tauri::State<'_,crate::Store>,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,verify_bytes:Option<bool>,update_targets:Option<Vec<UpdateTarget>>)->Result<TransferPreview,String>{
- prepare_transfer(&store,&settings,id,root,requests,verify_bytes.unwrap_or(false),None,update_targets.unwrap_or_default(),None).await
+pub async fn preview_usb_transfer(app:tauri::AppHandle,github:tauri::State<'_,crate::github_auth::GitHubSession>,store:tauri::State<'_,crate::sources::SourceStore>,settings:tauri::State<'_,crate::Store>,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,verify_bytes:Option<bool>,update_targets:Option<Vec<UpdateTarget>>)->Result<TransferPreview,String>{
+ prepare_transfer(&app,&github,&store,&settings,id,root,requests,verify_bytes.unwrap_or(false),None,update_targets.unwrap_or_default(),None).await
 }
 // Explicit preparation only; never writes to selected USB. No frontend
 // invocation until the owner-facing installation confirmation is integrated.
 #[tauri::command]
-pub async fn prepare_usb_recovery(store:tauri::State<'_,crate::sources::SourceStore>,settings:tauri::State<'_,crate::Store>,recovery:tauri::State<'_,std::sync::Arc<crate::recovery_store::AppRecovery>>,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,update_targets:Option<Vec<UpdateTarget>>,locked_override:Option<LockedOverride>)->Result<TransferPreview,String>{
- prepare_transfer(&store,&settings,id,root,requests,true,Some(recovery.inner().clone()),update_targets.unwrap_or_default(),locked_override).await
+pub async fn prepare_usb_recovery(app:tauri::AppHandle,github:tauri::State<'_,crate::github_auth::GitHubSession>,store:tauri::State<'_,crate::sources::SourceStore>,settings:tauri::State<'_,crate::Store>,recovery:tauri::State<'_,std::sync::Arc<crate::recovery_store::AppRecovery>>,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,update_targets:Option<Vec<UpdateTarget>>,locked_override:Option<LockedOverride>)->Result<TransferPreview,String>{
+ prepare_transfer(&app,&github,&store,&settings,id,root,requests,true,Some(recovery.inner().clone()),update_targets.unwrap_or_default(),locked_override).await
 }
-async fn prepare_transfer(store:&crate::sources::SourceStore,settings:&crate::Store,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,verify_bytes:bool,recovery:Option<std::sync::Arc<crate::recovery_store::AppRecovery>>,update_targets:Vec<UpdateTarget>,locked_override:Option<LockedOverride>)->Result<TransferPreview,String>{
+async fn prepare_transfer(app:&tauri::AppHandle,github:&crate::github_auth::GitHubSession,store:&crate::sources::SourceStore,settings:&crate::Store,id:String,root:String,requests:Vec<crate::sources::PlanRequest>,verify_bytes:bool,recovery:Option<std::sync::Arc<crate::recovery_store::AppRecovery>>,update_targets:Vec<UpdateTarget>,locked_override:Option<LockedOverride>)->Result<TransferPreview,String>{
  use crate::transfer_plan::{Existing,Lock,LockedPolicy,plan_with_skips,locked_decisions};
  if requests.is_empty()||requests.len()>crate::limits::PACKAGES{return Err("Select between 1 and 256 package releases".into())}
  let policy=crate::read_settings(&settings.0.lock().map_err(|e|e.to_string())?)?.locked_version_policy;
@@ -937,7 +937,7 @@ async fn prepare_transfer(store:&crate::sources::SourceStore,settings:&crate::St
  if verify_bytes&&preview.stage_allowed{
   let indices:Vec<_>=preview.plan.steps.iter().enumerate().filter(|(_,s)|s.action=="copy").map(|(i,_)|i).collect();
   if !indices.is_empty(){
-   let batch=crate::staging::stage(&incoming,&preview.resolved,&indices).await?;
+   let batch=crate::staging::stage(&incoming,&preview.resolved,&indices,app,github).await?;
    preview.destination.check()?;
    // Revalidate destination and inventory after network and local staging latency.
    let volume=preview.volume.clone();let snapshot=preview.snapshot.clone();let required=preview.plan.required_bytes;let expected_inventory=preview.inventory_digest.clone();

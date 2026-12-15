@@ -11,163 +11,6 @@ use crate::relations::Relation;
 
 pub struct SourceStore(pub Mutex<PathBuf>);
 
-// Private catalog snapshots never share the public sources.json path.
-// All access requires a current authenticated snapshot; no anonymous fallback.
-#[allow(dead_code)]
-pub(crate) struct PrivateSourceStore { root:PathBuf, lock:Mutex<()> }
-#[allow(dead_code)]
-impl PrivateSourceStore {
-    pub(crate) fn new(root:PathBuf)->Self{Self{root,lock:Mutex::new(())}}
-    fn catalog_path(&self,auth:&crate::github_auth::AuthSnapshot,url:&str)->Result<PathBuf,String>{
-        use sha2::{Digest,Sha256};
-        let digest=format!("{:x}",Sha256::digest(url.as_bytes()));
-        Ok(self.root.join(auth.account_key()?).join("catalogs").join(format!("{digest}.json")))
-    }
-    // Each catalog has its own atomic snapshot and permission provenance.
-    async fn import_catalog(&self,session:&crate::github_auth::GitHubSession,url:&str)->Result<(),String>{
-        let auth=session.snapshot()?;
-        auth.account_key()?;
-        let url=manifest_url(url)?;
-        let (repo,_,_)=catalog::raw_origin(&url)?;
-        let root_key=key(&format!("https://github.com/{repo}"))?;
-        let (root_id,_)=crate::github_auth::repository_identity(&auth,&root_key).await?;
-        let client=Client::builder().user_agent("SPARK-desktop/1.1").timeout(Duration::from_secs(25))
-            .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Private catalog client unavailable")?;
-        let (bytes,mut origins)=catalog::resolve_private(&client,&url,&auth).await?;
-        let mut sources=decode_import(&bytes)?;
-        for source in &mut sources{
-            let (_,issues)=distribution_rules(source);
-            if !issues.is_empty(){return Err(issues.join("; "))}
-            source.manifest_origin=Some(url.to_string());
-            origins.insert(source.key.clone());
-        }
-        let mut permissions=BTreeMap::new();
-        for origin in origins{
-            let (id,_)=crate::github_auth::repository_identity(&auth,&origin).await?;
-            if origin==root_key&&id!=root_id{return Err("Catalog repository identity changed".into())}
-            permissions.insert(origin,id);
-        }
-        let snapshot=PrivateCatalogSnapshot{origin:url.to_string(),permissions,sources};
-        session.while_current(&auth,||{
-            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
-            let path=self.catalog_path(&auth,url.as_str())?;
-            let parent=path.parent().ok_or("Missing private catalog directory")?;
-            fs::create_dir_all(parent).map_err(|_|"Private catalog directory unavailable")?;
-            let mut f=tempfile::NamedTempFile::new_in(parent).map_err(|_|"Private catalog storage unavailable")?;
-            let data=serde_json::to_vec(&snapshot).map_err(|_|"Private catalog serialization failed")?;
-            f.write_all(&data).and_then(|_|f.as_file().sync_all()).map_err(|_|"Private catalog write failed")?;
-            f.persist(path).map_err(|_|"Private catalog save failed")?;
-            Ok(())
-        })
-    }
-    async fn authorized_catalog(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,url:&str)->Result<PrivateCatalogSnapshot,String>{
-        let url=manifest_url(url)?;
-        let path=self.catalog_path(auth,url.as_str())?;
-        let (snapshot,bytes)=session.while_current(&auth,||{
-            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
-            let bytes=fs::read(&path).map_err(|_|"Private catalog unavailable")?;
-            let snapshot:PrivateCatalogSnapshot=serde_json::from_slice(&bytes).map_err(|_|"Invalid private catalog cache")?;
-            Ok((snapshot,bytes))
-        })?;
-        let (repo,_,_)=catalog::raw_origin(&url)?;
-        let root_key=key(&format!("https://github.com/{repo}"))?;
-        if snapshot.origin!=url.as_str()||!snapshot.permissions.contains_key(&root_key)||
-            snapshot.sources.iter().any(|s|!snapshot.permissions.contains_key(&s.key)){
-            return Err("Private catalog provenance incomplete".into())
-        }
-        for (repo,id) in &snapshot.permissions{
-            crate::github_auth::revalidate_repository(&auth,repo,*id).await?;
-        }
-        session.while_current(&auth,||{
-            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
-            if fs::read(&path).map_err(|_|"Private catalog unavailable")?!=bytes{return Err("Private catalog changed; retry".into())}
-            Ok(snapshot)
-        })
-    }
-    async fn read_catalog(&self,session:&crate::github_auth::GitHubSession,url:&str)->Result<Vec<Source>,String>{
-        let auth=session.snapshot()?;
-        Ok(self.authorized_catalog(session,&auth,url).await?.sources)
-    }
-    // Resolve only artwork declared by a verified catalog package; callers cannot
-    // supply arbitrary private file paths or bypass the catalog provenance checks.
-    pub(crate) async fn artwork_location(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,catalog_url:&str,repository:&str,package_id:&str,field:&str)->Result<(String,String,String),String>{
-        let snapshot=self.authorized_catalog(session,auth,catalog_url).await?;
-        let k=key(&format!("https://github.com/{repository}"))?;
-        let source=snapshot.sources.iter().find(|s|s.key==k).ok_or("Private repository unavailable")?;
-        let package=source.packages.iter().find(|p|p.id==package_id).ok_or("Private package unavailable")?;
-        let value=serde_json::to_value(package).map_err(|_|"Invalid artwork metadata")?;
-        if !matches!(field,"icon"|"tile"|"preview_0"|"preview_1"|"preview_2"|"preview_3"|"preview_4"|"preview_5"|"preview_6"|"preview_7"|"preview_8"|"preview_9"){return Err("Invalid artwork field".into())}
-        let path=value.get(field).and_then(|v|v.as_str()).ok_or("Artwork not declared")?;
-        let url=manifest_url(path)?;
-        let (repo,reference,path)=catalog::raw_origin(&url)?;
-        let k=key(&format!("https://github.com/{repo}"))?;
-        let id=snapshot.permissions.get(&k).ok_or("Artwork repository is outside catalog provenance")?;
-        crate::github_auth::revalidate_repository(auth,&k,*id).await?;
-        session.while_current(auth,||Ok((k,reference,path)))
-    }
-    // Enumerate only the current account's saved catalog origins. Revalidate
-    // before returning even an origin, since private repository names are metadata.
-    async fn list_catalogs(&self,session:&crate::github_auth::GitHubSession)->Result<Vec<String>,String>{
-        let auth=session.snapshot()?;
-        let dir=self.root.join(auth.account_key()?).join("catalogs");
-        let candidates=session.while_current(&auth,||{
-            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
-            let entries=match fs::read_dir(&dir){
-                Ok(entries)=>entries,
-                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Vec::new()),
-                Err(_)=>return Err("Private catalog directory unavailable".into())
-            };
-            let mut origins=Vec::new();
-            for entry in entries.take(256){
-                let entry=entry.map_err(|_|"Private catalog directory unavailable")?;
-                let path=entry.path();
-                if path.extension().and_then(|v|v.to_str())!=Some("json")||!entry.file_type().map_err(|_|"Private catalog entry unavailable")?.is_file(){continue}
-                let bytes=fs::read(&path).map_err(|_|"Private catalog unavailable")?;
-                if bytes.len()>8*1024*1024{continue}
-                let Ok(snapshot)=serde_json::from_slice::<PrivateCatalogSnapshot>(&bytes)else{continue};
-                if self.catalog_path(&auth,&snapshot.origin)?!=path{continue}
-                origins.push(snapshot.origin);
-            }
-            origins.sort();origins.dedup();Ok(origins)
-        })?;
-        let mut visible=Vec::new();
-        for origin in candidates{
-            if self.authorized_catalog(session,&auth,&origin).await.is_ok(){visible.push(origin)}
-        }
-        session.while_current(&auth,||Ok(visible))
-    }
-    fn account_path(&self,auth:&crate::github_auth::AuthSnapshot)->Result<PathBuf,String>{
-        Ok(self.root.join(auth.account_key()?).join("sources.json"))
-    }
-    fn read(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot)->Result<State,String>{
-        session.while_current(auth,||{
-            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
-            read(&self.account_path(auth)?)
-        })
-    }
-    fn save(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,state:&State)->Result<(),String>{
-        session.while_current(auth,||{
-            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
-            save(&self.account_path(auth)?,state)
-        })
-    }
-}
-
-// Explicit private IPC surface. Never pass these results to import_manifest,
-// public artwork sync, public collections or public transfer commands.
-#[tauri::command]
-pub(crate) async fn import_private_catalog(store:tauri::State<'_,PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<(),String>{
-    store.import_catalog(&session,&url).await
-}
-#[tauri::command]
-pub(crate) async fn list_private_catalogs(store:tauri::State<'_,PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>)->Result<Vec<String>,String>{
-    store.list_catalogs(&session).await
-}
-#[tauri::command]
-pub(crate) async fn read_private_catalog(store:tauri::State<'_,PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<Vec<Source>,String>{
-    store.read_catalog(&session,&url).await
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all="camelCase")]
 struct Package {
@@ -229,8 +72,6 @@ pub struct Source {
     #[serde(default)] pushed_at: Option<String>,
     #[serde(default)] inspections: std::collections::BTreeMap<String,CachedInspection>,
 }
-#[derive(Serialize,Deserialize)]
-struct PrivateCatalogSnapshot { origin:String, permissions:BTreeMap<String,u64>, sources:Vec<Source> }
 #[derive(Default, Serialize, Deserialize)]
 struct State { sources: Vec<Source> }
 fn read(path: &Path) -> Result<State,String> {
@@ -361,7 +202,7 @@ pub fn list_sources(store:tauri::State<'_,SourceStore>)->Result<Vec<Source>,Stri
     Ok(read(&store.0.lock().map_err(|e|e.to_string())?)?.sources)
 }
 #[tauri::command]
-pub async fn add_source(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<Vec<Source>,String>{
+pub async fn add_source(app:tauri::AppHandle,store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<Vec<Source>,String>{
     let k=key(&url)?;
     {let p=store.0.lock().map_err(|e|e.to_string())?;if read(&p)?.sources.iter().any(|s|s.key==k){return Err("Repository already added".into())}}
     let auth=session.snapshot()?;
@@ -375,7 +216,7 @@ pub async fn add_source(store:tauri::State<'_,SourceStore>,session:tauri::State<
             Err(e)=>source.warning=Some(format!("Community catalog unavailable; generated metadata retained: {e}")),
         }
     }
-    auto_inspect_latest(&mut source).await;
+    auto_inspect_latest(&mut source,&app,&session,&auth).await;
     session.while_current(&auth,||{
         let p=store.0.lock().map_err(|e|e.to_string())?;
         let mut state=read(&p)?;
@@ -400,7 +241,7 @@ fn refresh_imported_metadata(old:&Source,linked:Option<Source>,fresh:Source)->So
     next
 }
 #[tauri::command]
-pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String,metadata_only:Option<bool>)->Result<Vec<Source>,String>{
+pub async fn refresh_source(app:tauri::AppHandle,store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String,metadata_only:Option<bool>)->Result<Vec<Source>,String>{
     let k=self::key(&format!("https://github.com/{key}"))?;
     let old={
         let p=store.0.lock().map_err(|e|e.to_string())?;
@@ -436,7 +277,7 @@ pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::St
                     fresh=refresh_imported_metadata(&old,linked,fresh);
                 }
                 restore_refresh_cache(&mut fresh,&old);
-                if !metadata_only.unwrap_or(false){auto_inspect_latest(&mut fresh).await;}
+                if !metadata_only.unwrap_or(false){auto_inspect_latest(&mut fresh,&app,&session,&auth).await;}
                 // Generated package IDs can temporarily disappear when a release
                 // changes and needs reinspection. Keep their preferences until
                 // they can be rediscovered; only declared lists are authoritative.
@@ -1097,11 +938,13 @@ fn validate_asset_url(k:&str,tag:&str,asset:&Asset)->Result<Url,String>{
     Ok(url)
 }
 #[tauri::command]
-pub async fn inspect_release_assets(store:tauri::State<'_,SourceStore>,key:String,tag:String)->Result<ReleaseInspection,String>{
+pub async fn inspect_release_assets(app:tauri::AppHandle,store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String,tag:String)->Result<ReleaseInspection,String>{
     let k=self::key(&format!("https://github.com/{key}"))?;
-    let (assets,scope)={let p=store.0.lock().map_err(|e|e.to_string())?;let state=read(&p)?;let s=state.sources.iter().find(|s|s.key==k).ok_or("Unknown repository")?;let r=s.discovery.as_ref().and_then(|d|d.releases.iter().find(|r|r.tag_name==tag&&!r.draft)).ok_or("Unknown published release")?;(r.assets.clone(),inspection_scope(s,&tag))};
+    let auth=session.snapshot()?;
+    let (assets,scope,private,policy,expected)={let p=store.0.lock().map_err(|e|e.to_string())?;let state=read(&p)?;let s=state.sources.iter().find(|s|s.key==k).ok_or("Unknown repository")?;let r=s.discovery.as_ref().and_then(|d|d.releases.iter().find(|r|r.tag_name==tag&&!r.draft)).ok_or("Unknown published release")?;(r.assets.clone(),inspection_scope(s,&tag),s.private_repository,s.release_cache_policy()?,s.inspections.get(&tag).filter(|c|cache_matches(s,r,c)).map(|c|c.result.assets.iter().map(|a|(a.asset.clone(),a.asset_sha256.clone())).collect::<BTreeMap<_,_>>()).unwrap_or_default())};
     if scope.as_ref().is_some_and(|m|m.is_empty()){return Err("No declared package assets for this release".into())}
-    let result=inspect_assets(&k,&tag,&assets,scope.as_deref()).await?;
+    let result=inspect_assets(&k,&tag,&assets,scope.as_deref(),&app,&session,&auth,private,policy,&expected).await?;
+    session.while_current(&auth,||{
     let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
     let s=state.sources.iter_mut().find(|s|s.key==k).ok_or("Repository removed during inspection")?;
     let current=s.discovery.as_ref().and_then(|d|d.releases.iter().find(|r|r.tag_name==tag)).ok_or("Release removed during inspection")?;
@@ -1114,6 +957,7 @@ pub async fn inspect_release_assets(store:tauri::State<'_,SourceStore>,key:Strin
     discover_packages_from_inspections(s);
     s.package_commit_resolutions.clear();
     save(&p,&state)?;Ok(result)
+    })
 }
 #[cfg(test)]
 mod release_inspection_tests{
@@ -1270,7 +1114,54 @@ async fn verify_asset_response(mut r:reqwest::Response,a:&Asset)->Result<(Vec<u8
             let verified=if let Some(expected)=&a.digest{if expected.to_ascii_lowercase()!=format!("sha256:{digest}"){return Err("Publisher asset digest mismatch or unsupported digest".into())}true}else{false};
     Ok((b,digest,verified))
 }
-async fn inspect_assets(k:&str,tag:&str,assets:&[Asset],scope:Option<&[AssetMapping]>)->Result<ReleaseInspection,String>{
+// Managed release cache: filenames are sanitized and include the immutable asset
+// identity hash. An offline archive is trusted only against a publisher digest
+// or a previously reviewed inspection digest; no sidecar self-certification.
+fn release_cache_path(root:&Path,tag:&str,a:&Asset)->Result<PathBuf,String>{
+    use sha2::{Digest,Sha256};
+    let identity=serde_json::to_vec(&(tag,&a.name,a.id,a.size,&a.digest,&a.browser_download_url)).map_err(|_|"Invalid asset identity")?;
+    Ok(root.join(crate::artwork::safe_component(tag)).join(format!("{}-{}.zip",crate::artwork::safe_component(&a.name),format!("{:x}",Sha256::digest(identity)))))
+}
+fn cached_release(root:&Path,tag:&str,a:&Asset,expected:Option<&str>)->Result<(Vec<u8>,String,bool),String>{
+    use sha2::{Digest,Sha256};use std::io::Read;
+    if a.size==0||a.size>MAX_RELEASE_ASSET{return Err("Asset outside download size limit".into())}
+    let path=release_cache_path(root,tag,a)?;
+    let meta=fs::symlink_metadata(&path).map_err(|_|"Release not cached")?;
+    if !meta.is_file()||meta.file_type().is_symlink()||meta.len()!=a.size{return Err("Cached archive type or size mismatch".into())}
+    #[cfg(windows)]{use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return Err("Cached archive reparse point".into())}}
+    let mut bytes=Vec::new();fs::File::open(&path).map_err(|_|"Cached archive unavailable")?.take(a.size+1).read_to_end(&mut bytes).map_err(|_|"Cached archive read failed")?;
+    let digest=format!("{:x}",Sha256::digest(&bytes));
+    if bytes.len() as u64!=a.size{return Err("Cached archive size changed".into())}
+    let verified=if let Some(p)=&a.digest{if !p.eq_ignore_ascii_case(&format!("sha256:{digest}")){return Err("Cached publisher digest mismatch".into())}true}else{false};
+    if expected.is_some_and(|e|e!=digest)||(!verified&&expected.is_none()){return Err("Cached archive lacks matching trusted digest".into())}
+    Ok((bytes,digest,verified))
+}
+pub(crate) async fn release_bytes(c:&Client,k:&str,tag:&str,a:&Asset,root:&Path,private:bool,cache:bool,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,expected:Option<&str>)->Result<(Vec<u8>,String,bool),String>{
+    if cache{if let Ok(hit)=cached_release(root,tag,a,expected){return Ok(hit)}}
+    let result=if private{
+        auth.account_key().map_err(|_|"Private release is not cached; enable GitHub authentication")?;
+        // Verify the current release contains this exact asset before using ID-based transport.
+        let url=api_path(k,&["releases","tags",tag])?;
+        let r=auth.get(c,url)?.send().await.map_err(|_|"Private release access unavailable")?;
+        if !r.status().is_success(){return Err("Private release access unavailable".into())}
+        let live:Release=serde_json::from_slice(&body(r).await?).map_err(|_|"Invalid release metadata")?;
+        if live.draft||live.tag_name!=tag||!live.assets.iter().any(|x|x==a){return Err("Private release changed; refresh repository".into())}
+        download_authenticated_release_asset(k,tag,a,auth).await?
+    }else{download_release_asset(c,k,tag,a).await?};
+    if expected.is_some_and(|e|e!=result.1){return Err("Release archive changed since inspection; refresh and review again".into())}
+    if cache{
+        session.while_current(auth,||{
+            let path=release_cache_path(root,tag,a)?;
+            let dir=path.parent().ok_or("Missing release cache directory")?;
+            fs::create_dir_all(dir).map_err(|_|"Release cache directory unavailable")?;
+            let mut f=tempfile::NamedTempFile::new_in(dir).map_err(|_|"Release cache unavailable")?;
+            f.write_all(&result.0).and_then(|_|f.as_file().sync_all()).map_err(|_|"Release cache write failed")?;
+            f.persist(path).map_err(|_|"Release cache save failed")?;Ok(())
+        })?;
+    }
+    Ok(result)
+}
+async fn inspect_assets(k:&str,tag:&str,assets:&[Asset],scope:Option<&[AssetMapping]>,app:&tauri::AppHandle,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,private:bool,policy:ReleaseCachePolicy,expected:&BTreeMap<String,String>)->Result<ReleaseInspection,String>{
     const MAX:u64=MAX_RELEASE_ASSET;
     let c=release_asset_client()?;
     let mut inspected=Vec::new();let mut warnings=Vec::new();let mut count=0;let mut budget=0u64;
@@ -1279,7 +1170,9 @@ async fn inspect_assets(k:&str,tag:&str,assets:&[Asset],scope:Option<&[AssetMapp
         if a.size>MAX||count>=64||budget.saturating_add(a.size)>crate::limits::BATCH{warnings.push(format!("{}: inspection budget exceeded",a.name));continue}
         count+=1;budget=budget.saturating_add(a.size);
         let result:Result<InspectedAsset,String>=async{
-            let (b,digest,verified)=download_release_asset(&c,k,tag,a).await?;
+            let root=crate::artwork::repository_dir(app,k)?.join("Releases");
+            let cache=private||policy!=ReleaseCachePolicy::OnDemand;
+            let (b,digest,verified)=release_bytes(&c,k,tag,a,&root,private,cache,session,auth,expected.get(&a.name).map(String::as_str)).await?;
             let framework=k=="open-hmg/hmg-api"&&scope.is_some_and(|m|m.iter().any(|x|x.asset==a.name&&x.format=="framework-update"));
             let inspection=tauri::async_runtime::spawn_blocking(move||{
                 if framework{let c=crate::archive::framework_update(&b)?.ok_or("Not a recognized framework update")?;Ok(crate::archive::Inspection{format:"framework update candidate".into(),candidates:vec![c],warnings:vec!["Structural recognition only; publisher signature and compatibility not verified.".into()]})}
@@ -1326,15 +1219,24 @@ fn discover_packages_from_inspections(source:&mut Source){
         if let Some(d)=&mut source.discovery{d.status="inspection_discovered".into();d.message="Packages recognized from published ZIP contents; older releases may need inspection. Signatures not verified.".into();}
     }
 }
-async fn auto_inspect_latest(source:&mut Source){
+async fn auto_inspect_latest(source:&mut Source,app:&tauri::AppHandle,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot){
     let mut releases=source.discovery.as_ref().map(|d|d.releases.clone()).unwrap_or_default();
     releases.sort_by(|a,b|b.published_at.cmp(&a.published_at).then(a.tag_name.cmp(&b.tag_name)));
-    // At most one release per channel per source; declared scope excludes unrelated ZIPs.
-    for prerelease in [false,true]{
-        let Some(r)=releases.iter().find(|r|r.prerelease==prerelease&&r.assets.iter().any(|a|a.name.to_ascii_lowercase().ends_with(".zip"))&&inspection_scope(source,&r.tag_name).is_none_or(|m|!m.is_empty()))else{continue};
-        if source.inspections.get(&r.tag_name).is_some_and(|c|cache_matches(source,r,c)&&c.result.warnings.is_empty()){continue}
+    let policy=source.release_cache_policy().unwrap_or(ReleaseCachePolicy::OnDemand);
+    let mut channels=HashSet::new();let mut budget=0u64;
+    for r in &releases{
         let scope=inspection_scope(source,&r.tag_name);
-        match inspect_assets(&source.key,&r.tag_name,&r.assets,scope.as_deref()).await{
+        if scope.as_ref().is_some_and(|m|m.is_empty())||!r.assets.iter().any(|a|a.name.to_ascii_lowercase().ends_with(".zip")){continue}
+        if policy!=ReleaseCachePolicy::All&&!channels.insert(r.prerelease){continue}
+        let existing=source.inspections.get(&r.tag_name).filter(|c|cache_matches(source,r,c));
+        let expected=existing.map(|c|c.result.assets.iter().map(|a|(a.asset.clone(),a.asset_sha256.clone())).collect::<BTreeMap<_,_>>()).unwrap_or_default();
+        let cache=source.private_repository||policy!=ReleaseCachePolicy::OnDemand;
+        let root=crate::artwork::repository_dir(app,&source.key).ok().map(|p|p.join("Releases"));
+        if existing.is_some_and(|c|c.result.warnings.is_empty())&&(!cache||root.as_ref().is_some_and(|root|r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).all(|a|cached_release(root,&r.tag_name,a,expected.get(&a.name).map(String::as_str)).is_ok()))){continue}
+        let needed=r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).fold(0u64,|sum,a|sum.saturating_add(a.size));
+        if budget.saturating_add(needed)>crate::limits::BATCH{if let Some(d)=&mut source.discovery{d.warnings.push("Automatic release cache budget reached; refresh again to continue".into());}break}
+        budget+=needed;
+        match inspect_assets(&source.key,&r.tag_name,&r.assets,scope.as_deref(),app,session,auth,source.private_repository,policy,&expected).await{
             Ok(mut result)=>{validate_declared_identities(source,scope.as_deref(),&mut result);source.inspections.insert(r.tag_name.clone(),CachedInspection{assets:r.assets.clone(),scope,result});},
             Err(e)=>{if let Some(d)=&mut source.discovery{d.warnings.push(format!("Automatic inspection {}: {e}",r.tag_name));}}
         }
@@ -1350,6 +1252,8 @@ pub(crate) struct ResolvedTransfer{
     pub(crate) repository:String,pub(crate) tag:String,pub(crate) asset:String,pub(crate) asset_sha256:String,pub(crate) member:Option<String>,
     pub(crate) id:String,pub(crate) version:String,pub(crate) sha256:String,
     #[serde(skip)] pub(crate) asset_metadata:Asset,
+    #[serde(skip)] pub(crate) private_repository:bool,
+    #[serde(skip)] pub(crate) cache_release:bool,
     pub(crate) bundle:Option<crate::dependency_review::BundleKey>,
     #[serde(skip)] pub(crate) requires:Vec<Relation>,
     #[serde(skip)] pub(crate) conflicts:Vec<Relation>,
@@ -1385,7 +1289,7 @@ fn transfer_candidate(state:&State,request:&PlanRequest,global_preference:&str)-
     let s=state.sources.iter().find(|s|s.key==k&&s.enabled).ok_or("Unknown or disabled source")?;
     let p=s.packages.iter().find(|p|p.id==request.package_id).ok_or("Unknown package")?;
     let d=s.discovery.as_ref().ok_or("No release discovery")?;
-    if d.status=="release_error"||d.status=="mapping_error"{return Err("Refresh or correct repository metadata".into())}
+    if d.status=="mapping_error"||(d.status=="release_error"&&!s.private_repository){return Err("Refresh or correct repository metadata".into())}
     let r=d.releases.iter().find(|r|r.tag_name==request.tag&&!r.draft).ok_or("Unknown published release")?;
     let cache=s.inspections.get(&r.tag_name).ok_or("Inspect this release first")?;
     if !cache_matches(s,r,cache)||!cache.result.warnings.is_empty(){return Err("Inspection stale or incomplete".into())}
@@ -1427,7 +1331,7 @@ fn transfer_candidate(state:&State,request:&PlanRequest,global_preference:&str)-
             Some(crate::dependency_review::BundleKey{repository:k.clone(),tag:r.tag_name.clone(),asset:a.asset.clone(),asset_sha256:a.asset_sha256.clone()})
         }else{None};
         let metadata=r.assets.iter().find(|x|x.name==a.asset).ok_or("Inspected asset no longer published")?.clone();
-        let origin=ResolvedTransfer{repository:k.clone(),tag:r.tag_name.clone(),asset:a.asset.clone(),asset_sha256:a.asset_sha256.clone(),member,id:c.id.clone(),version:c.version.clone(),sha256:c.sha256.clone(),asset_metadata:metadata,bundle,
+        let origin=ResolvedTransfer{repository:k.clone(),tag:r.tag_name.clone(),asset:a.asset.clone(),asset_sha256:a.asset_sha256.clone(),member,id:c.id.clone(),version:c.version.clone(),sha256:c.sha256.clone(),asset_metadata:metadata,private_repository:s.private_repository,cache_release:s.private_repository||s.release_cache_policy()?!=ReleaseCachePolicy::OnDemand,bundle,
             requires:p.requires.iter().chain(&c.requires).cloned().collect(),conflicts:p.conflicts.iter().chain(&c.conflicts).cloned().collect(),hmgapi:c.hmgapi.clone()};
         alternatives.push((Incoming{filename,id:c.id.clone(),version:c.version.clone(),sha256:c.sha256.clone(),bytes:c.bytes as u64,intent:if preferred.as_deref()==Some(r.tag_name.as_str()){Intent::AddPreferred}else{Intent::AddHistorical},supersedes:None},origin));
     }
