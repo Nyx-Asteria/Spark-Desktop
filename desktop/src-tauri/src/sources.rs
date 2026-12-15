@@ -532,7 +532,7 @@ struct Discovery { status:String, message:String, releases:Vec<Release>, warning
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Release { tag_name:String, #[serde(default)] name:Option<String>, #[serde(default)] body:Option<String>, #[serde(default)] published_at:Option<String>, prerelease:bool, draft:bool, assets:Vec<Asset> }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub(crate) struct Asset { name:String, pub(crate) size:u64, #[serde(default)] digest:Option<String>, #[serde(default)] browser_download_url:Option<String> }
+pub(crate) struct Asset { #[serde(default,skip_serializing_if="Option::is_none")] id:Option<u64>, name:String, pub(crate) size:u64, #[serde(default)] digest:Option<String>, #[serde(default)] browser_download_url:Option<String> }
 fn classify(source:&Source,releases:Vec<Release>)->Discovery {
     let mut warnings=Vec::new();
     for p in &source.packages {
@@ -592,7 +592,7 @@ mod discovery_tests {
     #[test]fn diagnostics(){
         let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A"}]}"#).unwrap().remove(0);
         let d=classify(&s,vec![]);assert_eq!(d.status,"no_releases");assert_eq!(d.warnings.len(),2);
-        let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"unknown.zip".into(),size:10,digest:None,browser_download_url:None}]};
+        let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"unknown.zip".into(),size:10,digest:None,browser_download_url:None}]};
         assert_eq!(classify(&s,vec![r.clone()]).status,"format_unknown");
         let framework=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"}]}"#).unwrap().remove(0);
         assert_eq!(classify(&framework,vec![r]).status,"catalog_only");
@@ -799,27 +799,27 @@ fn map_assets(s:&Source,releases:&[Release])->(Vec<AssetMapping>,Vec<String>){
 #[cfg(test)]
 mod mapping_tests{
  use super::*;
- #[test]fn framework_mapping_excludes_installers(){let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"}],"distribution":[{"assetPattern":"hmgapi-*-update.zip","format":"framework-update","packages":["hmgapi"]}]}"#).unwrap().remove(0);let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:["hmgapi-1-update.zip","hmgapi-1-usb.zip","hmgapi-1-adb.zip","hmgapi-1-nemesis.zip"].iter().map(|n|Asset{name:n.to_string(),size:10,digest:None,browser_download_url:None}).collect()};let (m,e)=map_assets(&s,&[r]);assert!(e.is_empty());assert_eq!(m.len(),1);assert_eq!(m[0].asset,"hmgapi-1-update.zip");}
+ #[test]fn framework_mapping_excludes_installers(){let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"}],"distribution":[{"assetPattern":"hmgapi-*-update.zip","format":"framework-update","packages":["hmgapi"]}]}"#).unwrap().remove(0);let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:["hmgapi-1-update.zip","hmgapi-1-usb.zip","hmgapi-1-adb.zip","hmgapi-1-nemesis.zip"].iter().map(|n|Asset{id:None,name:n.to_string(),size:10,digest:None,browser_download_url:None}).collect()};let (m,e)=map_assets(&s,&[r]);assert!(e.is_empty());assert_eq!(m.len(),1);assert_eq!(m[0].asset,"hmgapi-1-update.zip");}
  #[test]fn catalog_only_sibling_does_not_block_native_update(){
   let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"},{"id":"hmgapi-nemesis","name":"HMG-API (NEMESIS)","internalId":"hmgapi"}],"distribution":[{"assetPattern":"hmgapi-*-update.zip","format":"framework-update","packages":["hmgapi"]}]}"#).unwrap().remove(0);
-  let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"hmgapi-1-update.zip".into(),size:10,digest:None,browser_download_url:None}]};
+  let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"hmgapi-1-update.zip".into(),size:10,digest:None,browser_download_url:None}]};
   let d=classify(&s,vec![r]);assert_eq!(d.status,"mapping_pending");assert_eq!(d.mappings.len(),1);assert_eq!(d.mappings[0].package,"hmgapi");
  }
  #[test]fn excluded_release_is_not_mapped(){
   let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A","excludedReleases":["v2"]}],"distribution":[{"assetPattern":"a-*.zip","format":"standalone","packages":["a"]}]}"#).unwrap().remove(0);
-  let releases:Vec<_>=["v1","v2"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"a-release.zip".into(),size:10,digest:None,browser_download_url:None}]}).collect();
+  let releases:Vec<_>=["v1","v2"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"a-release.zip".into(),size:10,digest:None,browser_download_url:None}]}).collect();
   let (m,e)=map_assets(&s,&releases);assert!(e.is_empty());assert_eq!(m.len(),1);assert_eq!(m[0].tag,"v1");
  }
  #[test]fn excluded_release_wildcard_is_not_mapped(){
   let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A","excludedReleases":["*-rc*"]}],"distribution":[{"assetPattern":"a-*.zip","format":"standalone","packages":["a"]}]}"#).unwrap().remove(0);
-  let releases:Vec<_>=["v1.0.0","v1.0.0-rc.12","v2.3.4-rc.1","v2.3.4-beta.1","v12.34.56"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"a-release.zip".into(),size:10,digest:None,browser_download_url:None}]}).collect();
+  let releases:Vec<_>=["v1.0.0","v1.0.0-rc.12","v2.3.4-rc.1","v2.3.4-beta.1","v12.34.56"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"a-release.zip".into(),size:10,digest:None,browser_download_url:None}]}).collect();
   let (m,e)=map_assets(&s,&releases);assert!(e.is_empty());assert_eq!(m.iter().map(|x|x.tag.as_str()).collect::<Vec<_>>(),vec!["v1.0.0","v2.3.4-beta.1","v12.34.56"]);
  }
  #[test]fn wildcard(){assert!(glob("a-*.zip","a-1.zip"));assert!(!glob("a-*.zip","b-1.zip"));assert!(glob("a?.zip","a1.zip"));}
  #[test]fn paths(){for p in ["../a.zip","a/../b.zip","C:/a.zip","/a.zip","a\\b.zip","a//b.zip"]{assert!(!safe_member(p));}assert!(safe_member("nested/a.zip"));}
  #[test]fn declared_bundle(){
   let s=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A"},{"id":"b","name":"B"}],"distribution":[{"assetPattern":"suite-*.zip","format":"bundle","packages":["a","b"],"members":[{"package":"a","path":"a.zip"},{"package":"b","path":"b.zip"}]}]}"#).unwrap().remove(0);
-  let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{name:"suite-1.zip".into(),size:10,digest:None,browser_download_url:None}]};
+  let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"suite-1.zip".into(),size:10,digest:None,browser_download_url:None}]};
   let (m,e)=map_assets(&s,&[r]);assert!(e.is_empty());assert_eq!(m.len(),2);
  }
 }
@@ -888,7 +888,7 @@ mod release_inspection_tests{
   let bundle=zip(&[("HMGAPI/updates/one.zip",&one),("HMGAPI/updates/two.zip",&two)]);
   let inspected=crate::archive::inspect(&bundle).unwrap();
   assert_eq!(inspected.candidates.len(),2);
-  let asset=Asset{name:"bundle.zip".into(),size:bundle.len() as u64,digest:Some(format!("sha256:{:x}",Sha256::digest(&bundle))),browser_download_url:Some("https://github.com/a/b/releases/download/v1/bundle.zip".into())};
+  let asset=Asset{id:None,name:"bundle.zip".into(),size:bundle.len() as u64,digest:Some(format!("sha256:{:x}",Sha256::digest(&bundle))),browser_download_url:Some("https://github.com/a/b/releases/download/v1/bundle.zip".into())};
   let release=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![asset]};
   let assets=vec![InspectedAsset{asset:"bundle.zip".into(),tag:"v1".into(),asset_sha256:format!("{:x}",Sha256::digest(&bundle)),publisher_digest_verified:true,format:inspected.format,candidates:inspected.candidates,warnings:vec![]}];
   let (preferred,warnings)=preferred_candidates(&assets);assert!(warnings.is_empty());
@@ -921,7 +921,11 @@ mod release_inspection_tests{
   assert_eq!(fresh.preferences.get("two").map(String::as_str),Some("commit"));
  }
 
- #[test]fn asset_origin(){let mut a=Asset{name:"x.zip".into(),size:1,digest:None,browser_download_url:Some("https://github.com/A/B/releases/download/v1/x.zip".into())};assert!(validate_asset_url("a/b","v1",&a).is_ok());a.browser_download_url=Some("https://example.com/x.zip".into());assert!(validate_asset_url("a/b","v1",&a).is_err());}
+ #[test]fn signed_asset_redirect_is_restricted(){
+  assert!(signed_asset_target(&Url::parse("https://release-assets.githubusercontent.com/a?sig=test").unwrap()));
+  for u in ["http://release-assets.githubusercontent.com/a","https://release-assets.githubusercontent.com.evil/a","https://user@objects.githubusercontent.com/a","https://objects.githubusercontent.com:8443/a","https://github.com/a","https://api.github.com/a","https://objects.githubusercontent.com/a#fragment"]{assert!(!signed_asset_target(&Url::parse(u).unwrap()));}
+ }
+ #[test]fn asset_origin(){let mut a=Asset{id:None,name:"x.zip".into(),size:1,digest:None,browser_download_url:Some("https://github.com/A/B/releases/download/v1/x.zip".into())};assert!(validate_asset_url("a/b","v1",&a).is_ok());a.browser_download_url=Some("https://example.com/x.zip".into());assert!(validate_asset_url("a/b","v1",&a).is_err());}
 }
 
 #[derive(Clone,Debug,Serialize,Deserialize)]
@@ -977,13 +981,47 @@ pub(crate) fn release_asset_client()->Result<Client,String>{
         if attempt.previous().len()<4&&u.scheme()=="https"&&matches!(u.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"|"github.com"))&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none(){attempt.follow()}else{attempt.stop()}
     })).build().map_err(|e|e.to_string())
 }
+// Only GitHub API receives the credential. Signed CDN URLs are fetched using
+// a separate anonymous client and never included in diagnostic errors.
+fn signed_asset_target(url:&Url)->bool{
+    url.scheme()=="https"&&matches!(url.host_str(),Some("release-assets.githubusercontent.com"|"objects.githubusercontent.com"))
+        &&url.port().is_none()&&url.username().is_empty()&&url.password().is_none()&&url.fragment().is_none()
+}
+#[allow(dead_code)]
+async fn authenticated_asset_response(k:&str,tag:&str,a:&Asset,auth:&crate::github_auth::AuthSnapshot)->Result<reqwest::Response,String>{
+    validate_asset_url(k,tag,a)?;
+    let id=a.id.filter(|id|*id>0).ok_or("Release asset ID missing; refresh repository")?;
+    let url=api_path(k,&["releases","assets",&id.to_string()])?;
+    let c=Client::builder().user_agent("SPARK-desktop/1.1").timeout(Duration::from_secs(45))
+        .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Asset client unavailable")?;
+    let r=auth.get(&c,url)?.header("Accept","application/octet-stream")
+        .header("X-GitHub-Api-Version","2022-11-28").send().await.map_err(|_|"GitHub asset request failed")?;
+    if r.status().is_redirection(){
+        let location=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Missing asset redirect")?;
+        let target=Url::parse(location).map_err(|_|"Invalid asset redirect")?;
+        if !signed_asset_target(&target){return Err("Unexpected asset redirect destination".into())}
+        return c.get(target).send().await.map_err(|_|"Signed asset download failed")
+    }
+    Ok(r)
+}
+#[allow(dead_code)]
+pub(crate) async fn download_authenticated_release_asset(k:&str,tag:&str,a:&Asset,auth:&crate::github_auth::AuthSnapshot)->Result<(Vec<u8>,String,bool),String>{
+    if a.size==0||a.size>MAX_RELEASE_ASSET{return Err("Asset outside download size limit".into())}
+    let r=authenticated_asset_response(k,tag,a,auth).await?;
+    verify_asset_response(r,a).await
+}
 pub(crate) async fn download_release_asset(c:&Client,k:&str,tag:&str,a:&Asset)->Result<(Vec<u8>,String,bool),String>{
+    if a.size==0||a.size>MAX_RELEASE_ASSET{return Err("Asset outside download size limit".into())}
+    let url=validate_asset_url(k,tag,a)?;
+    let r=c.get(url).send().await.map_err(|_|"Asset download failed")?;
+    verify_asset_response(r,a).await
+}
+async fn verify_asset_response(mut r:reqwest::Response,a:&Asset)->Result<(Vec<u8>,String,bool),String>{
     use sha2::{Sha256,Digest};
     if a.size==0||a.size>MAX_RELEASE_ASSET{return Err("Asset outside download size limit".into())}
-            let url=validate_asset_url(k,tag,a)?;
-            let mut r=c.get(url).send().await.map_err(|e|e.to_string())?;
-            if !r.status().is_success(){return Err(format!("Asset HTTP {}",r.status()))}
-            let mut b=Vec::new();while let Some(chunk)=r.chunk().await.map_err(|e|e.to_string())?{if b.len()+chunk.len()>MAX_RELEASE_ASSET as usize||b.len()+chunk.len()>a.size as usize{return Err("Asset exceeds declared size or download limit".into())}b.extend_from_slice(&chunk);}
+            if !r.status().is_success(){return Err(format!("Asset HTTP {}",r.status().as_u16()))}
+            if r.content_length().is_some_and(|n|n>a.size||n>MAX_RELEASE_ASSET){return Err("Asset exceeds declared size or download limit".into())}
+            let mut b=Vec::new();while let Some(chunk)=r.chunk().await.map_err(|_|"Asset response interrupted")?{if b.len()+chunk.len()>MAX_RELEASE_ASSET as usize||b.len()+chunk.len()>a.size as usize{return Err("Asset exceeds declared size or download limit".into())}b.extend_from_slice(&chunk);}
             if b.len() as u64!=a.size{return Err("Asset size mismatch".into())}
             let digest=format!("{:x}",Sha256::digest(&b));
             let verified=if let Some(expected)=&a.digest{if expected.to_ascii_lowercase()!=format!("sha256:{digest}"){return Err("Publisher asset digest mismatch or unsupported digest".into())}true}else{false};
@@ -1180,7 +1218,7 @@ mod comprehensive_manifest_fixture_tests{
   assert_eq!(serde_json::to_value(parse_manifest(&serde_json::to_vec(&m).unwrap()).unwrap()).unwrap(),value);
   let source=decode_import(data).unwrap().remove(0);
   let (rules,issues)=distribution_rules(&source);assert_eq!(rules.len(),3);assert!(issues.is_empty(),"{issues:?}");
-  let releases:Vec<_>=["v1.0.0","v1.1.0-rc.1"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:Some("## Fixture changelog".into()),published_at:None,prerelease:tag.contains("-rc"),draft:false,assets:["ui-1.zip","bundle-1.zip","wrapper-1.zip"].iter().map(|name|Asset{name:name.to_string(),size:10,digest:None,browser_download_url:None}).collect()}).collect();
+  let releases:Vec<_>=["v1.0.0","v1.1.0-rc.1"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:Some("## Fixture changelog".into()),published_at:None,prerelease:tag.contains("-rc"),draft:false,assets:["ui-1.zip","bundle-1.zip","wrapper-1.zip"].iter().map(|name|Asset{id:None,name:name.to_string(),size:10,digest:None,browser_download_url:None}).collect()}).collect();
   let (mapped,issues)=map_assets(&source,&releases);assert!(issues.is_empty(),"{issues:?}");assert_eq!(mapped.len(),8);
  }
 }

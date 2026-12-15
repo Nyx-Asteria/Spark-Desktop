@@ -140,3 +140,6 @@ Integrate useful approved fields naturally in phases, complete leftovers e.g. ca
 
 ## External publisher references checkpoint
 Implemented canonical repository + optional manifestPath/ref, default branch discovery, immutable publisher commit/tree validation, identity matching, pinned artwork and duplicate checks. Public catalog file bytes remain anonymous; separate private resolver uses authenticated contents. Failure aborts entire resolution; no partial metadata replacement. Account-scoped private import, per-reference refresh behavior, asset transport and physical acceptance remain pending.
+
+## Authenticated release transport checkpoint
+- Asset metadata now preserves numeric GitHub asset ID (optional for legacy caches). Native authenticated download uses repository-scoped asset endpoint with explicit octet-stream, no automatic redirects; approved signed CDN targets fetched without authorization, with sanitized errors and shared byte-size/SHA-256 verification. Public transfer path unchanged except shared verification. Private download helper not wired into inspection or USB transfer yet; account-scoped cache and current release identity revalidation still required. Existing excludedReleases runtime also supports wildcard matching (verified mapping test); previous conversational statement that wildcards were absent was incorrect.
