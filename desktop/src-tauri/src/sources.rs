@@ -213,6 +213,7 @@ struct Manifest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Source {
     key: String, name: String, enabled: bool, publisher_manifest: bool,
+    #[serde(default)] private_repository: bool,
     #[serde(alias="plugins")]
     packages: Vec<Package>, distribution: Vec<serde_json::Value>,
     // Nested in the persisted source to prevent publisher fields colliding with local state.
@@ -318,9 +319,10 @@ async fn discover(k:&str,auth:&crate::github_auth::AuthSnapshot)->Result<Source,
     if !r.status().is_success(){return Err(status_error(r.status()))}
     let meta:Repo=serde_json::from_slice(&body(r).await?).map_err(|e|format!("Invalid repository metadata: {e}"))?;
     if meta.full_name.to_ascii_lowercase()!=k{return Err("Repository identity changed; add its current URL".into())}
-    if meta.private{return Err("Private repository access is not enabled until authenticated cache isolation is ready".into())}
+    if meta.private{auth.account_key()?;}
     let r=auth.get(&c,api_path(k,&["contents","Spark-Manifest.json"])?)?.header("Accept","application/vnd.github.raw+json").send().await.map_err(|e|format!("Network failure: {e}"))?;
-    let mut source=Source{key:k.into(),name:meta.name.clone(),enabled:true,publisher_manifest:false,packages:vec![],distribution:vec![],manifest_extra:Default::default(),warning:None,imported_snapshot:false,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()};
+    let mut source=Source{private_repository:false,key:k.into(),name:meta.name.clone(),enabled:true,publisher_manifest:false,packages:vec![],distribution:vec![],manifest_extra:Default::default(),warning:None,imported_snapshot:false,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()};
+    source.private_repository=meta.private;
     source.default_branch=Some(meta.default_branch.clone());source.pushed_at=meta.pushed_at.clone();
     if r.status()==StatusCode::NOT_FOUND{
         source.packages.push(Package{id:meta.name.to_ascii_lowercase(),name:meta.name,author:None,fork_by:if meta.fork{Some(meta.owner.login.clone())}else{None},upstream_repository:meta.parent.as_ref().map(|p|format!("https://github.com/{}",p.full_name)),internal_id:None,requires:vec![],conflicts:vec![],replaces:vec![],description:meta.description,long_description:None,preferred_artwork:None,icon:None,tile:None,previews:NumberedPreviews::default(),extra:Default::default()});
@@ -371,6 +373,7 @@ fn cached_refresh_failure(old:&Source,error:String)->Source{
 fn refresh_imported_metadata(old:&Source,linked:Option<Source>,fresh:Source)->Source{
     let mut next=linked.unwrap_or_else(||old.clone());
     next.discovery=Some(inspect_releases_cached(&fresh,&next));
+    next.private_repository=fresh.private_repository;
     next.default_branch=fresh.default_branch;
     next.pushed_at=fresh.pushed_at;
     next.warning=None;
@@ -472,7 +475,7 @@ fn decode_import(bytes:&[u8])->Result<Vec<Source>,String>{
         let (owner,name)=k.split_once('/').ok_or("Invalid repository")?;
         let name=name.to_owned();let _owner=owner.to_owned();
         let packages=m.packages.into_iter().map(|mut p|{if p.author.is_none(){p.author=m.author.clone()}p}).collect();
-        out.push(Source{key:k,name,enabled:false,publisher_manifest:false,packages,distribution:m.distribution,manifest_extra:m.extra,warning:Some("Imported metadata — not verified against repository".into()),imported_snapshot:true,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()});
+        out.push(Source{private_repository:false,key:k,name,enabled:false,publisher_manifest:false,packages,distribution:m.distribution,manifest_extra:m.extra,warning:Some("Imported metadata — not verified against repository".into()),imported_snapshot:true,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()});
     }
     Ok(out)
 }
@@ -524,9 +527,12 @@ async fn fetch_manifest_with_auth(url:String,auth:&crate::github_auth::AuthSnaps
     let u=manifest_url(canonical_community_origin(url.trim()))?;
     let c=Client::builder().user_agent("SPARK-desktop/0.1").timeout(Duration::from_secs(25)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
     let r=c.get(u.clone()).send().await.map_err(|e|e.to_string())?;
-    if !r.status().is_success(){return Err(format!("Manifest request returned HTTP {}",r.status()))}
-    let b=body(r).await?;
-    let b=catalog::resolve(&c,&u,b,auth).await?;
+    let b=if r.status().is_success(){
+        catalog::resolve(&c,&u,body(r).await?,auth).await?
+    }else if matches!(r.status(),StatusCode::NOT_FOUND|StatusCode::FORBIDDEN|StatusCode::UNAUTHORIZED)&&auth.account_key().is_ok()&&catalog::raw_origin(&u).is_ok(){
+        // Credentials only reach GitHub's API, never arbitrary manifest hosts.
+        catalog::resolve_private(&c,&u,auth).await?.0
+    }else{return Err(format!("Manifest request returned HTTP {}",r.status()))};
     decode_import(&b)?;String::from_utf8(b).map_err(|e|e.to_string())
 }
 fn manifest_url(url:&str)->Result<Url,String>{
@@ -561,7 +567,7 @@ fn merge_linked_manifest(old:&Source,mut fresh:Source)->Result<Source,String>{
  if !old.imported_snapshot||old.manifest_origin.is_none()||old.key!=fresh.key{return Err("Manifest origin or repository identity mismatch".into())}
  let (_,issues)=distribution_rules(&fresh);
  if !issues.is_empty(){return Err(issues.join("; "))}
- fresh.enabled=old.enabled;fresh.name=old.name.clone();fresh.manifest_origin=old.manifest_origin.as_deref().map(|u|canonical_community_origin(u).to_string());
+ fresh.private_repository=old.private_repository;fresh.enabled=old.enabled;fresh.name=old.name.clone();fresh.manifest_origin=old.manifest_origin.as_deref().map(|u|canonical_community_origin(u).to_string());
  fresh.default_branch=old.default_branch.clone();fresh.pushed_at=old.pushed_at.clone();
  fresh.preferences=old.preferences.clone();fresh.preferences.retain(|id,_|fresh.packages.iter().any(|p|&p.id==id));
  fresh.discovery=old.discovery.as_ref().map(|d|{
@@ -599,6 +605,7 @@ fn adopt_community(generated:Source,mut incoming:Source)->Result<Source,String>{
     if generated.publisher_manifest||generated.imported_snapshot||generated.key!=incoming.key{return Err("Community match would replace existing authoritative metadata".into())}
     let (_,issues)=distribution_rules(&incoming);
     if !issues.is_empty(){return Err(issues.join("; "))}
+    incoming.private_repository=generated.private_repository;
     incoming.enabled=generated.enabled;
     incoming.name=generated.name;
     incoming.manifest_origin=Some(COMMUNITY_MANIFEST.into());

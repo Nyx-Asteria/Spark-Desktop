@@ -1877,65 +1877,6 @@ void checkAppUpdate();
 /* GH is the only authentication provider; no credential enters the webview. */
 let githubAccountBusy=false;
 let ghAccount=null, ghAvailability=null, ghEnabled=false;
-let privateCatalogEpoch=0,privateCatalogBusy=false;
-function clearPrivateCatalogs(){
- privateCatalogEpoch++;privateCatalogBusy=false;
- $("private-catalog-list").replaceChildren();
- $("private-catalog-url").value="";
- $("private-catalog-status").textContent="";
- $("private-catalog-panel").hidden=true;
-}
-function renderPrivateCatalogControls(){
- const active=Boolean(ghAccount?.login)&&!githubAccountBusy;
- $("private-catalog-panel").hidden=!active;
- $("private-catalog-import").disabled=!active||privateCatalogBusy;
- $("private-catalog-refresh").disabled=!active||privateCatalogBusy;
- $("private-catalog-url").disabled=!active||privateCatalogBusy;
-}
-async function loadPrivateCatalogs(importUrl=null){
- if(!ghAccount?.login||githubAccountBusy||privateCatalogBusy)return;
- const epoch=++privateCatalogEpoch;
- privateCatalogBusy=true;renderPrivateCatalogControls();
- $("private-catalog-list").replaceChildren();
- $("private-catalog-status").textContent=importUrl?"Importing private catalog…":"Checking private catalog access…";
- try{
-  if(importUrl)await invoke("import_private_catalog",{url:importUrl});
-  if(epoch!==privateCatalogEpoch)return;
-  const origins=await invoke("list_private_catalogs");
-  if(epoch!==privateCatalogEpoch)return;
-  const fragment=document.createDocumentFragment();
-  for(const url of origins){
-   const item=el("div"),name=el("strong",url),details=el("div"),open=el("button","View packages"),refresh=el("button","Refresh catalog");
-   item.className="github-account-panel";
-   open.type=refresh.type="button";
-   open.onclick=async()=>{
-    if(epoch!==privateCatalogEpoch||privateCatalogBusy)return;
-    open.disabled=true;details.replaceChildren(el("p","Checking access…"));
-    try{
-     const rows=await invoke("read_private_catalog",{url});
-     if(epoch!==privateCatalogEpoch)return;
-     details.replaceChildren();
-     for(const row of rows){
-      const group=el("div");group.append(el("strong",row.name));
-      for(const pkg of row.packages||[])group.append(el("p",pkg.name+(pkg.description?" — "+pkg.description:"")));
-      details.append(group);
-     }
-    }catch{if(epoch===privateCatalogEpoch)details.replaceChildren(el("p","Private catalog access unavailable."));}
-    finally{if(epoch===privateCatalogEpoch)open.disabled=false;}
-   };
-   refresh.onclick=()=>loadPrivateCatalogs(url);
-   const actions=el("div");actions.className="actions";actions.append(open,refresh);
-   item.append(name,actions,details);fragment.append(item);
-  }
-  $("private-catalog-list").replaceChildren(fragment);
-  if(importUrl)$("private-catalog-url").value="";
-  $("private-catalog-status").textContent=origins.length?origins.length+" accessible private catalog(s).":"No accessible private catalogs.";
- }catch{if(epoch===privateCatalogEpoch)$("private-catalog-status").textContent="Private catalog operation failed. Check the manifest URL and GitHub access.";}
- finally{if(epoch===privateCatalogEpoch){privateCatalogBusy=false;renderPrivateCatalogControls();}}
-}
-$("private-catalog-import").onclick=()=>{const url=$("private-catalog-url").value.trim();if(url)void loadPrivateCatalogs(url);};
-$("private-catalog-refresh").onclick=()=>loadPrivateCatalogs();
-
 function renderGitHubAccount(){
  const connected=Boolean(ghAccount?.login);
  $("github-account-name").textContent=connected?ghAccount.login:ghAvailability?.installed===false?"GitHub CLI unavailable":"Not connected";
@@ -1949,16 +1890,13 @@ function renderGitHubAccount(){
  $("github-setup").disabled=githubAccountBusy;
  $("github-setup").textContent=ghAvailability?.installed?"Run GitHub CLI setup":"Install GitHub CLI";
  $("github-account-note").textContent=ghAvailability?.message||"Optional. Authentication is managed externally by GitHub CLI.";
- renderPrivateCatalogControls();
 }
 async function loadGitHubAccount(){
  if(githubAccountBusy)return;
  githubAccountBusy=true;renderGitHubAccount();
  try{
   ghEnabled=await invoke("github_auth_enabled");
-  const prior=ghAccount?.login;
   ghAccount=await invoke("github_account_status");
-  if(prior!==ghAccount?.login)clearPrivateCatalogs();
   ghAvailability=await invoke("github_cli_status");
   $("github-account-status").textContent="";
  }catch{$("github-account-status").textContent="GitHub CLI status unavailable.";}
@@ -1988,7 +1926,7 @@ $("github-setup").onclick=()=>{
 };
 $("github-connect").onclick=async()=>{
  if(githubAccountBusy||!ghAvailability?.authenticated)return;
- clearPrivateCatalogs();githubAccountBusy=true;renderGitHubAccount();
+ githubAccountBusy=true;renderGitHubAccount();
  $("github-account-status").textContent="Checking GitHub CLI authentication…";
  try{
   ghAccount=await invoke("github_connect");ghEnabled=true;
@@ -1997,11 +1935,10 @@ $("github-connect").onclick=async()=>{
   ghAccount=null;try{ghEnabled=await invoke("github_auth_enabled");}catch{}
   $("github-account-status").textContent=String(e);
  }finally{githubAccountBusy=false;renderGitHubAccount();}
- if(ghAccount?.login)void loadPrivateCatalogs();
 };
 $("github-disconnect").onclick=async()=>{
  if(githubAccountBusy)return;
- clearPrivateCatalogs();githubAccountBusy=true;renderGitHubAccount();
+ githubAccountBusy=true;renderGitHubAccount();
  try{
   ghAccount=await invoke("github_disconnect");ghEnabled=false;
   $("github-account-status").textContent="Using anonymous access. GitHub CLI login is unchanged.";
@@ -2015,7 +1952,7 @@ async function restoreGitHubAccount(){
   if(ghEnabled)ghAccount=await invoke("github_restore");
  }catch{$("github-account-status").textContent="GitHub authentication unavailable. Using anonymous access; check GitHub CLI setup.";}
  finally{githubAccountBusy=false;renderGitHubAccount();}
- void (async()=>{await loadGitHubAccount();if(ghAccount?.login)await loadPrivateCatalogs();})();
+ void loadGitHubAccount();
 }
 // Restore the opted-in account before enabling repository actions. GH status
 // discovery may continue independently after the actual session is restored.
