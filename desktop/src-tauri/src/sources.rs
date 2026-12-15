@@ -1259,8 +1259,8 @@ async fn auto_inspect_latest(source:&mut Source,app:&tauri::AppHandle,session:&c
         let cache=source.private_repository||policy!=ReleaseCachePolicy::OnDemand;
         let root=crate::artwork::repository_dir(app,&source.key).ok().map(|p|p.join("Releases"));
         if existing.is_some_and(|c|c.result.warnings.is_empty())&&(!cache||root.as_ref().is_some_and(|root|r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).all(|a|cached_release(root,&r.tag_name,a,expected.get(&a.name).map(String::as_str)).is_ok()))){continue}
-        let needed=r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).fold(0u64,|sum,a|sum.saturating_add(a.size));
-        if needed>crate::limits::BATCH{if let Some(d)=&mut source.discovery{d.warnings.push(format!("{}: release exceeds automatic cache budget; inspect individual eligible assets within limits",r.tag_name));}continue}
+        let needed=r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).filter(|a|!cache||!root.as_ref().is_some_and(|root|cached_release(root,&r.tag_name,a,expected.get(&a.name).map(String::as_str)).is_ok())).fold(0u64,|sum,a|sum.saturating_add(a.size));
+        if needed>crate::limits::BATCH{if let Some(d)=&mut source.discovery{d.warnings.push(format!("{}: release exceeds automatic cache budget; automatic caching skipped",r.tag_name));}continue}
         if budget.saturating_add(needed)>crate::limits::BATCH{if let Some(d)=&mut source.discovery{d.warnings.push("Automatic release cache budget reached; refresh again to continue".into());}break}
         budget+=needed;
         match inspect_assets(&source.key,&r.tag_name,&r.assets,scope.as_deref(),app,session,auth,source.private_repository,policy,&expected).await{

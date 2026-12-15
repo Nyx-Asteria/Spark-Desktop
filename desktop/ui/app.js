@@ -116,6 +116,7 @@ let sources=[], sourceBusy=false, sourceReady=false;
 const refreshQueueStorageKey="spark.repository-refresh.v1";
 let refreshQueue=readRefreshQueue();
 let refreshingSource=null;
+function releaseMetadataBlocked(s){return s.discovery?.status==="mapping_error"||(s.discovery?.status==="release_error"&&!s.private_repository);}
 function sourceWarning(s){return ["Repository reachable; imported metadata preserved","Linked manifest refreshed; publisher release verification remains independent","Local manifest overrides applied"].includes(s.warning)?null:s.warning;}
 function sourceProgress(done,total){const bar=$("source-progress");bar.hidden=false;if(total){bar.max=total;bar.value=done;}else bar.removeAttribute("value");}
 function clearSourceProgress(){$("source-progress").hidden=true;refreshingSource=null;}
@@ -226,7 +227,7 @@ function updateArtworkIndicators(repository){
 }
 function collectionAdditionReason(source,p,tag=null){
  if(!source?.enabled||!p)return "Repository or package unavailable.";
- if(["release_error","mapping_error"].includes(source.discovery?.status))return "Refresh or correct repository metadata.";
+ if(releaseMetadataBlocked(source))return "Refresh or correct repository metadata.";
  const history=packageReleaseHistory(source,p);
  if(!history.length)return "No installable published release available.";
  if(tag&&!history.some(r=>r.tag_name===tag))return "Selected release unavailable.";
@@ -286,7 +287,7 @@ function collectionInstallReview(group){
  for(const {m,s,p} of collectionMembers(group)){
   const name=p?.name||m.packageId;
   if(!p){issues.push(name+": repository or package unavailable.");continue;}
-  if(["release_error","mapping_error"].includes(s.discovery?.status)){issues.push(name+": refresh or correct repository metadata.");continue;}
+  if(releaseMetadataBlocked(s)){issues.push(name+": refresh or correct repository metadata.");continue;}
   const history=packageReleaseHistory(s,p),tag=m.tag||preferredRelease(s,p)?.tag_name;
   if(!tag||!history.some(r=>r.tag_name===tag)){issues.push(name+": "+(m.tag?"pinned release "+m.tag+" unavailable.":"no published release available."));continue;}
   requests.push({repository:m.repository,packageId:m.packageId,tag:m.tag||null,explicit:!!m.tag});
@@ -719,7 +720,7 @@ function packageReleaseHistory(s,p){
  });
 }
 function preferredStatus(s,p){
- if(s.discovery?.status==="release_error")return "Cached releases · Refresh required";
+ if(s.discovery?.status==="release_error")return s.private_repository?"Cached releases · Offline installation available for cached archives":"Cached releases · Refresh required";
  if(s.discovery?.status==="mapping_error")return "Review distribution mappings";
  const chosen=preferredRelease(s,p);
  if(!chosen)return "Not yet released";
@@ -734,7 +735,7 @@ function chosenRelease(s,p){
 function selectionRows(){
  return sources.filter(s=>s.enabled).flatMap(s=>s.packages.filter(p=>selected.has(SparkSelection.key(s.key,p.id))).map(p=>{
   const chosen=chosenRelease(s,p),candidate=chosen.tag?SparkSelection.uniqueCandidate(inspectedCandidates(s,p,chosen.tag)):null;
-  const error=["release_error","mapping_error"].includes(s.discovery?.status)?"Refresh or correct repository metadata":chosen.reason||(!candidate?"Inspect an unambiguous release":null);
+  const error=releaseMetadataBlocked(s)?"Refresh or correct repository metadata":chosen.reason||(!candidate?"Inspect an unambiguous release":null);
   return {s,p,repository:s.key,packageId:p.id,name:p.name,tag:chosen.tag,manual:chosen.manual,candidate,error};
  }));
 }
@@ -771,14 +772,14 @@ function openSelectionReview(){
   if(!rows.length)body.append(el("p","No packages selected."));
   const result=SparkSelection.buildRequests(rows);
   plan.disabled=selectionBusy||sourceBusy||!result.requests.length;
-  inspect.disabled=selectionBusy||sourceBusy||!rows.some(r=>r.tag&&!r.candidate&&!["release_error","mapping_error"].includes(r.s.discovery?.status));
+  inspect.disabled=selectionBusy||sourceBusy||!rows.some(r=>r.tag&&!r.candidate&&!releaseMetadataBlocked(r.s));
   clear.disabled=selectionBusy||!rows.length;
   updateSelectionToolbar();
  }
  clear.onclick=()=>{selected.clear();selectedReleases.clear();drawCatalog();redraw();};
  inspect.onclick=async()=>{
   if(selectionBusy||sourceBusy)return;
-  const jobs=new Map();for(const r of selectionRows())if(r.tag&&!r.candidate&&!["release_error","mapping_error"].includes(r.s.discovery?.status))jobs.set(JSON.stringify([r.repository,r.tag]),r);
+  const jobs=new Map();for(const r of selectionRows())if(r.tag&&!r.candidate&&!releaseMetadataBlocked(r.s))jobs.set(JSON.stringify([r.repository,r.tag]),r);
   selectionBusy=true;redraw();
   const errors=[];let done=0;
   try{
@@ -877,7 +878,7 @@ function openPackageDetails(s,p){
   const actual=r?inspectedVersion(current,p,r.tag_name):null;
   const version=actual?("v"+actual.replace(/^v/,"")):r?.tag_name;
   install.textContent=r?"Install "+version:"Install";
-  const reason=!current?"Repository or package unavailable.":explicit&&!r?"Selected release unavailable. Choose another version explicitly.":["release_error","mapping_error"].includes(current.discovery?.status)?"Refresh or correct repository metadata.":!r?(current.discovery?.status==="catalog_only"?"Use the publisher’s installation instructions for this framework.":"No installable published package available."):"";
+  const reason=!current?"Repository or package unavailable.":explicit&&!r?"Selected release unavailable. Choose another version explicitly.":releaseMetadataBlocked(current)?"Refresh or correct repository metadata.":!r?(current.discovery?.status==="catalog_only"?"Use the publisher’s installation instructions for this framework.":"No installable published package available."):"";
   install.dataset.installBlocked=String(!!reason);install.dataset.blockReason=reason;refreshActions();
   msg.textContent=reason;
   relations.replaceChildren();
@@ -956,7 +957,7 @@ async function prepareInstall(items,updateContext=null){
   for(const item of items){
    let source=sources.find(x=>x.key===item.repository&&x.enabled),pkg=source?.packages.find(p=>p.id===item.packageId);
    if(!source||!pkg)throw Error("A selected package is no longer enabled.");
-   if(["release_error","mapping_error"].includes(source.discovery?.status))throw Error(pkg.name+": refresh or correct repository metadata.");
+   if(releaseMetadataBlocked(source))throw Error(pkg.name+": refresh or correct repository metadata.");
    const history=packageReleaseHistory(source,pkg);
    let tag=item.explicit?item.tag:preferredRelease(source,pkg)?.tag_name;
    if(!history.length)throw Error(pkg.name+": no published package release available.");
@@ -1154,7 +1155,7 @@ function usbUpdateRows(result){
   const match=SparkUsbLibrary.matchPackage(r.package,sources,r.association?.provenance);
   if(!match?.s.enabled)return {r,update:{state:"unavailable"}};
   const {s,p}=match;
-  if(["release_error","mapping_error"].includes(s.discovery?.status))return {r,update:{state:"unavailable"}};
+  if(releaseMetadataBlocked(s))return {r,update:{state:"unavailable"}};
   const release=preferredRelease(s,p),candidate=release&&SparkSelection.uniqueCandidate(inspectedCandidates(s,p,release.tag_name));
   const preferred=release?{...release,inspectedVersion:candidate?.candidate.version,sha256:candidate?.candidate.sha256}:null;
   return {r,match,repository:s.key,packageId:p.id,update:SparkUsbLibrary.updateCandidate(r.package,preferred,SparkVersions.compare)};
