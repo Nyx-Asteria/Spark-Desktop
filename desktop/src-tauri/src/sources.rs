@@ -608,7 +608,8 @@ fn classify(source:&Source,releases:Vec<Release>)->Discovery {
             if missing { warnings.push(format!("{}: missing {label}; generated artwork used",p.name)); }
         }
     }
-    let releases:Vec<_>=releases.into_iter().filter(|r|!r.draft).collect();
+    let mut releases:Vec<_>=releases.into_iter().filter(|r|!r.draft).collect();
+    newest_first(&mut releases);
     let (mappings,issues)=map_assets(source,&releases);
     let (status,message)=if releases.is_empty(){("no_releases","No published releases found.".into())}
     else if releases.iter().all(|r|r.assets.is_empty()){("no_assets","Published releases contain no downloadable assets.".into())}
@@ -643,7 +644,7 @@ pub fn apply_manifest_metadata(store:tauri::State<'_,SourceStore>,key:String,dat
     if !issues.is_empty(){return Err(issues.join("; "))}
     let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
     let old=state.sources.iter_mut().find(|s|s.key==key).ok_or("Unknown repository")?;
-    let mut edited=incoming.remove(0);edited.enabled=old.enabled;edited.name=old.name.clone();edited.default_branch=old.default_branch.clone();edited.pushed_at=old.pushed_at.clone();edited.inspections=old.inspections.clone();edited.preferences=old.preferences.clone();edited.preferences.retain(|id,_|edited.packages.iter().any(|p|&p.id==id));
+    let mut edited=incoming.remove(0);edited.private_repository=old.private_repository;edited.enabled=old.enabled;edited.name=old.name.clone();edited.default_branch=old.default_branch.clone();edited.pushed_at=old.pushed_at.clone();edited.inspections=old.inspections.clone();edited.preferences=old.preferences.clone();edited.preferences.retain(|id,_|edited.packages.iter().any(|p|&p.id==id));
     edited.discovery=old.discovery.as_ref().map(|d|{
         let mut next=classify(&edited,d.releases.clone());
         if d.status=="release_error"{next.status=d.status.clone();next.message=d.message.clone();}
@@ -962,6 +963,26 @@ pub async fn inspect_release_assets(app:tauri::AppHandle,store:tauri::State<'_,S
 #[cfg(test)]
 mod release_inspection_tests{
  use super::*;
+ #[test]fn release_priority_is_publication_date_not_tag(){
+  let mut releases:Vec<Release>=[("v10","2026-10-01T00:00:00Z",false),("v2","2026-12-01T00:00:00Z",false),("v3-rc1","2026-12-02T00:00:00Z",true)].into_iter().map(|(tag,date,pre)|Release{tag_name:tag.into(),name:None,body:None,published_at:Some(date.into()),prerelease:pre,draft:false,assets:vec![]}).collect();
+  newest_first(&mut releases);
+  assert_eq!(releases.iter().map(|r|r.tag_name.as_str()).collect::<Vec<_>>(),vec!["v3-rc1","v2","v10"]);
+ }
+ #[test]fn verified_release_cache_rejects_corruption_and_unreviewed_bytes(){
+  use sha2::{Sha256,Digest};
+  let root=tempfile::tempdir().unwrap();let bytes=b"reviewed archive bytes";
+  let hash=format!("{:x}",Sha256::digest(bytes));
+  let mut asset=Asset{id:Some(123),name:"package.zip".into(),size:bytes.len() as u64,digest:None,browser_download_url:Some("https://github.com/a/b/releases/download/v1/package.zip".into())};
+  let path=release_cache_path(root.path(),"v1",&asset).unwrap();
+  fs::create_dir_all(path.parent().unwrap()).unwrap();fs::write(&path,bytes).unwrap();
+  assert!(cached_release(root.path(),"v1",&asset,None).is_err());
+  assert_eq!(cached_release(root.path(),"v1",&asset,Some(&hash)).unwrap().0,bytes);
+  assert!(cached_release(root.path(),"v1",&asset,Some(&"0".repeat(64))).is_err());
+  fs::write(&path,vec![0;bytes.len()]).unwrap();assert!(cached_release(root.path(),"v1",&asset,Some(&hash)).is_err());
+  asset.digest=Some(format!("sha256:{hash}"));
+  let path=release_cache_path(root.path(),"v1",&asset).unwrap();fs::write(path,bytes).unwrap();
+  assert!(cached_release(root.path(),"v1",&asset,None).unwrap().2);
+ }
  fn zip(entries:&[(&str,&[u8])])->Vec<u8>{
   use std::io::{Cursor,Write};
   let mut writer=zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -1219,9 +1240,14 @@ fn discover_packages_from_inspections(source:&mut Source){
         if let Some(d)=&mut source.discovery{d.status="inspection_discovered".into();d.message="Packages recognized from published ZIP contents; older releases may need inspection. Signatures not verified.".into();}
     }
 }
+// GitHub's bounded discovery page is retained for RC1. Within that page,
+// publication date, not lexical version/tag order, determines cache priority.
+fn newest_first(releases:&mut [Release]){
+    releases.sort_by(|a,b|b.published_at.cmp(&a.published_at).then(a.tag_name.cmp(&b.tag_name)));
+}
 async fn auto_inspect_latest(source:&mut Source,app:&tauri::AppHandle,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot){
     let mut releases=source.discovery.as_ref().map(|d|d.releases.clone()).unwrap_or_default();
-    releases.sort_by(|a,b|b.published_at.cmp(&a.published_at).then(a.tag_name.cmp(&b.tag_name)));
+    newest_first(&mut releases);
     let policy=source.release_cache_policy().unwrap_or(ReleaseCachePolicy::OnDemand);
     let mut channels=HashSet::new();let mut budget=0u64;
     for r in &releases{
@@ -1234,6 +1260,7 @@ async fn auto_inspect_latest(source:&mut Source,app:&tauri::AppHandle,session:&c
         let root=crate::artwork::repository_dir(app,&source.key).ok().map(|p|p.join("Releases"));
         if existing.is_some_and(|c|c.result.warnings.is_empty())&&(!cache||root.as_ref().is_some_and(|root|r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).all(|a|cached_release(root,&r.tag_name,a,expected.get(&a.name).map(String::as_str)).is_ok()))){continue}
         let needed=r.assets.iter().filter(|a|a.name.to_ascii_lowercase().ends_with(".zip")&&scope.as_ref().is_none_or(|m|m.iter().any(|x|x.asset==a.name))).fold(0u64,|sum,a|sum.saturating_add(a.size));
+        if needed>crate::limits::BATCH{if let Some(d)=&mut source.discovery{d.warnings.push(format!("{}: release exceeds automatic cache budget; inspect individual eligible assets within limits",r.tag_name));}continue}
         if budget.saturating_add(needed)>crate::limits::BATCH{if let Some(d)=&mut source.discovery{d.warnings.push("Automatic release cache budget reached; refresh again to continue".into());}break}
         budget+=needed;
         match inspect_assets(&source.key,&r.tag_name,&r.assets,scope.as_deref(),app,session,auth,source.private_repository,policy,&expected).await{

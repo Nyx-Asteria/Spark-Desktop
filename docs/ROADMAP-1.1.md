@@ -78,3 +78,6 @@ RC numbering is sequential, not fixed by phase; each milestone may require multi
 
 ### Phase 4 refinement — unified private repository support
 Private and public sources share the existing import, refresh, Package Hub, artwork, collections and installation workflows. GitHub authentication gates private upstream access, not locally cached metadata. Persist verified private repository release archives in managed SPARK storage for offline installation; private catalog membership alone does not imply private asset caching. Remove separate private catalog settings UI. Cache retention policy remains to be finalized.
+
+### RC1 release cache scope decision
+Retain the first 30 releases returned by GitHub, process in descending publication date; pagination deferred. Cache policy `all` applies to eligible releases within this bounded discovery window. User approved this RC1 limitation.
