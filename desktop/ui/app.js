@@ -623,7 +623,7 @@ async function reviewNewSources(jobs){
   $("source-status").textContent=completed+" refreshed · "+skipped+" skipped"+(stopped?" · Import paused; unprocessed sources remain disabled.":" · Import complete.");
  }finally{clearSourceProgress();drawSources();}
 }
-(async()=>{drawSources();try{sources=await invoke("list_sources");sourceReady=true;await syncLibrary();}catch(e){$("source-status").textContent="Sources unavailable: "+String(e);}drawSources();})();
+async function initializeSources(){drawSources();try{sources=await invoke("list_sources");sourceReady=true;await syncLibrary();}catch(e){$("source-status").textContent="Sources unavailable: "+String(e);}drawSources();}
 
 function confirmAction(title,message,action){
  return new Promise(resolve=>{
@@ -1928,6 +1928,8 @@ async function restoreGitHubAccount(){
   if(ghEnabled)ghAccount=await invoke("github_restore");
  }catch{$("github-account-status").textContent="GitHub authentication unavailable. Using anonymous access; check GitHub CLI setup.";}
  finally{githubAccountBusy=false;renderGitHubAccount();}
- try{ghAvailability=await invoke("github_cli_status");renderGitHubAccount();}catch{}
+ void loadGitHubAccount();
 }
-void restoreGitHubAccount();
+// Restore the opted-in account before enabling repository actions. GH status
+// discovery may continue independently after the actual session is restored.
+void (async()=>{await restoreGitHubAccount();await initializeSources();})();
