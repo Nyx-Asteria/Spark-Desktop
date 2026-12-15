@@ -1,6 +1,6 @@
 # SPARK Desktop 1.1.0 development roadmap
 
-Status: planned; branch 1.1.0 based on 1.0.0. Keep stable release branch and main unchanged during development. Preserve meaningful commits and descriptive messages. No unnecessary history rewriting.
+Status: RC1 preparation; branch 1.1.0 based on 1.0.0. Keep stable release branch and main unchanged during development. Preserve meaningful commits and descriptive messages. No unnecessary history rewriting.
 
 SPARK is a framework-independent desktop companion for automotive package managers such as HMG-API and Nemesis, not an HMG-API-exclusive utility. Framework-specific behavior is selected through manifest metadata where practical.
 
@@ -15,11 +15,11 @@ SPARK is a framework-independent desktop companion for automotive package manage
 
 ## Phase 2 — Manifest expansion
 - [x] Approve feature scope with user: [42 approved, 7 rejected](MANIFEST-V2-DECISIONS.md).
-- [ ] Finalize wire format, field names, parser/editor compatibility and fixtures.
-- [ ] Define separate USB installer artifacts, eligibility (hasUsbInstaller concept), root extraction and installation instructions; not ordinary Package Hub artifacts.
-- [ ] Framework identity, compatibility and inheritance; dynamic log definitions.
-- [ ] Evaluate categories/tags, lifecycle, version-specific metadata, framework version requirements, attribution and other optional fields individually. No redundant head unit field: target is Gen5W_M; HMG-API/Spark target 2609xx+ firmware. Do not assume support on specific vehicles.
-- [ ] Document schema, examples, validation, migration and backwards compatibility. Existing versioned requires/conflicts, replaces, and framework-update are already in v1; preserve existing distribution formats and trust checks.
+- [x] Finalize wire format, field names, parser/editor compatibility and fixtures.
+- [x] Define separate USB installer artifacts, eligibility (hasUsbInstaller concept), root extraction and installation instructions; not ordinary Package Hub artifacts.
+- [x] Framework identity, compatibility and inheritance; dynamic log definitions.
+- [x] Evaluate categories/tags, lifecycle, version-specific metadata, framework version requirements, attribution and other optional fields individually. No redundant head unit field: target is Gen5W_M; HMG-API/Spark target 2609xx+ firmware. Do not assume support on specific vehicles.
+- [x] Document schema, examples, validation, migration and backwards compatibility. Existing versioned requires/conflicts, replaces, and framework-update are already in v1; preserve existing distribution formats and trust checks.
 
 ## Phase 2.5 — Manifest-driven Log Viewer
 - [x] Discover package log categories, file rules, session types, display labels, severity mappings and export groups from manifests.
@@ -40,14 +40,17 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [ ] RC A live catalog import, physical layout acceptance and future relative-art legacy projection fixtures.
 
 ## Phase 4 — GitHub authentication
-- [ ] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
-- [ ] GH-only authentication: install GitHub CLI on request (Winget/APT), launch its interactive login in a visible terminal, reuse GH credentials natively. No SPARK-owned login or credential store. Remember only the opt-in preference, restore on launch, anonymous fallback with warning. Disable locally without logging out GH.
+- [x] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
+- [x] GH-only authentication: install GitHub CLI on request (Winget/APT), launch its interactive login in a visible terminal, reuse GH credentials natively. No SPARK-owned login or credential store. Remember only the opt-in preference, restore on launch, anonymous fallback with warning. Disable locally without logging out GH.
 - [ ] Reuse the GH setup component during Phase 6 OOBE.
 
 ## Phase 4.5 — Referenced catalog integration
-- [ ] Review each existing publisher-owned/authorized individual repository manifest with the same approval process, including our own repositories. Edit authoritative manifests in place, not duplicate community entries; test authenticated private references before RC A.
-- [ ] Support a catalog of references to authoritative publisher manifests, including authenticated private repositories, without duplicating package metadata.
-- [ ] Resolve repository identity, default branch and manifest path with the existing authenticated source workflow; preserve enable states, preferences and local edits.
+- [x] Explicit metadata-only unpublished entries; native CI pending at RC preparation.
+- [x] Ten private catalog entries structurally checked; actual authenticated runtime import pending.
+- [ ] Verify unpublished artwork and refresh, private cache/offline installation, and physical logs during RC1 acceptance.
+- [x] Review each existing publisher-owned/authorized individual repository manifest with the same approval process, including our own repositories. Edit authoritative manifests in place, not duplicate community entries; authenticated live import remains an RC1 acceptance check.
+- [x] Support a catalog of references to authoritative publisher manifests, including authenticated private repositories, without duplicating package metadata.
+- [x] Resolve repository identity, default branch and manifest path with the existing authenticated source workflow; preserve enable states, preferences and local edits.
 - [ ] Validate mixed inline/reference catalogs, duplicate identities, refresh, unavailable references, access denial and credential isolation using public synthetic fixtures and separately maintained authorized test data.
 - RC milestone A: first 1.1 RC after phases 1–4.5. User testing and chat handoff.
 
