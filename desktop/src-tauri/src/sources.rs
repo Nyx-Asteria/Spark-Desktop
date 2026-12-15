@@ -1000,7 +1000,7 @@ async fn authenticated_asset_response(k:&str,tag:&str,a:&Asset,auth:&crate::gith
         let location=r.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Missing asset redirect")?;
         let target=Url::parse(location).map_err(|_|"Invalid asset redirect")?;
         if !signed_asset_target(&target){return Err("Unexpected asset redirect destination".into())}
-        return c.get(target).send().await.map_err(|_|"Signed asset download failed")
+        return c.get(target).send().await.map_err(|_|"Signed asset download failed".to_owned())
     }
     Ok(r)
 }

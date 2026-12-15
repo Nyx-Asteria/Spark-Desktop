@@ -143,3 +143,6 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## Authenticated release transport checkpoint
 - Asset metadata now preserves numeric GitHub asset ID (optional for legacy caches). Native authenticated download uses repository-scoped asset endpoint with explicit octet-stream, no automatic redirects; approved signed CDN targets fetched without authorization, with sanitized errors and shared byte-size/SHA-256 verification. Public transfer path unchanged except shared verification. Private download helper not wired into inspection or USB transfer yet; account-scoped cache and current release identity revalidation still required. Existing excludedReleases runtime also supports wildcard matching (verified mapping test); previous conversational statement that wildcards were absent was incorrect.
+
+## Phase 4 CI checkpoint
+- Private modular resolver and publisher references both passed native CI. Authenticated release transport failed compilation on a String/&str mismatch in signed CDN error handling; corrected in this commit, native rerun pending. Four publisher releases being finalized independently by user; don't modify them concurrently. Review published manifests after releases settle.
