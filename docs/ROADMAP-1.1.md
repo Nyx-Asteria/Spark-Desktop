@@ -75,3 +75,6 @@ SPARK is a framework-independent desktop companion for automotive package manage
 
 ## RC and handoff policy
 RC numbering is sequential, not fixed by phase; each milestone may require multiple RCs. Pause for manual testing at milestones A–D; split development chats around those points. Record exact commits, artifacts, CI status, manual test cases/results, known issues and next steps in HANDOFF.md. No release until relevant tests pass. 2.0 visual redesign is out of scope.
+
+### Phase 4 refinement — unified private repository support
+Private and public sources share the existing import, refresh, Package Hub, artwork, collections and installation workflows. GitHub authentication gates private upstream access, not locally cached metadata. Persist verified private repository release archives in managed SPARK storage for offline installation; private catalog membership alone does not imply private asset caching. Remove separate private catalog settings UI. Cache retention policy remains to be finalized.

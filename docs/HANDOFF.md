@@ -167,3 +167,9 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## Private catalog settings interface
 - Added authenticated-only private catalog import, enumeration, explicit refresh and read-only package metadata preview in GitHub settings. Uses separate private IPC only; account transitions clear DOM, URL input and invalidate in-flight responses. No localStorage writes or mixing into public Package Hub, collections or USB transfer yet. Artwork and install UI pending. Private artwork native CI passed; private IPC validation pending. Real account/manifest acceptance pending.
+
+## Phase 4 design correction — unified public/private workflow (user approved)
+- Remove separate private catalog settings interface. Use existing repository and manifest import, refresh, artwork, Package Hub, collections and USB workflows for both public and private sources.
+- Local persistence of private metadata/artwork is explicitly acceptable; cached private packages remain browsable without authentication. Authentication and current access required to add or refresh private upstream repositories/catalogs or download missing private assets. Never persist GitHub credentials.
+- Cache downloaded private repository release archives in the managed SPARK folder, enabling offline installation from verified cached archives. Determine eligibility by actual package repository visibility, NOT catalog visibility. Public packages referenced by private catalogs keep normal on-demand download behavior. Cache by repository/release/asset identity, verify size/digest and archive contents before use. Download policy (latest vs all historical releases), cache limits and cleanup UI not yet decided.
+- Supersedes earlier account-gated metadata visibility and separate private settings UI design. Retain authenticated transports, permission checks on upstream operations and generation guards. No private catalog URL bundled in distribution. Implementation pivot pending.
