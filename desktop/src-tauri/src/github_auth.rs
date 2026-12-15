@@ -281,6 +281,97 @@ pub(crate) fn github_disconnect(session: tauri::State<'_, GitHubSession>,prefere
     session.disconnect()
 }
 
+// Only fixed, user-requested setup actions are permitted. No caller-supplied
+// executable, flags, shell text, URLs or credentials.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all="snake_case")]
+pub(crate) enum GhSetupAction { Install, Login }
+
+#[derive(Default)]
+pub(crate) struct GhSetupState(Mutex<bool>);
+struct SetupLease<'a>(&'a GhSetupState);
+impl Drop for SetupLease<'_> {
+    fn drop(&mut self) { if let Ok(mut running)=self.0.0.lock(){*running=false;} }
+}
+
+fn setup_command(action: GhSetupAction) -> Result<std::process::Command,String> {
+    use std::process::Command;
+    #[cfg(windows)]
+    {
+        let mut c=match action {
+            GhSetupAction::Install=>{
+                let mut c=Command::new("winget");
+                c.args(["install","--id","GitHub.cli","--exact","--source","winget"]);
+                c
+            },
+            GhSetupAction::Login=>{
+                let mut c=Command::new("gh");
+                c.args(["auth","login","--hostname","github.com"]);
+                c
+            }
+        };
+        use std::os::windows::process::CommandExt;
+        // A real visible console for the package manager or GH's interactive prompts.
+        c.creation_flags(0x00000010);
+        c.env_remove("GH_PROMPT_DISABLED").env_remove("GH_DEBUG");
+        Ok(c)
+    }
+    #[cfg(target_os="linux")]
+    {
+        // Debian's terminal alternative handles the installed desktop emulator.
+        // sudo and GH own any prompts; SPARK never reads passwords or device codes.
+        let mut c=Command::new("x-terminal-emulator");
+        match action{
+            GhSetupAction::Install=>{c.args(["-e","sudo","apt-get","install","gh"]);},
+            GhSetupAction::Login=>{c.args(["-e","gh","auth","login","--hostname","github.com"]);},
+        }
+        c.env_remove("GH_PROMPT_DISABLED").env_remove("GH_DEBUG");
+        Ok(c)
+    }
+    #[cfg(not(any(windows,target_os="linux")))]
+    {let _=action;Err("Automatic GH setup is unavailable on this platform".into())}
+}
+
+#[tauri::command]
+pub(crate) async fn github_setup(action:GhSetupAction,state:tauri::State<'_,GhSetupState>)->Result<String,String>{
+    {
+        let mut running=state.0.lock().map_err(|_|"GitHub setup unavailable")?;
+        if *running{return Err("GitHub setup is already running".into())}
+        *running=true;
+    }
+    let _lease=SetupLease(&state);
+    tauri::async_runtime::spawn_blocking(move||{
+        let mut command=setup_command(action)?;
+        let status=command.status().map_err(|_|"Unable to launch GitHub CLI setup. Use the system terminal instead.")?;
+        if !status.success(){return Err("GitHub CLI setup did not complete. Check the terminal or use manual instructions.".into())}
+        // Some desktop terminals return before their child exits. This is
+        // intentionally not treated as proof of installation/authentication.
+        Ok("Setup command returned. Check GitHub CLI after the terminal finishes.".into())
+    }).await.map_err(|_|"GitHub CLI setup unavailable")?
+}
+
+#[cfg(test)]
+mod setup_tests {
+    use super::*;
+    #[test]
+    fn setup_actions_have_fixed_arguments(){
+        let install=setup_command(GhSetupAction::Install);
+        let login=setup_command(GhSetupAction::Login);
+        #[cfg(windows)]{
+            let i=install.unwrap();assert_eq!(i.get_program(),"winget");
+            assert_eq!(i.get_args().map(|x|x.to_str().unwrap()).collect::<Vec<_>>(),["install","--id","GitHub.cli","--exact","--source","winget"]);
+            let l=login.unwrap();assert_eq!(l.get_program(),"gh");
+            assert_eq!(l.get_args().map(|x|x.to_str().unwrap()).collect::<Vec<_>>(),["auth","login","--hostname","github.com"]);
+        }
+        #[cfg(target_os="linux")]{
+            let i=install.unwrap();assert_eq!(i.get_program(),"x-terminal-emulator");
+            assert_eq!(i.get_args().map(|x|x.to_str().unwrap()).collect::<Vec<_>>(),["-e","sudo","apt-get","install","gh"]);
+            let l=login.unwrap();assert_eq!(l.get_program(),"x-terminal-emulator");
+            assert_eq!(l.get_args().map(|x|x.to_str().unwrap()).collect::<Vec<_>>(),["-e","gh","auth","login","--hostname","github.com"]);
+        }
+    }
+}
+
 #[cfg(test)]
 mod session_tests {
     use super::*;

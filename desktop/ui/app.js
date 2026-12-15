@@ -1886,6 +1886,9 @@ function renderGitHubAccount(){
  $("github-disconnect").hidden=!connected&&!ghEnabled;
  $("github-disconnect").disabled=githubAccountBusy;
  $("github-refresh").disabled=githubAccountBusy;
+ $("github-setup").hidden=!ghAvailability||ghAvailability.authenticated;
+ $("github-setup").disabled=githubAccountBusy;
+ $("github-setup").textContent=ghAvailability?.installed?"Run GitHub CLI setup":"Install GitHub CLI";
  $("github-account-note").textContent=ghAvailability?.message||"Optional. Authentication is managed externally by GitHub CLI.";
 }
 async function loadGitHubAccount(){
@@ -1900,6 +1903,27 @@ async function loadGitHubAccount(){
  finally{githubAccountBusy=false;renderGitHubAccount();}
 }
 $("github-refresh").onclick=loadGitHubAccount;
+$("github-setup").onclick=()=>{
+ if(githubAccountBusy||!ghAvailability)return;
+ const install=!ghAvailability.installed;
+ const d=makeDialog(install?"Install GitHub CLI":"GitHub CLI setup");
+ const info=el("p",install?"SPARK will launch the system package manager to install GitHub CLI. Approve any installation or administrator prompts yourself.":"SPARK will open GitHub CLI in a visible terminal. Follow its login prompts; SPARK does not handle your credentials.");
+ const manual=el("p",install?"Manual alternative: winget install --id GitHub.cli --exact (Windows) or sudo apt-get install gh (Debian).":"Manual alternative: gh auth login --hostname github.com");
+ const actions=el("div"),cancel=el("button","Cancel"),run=el("button",install?"Install":"Launch setup");
+ actions.className="actions confirm-actions";actions.append(cancel,run);d.append(info,manual,actions);
+ cancel.onclick=()=>d.close();
+ run.onclick=async()=>{
+  if(githubAccountBusy)return;
+  d.close();githubAccountBusy=true;renderGitHubAccount();
+  let message="";
+  try{message=await invoke("github_setup",{action:install?"install":"login"});}
+  catch(e){message=String(e);}
+  finally{githubAccountBusy=false;renderGitHubAccount();}
+  await loadGitHubAccount();
+  $("github-account-status").textContent=message;
+ };
+ d.showModal();
+};
 $("github-connect").onclick=async()=>{
  if(githubAccountBusy||!ghAvailability?.authenticated)return;
  githubAccountBusy=true;renderGitHubAccount();
