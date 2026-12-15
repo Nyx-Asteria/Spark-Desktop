@@ -11,6 +11,8 @@ SPARK is a framework-independent desktop companion for automotive package manage
 - [x] Frontend regression coverage and cumulative CI pass (run 49250977114).
 - [ ] Native validation and physical acceptance (first RC).
 
+- [ ] 1.1 feedback: declared package conflicts (e.g. nyx-wireless-projection vs wireless-carplay-aa on USB) should be explicit warnings with user-confirmed override, not an unconditional block. Preserve hard failures for integrity, unsafe destinations and invalid transactions. Review dependencies and conflicting package selection separately.
+
 ## Phase 2 — Manifest expansion
 - [x] Approve feature scope with user: [42 approved, 7 rejected](MANIFEST-V2-DECISIONS.md).
 - [ ] Finalize wire format, field names, parser/editor compatibility and fixtures.
@@ -39,7 +41,8 @@ SPARK is a framework-independent desktop companion for automotive package manage
 
 ## Phase 4 — GitHub authentication
 - [ ] Optional authentication, higher rate limits, private repositories, manifests, artwork and release/installer artifacts.
-- [ ] Secure credential storage and sign-out; never export credentials to USB.
+- [ ] GH-only authentication: install GitHub CLI on request (Winget/APT), launch its interactive login in a visible terminal, reuse GH credentials natively. No SPARK-owned login or credential store. Remember only the opt-in preference, restore on launch, anonymous fallback with warning. Disable locally without logging out GH.
+- [ ] Reuse the GH setup component during Phase 6 OOBE.
 
 ## Phase 4.5 — Referenced catalog integration
 - [ ] Review each existing publisher-owned/authorized individual repository manifest with the same approval process, including our own repositories. Edit authoritative manifests in place, not duplicate community entries; test authenticated private references before RC A.

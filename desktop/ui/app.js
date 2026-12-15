@@ -1876,14 +1876,14 @@ void checkAppUpdate();
 
 /* GH is the only authentication provider; no credential enters the webview. */
 let githubAccountBusy=false;
-let ghAccount=null, ghAvailability=null;
+let ghAccount=null, ghAvailability=null, ghEnabled=false;
 function renderGitHubAccount(){
  const connected=Boolean(ghAccount?.login);
  $("github-account-name").textContent=connected?ghAccount.login:ghAvailability?.installed===false?"GitHub CLI unavailable":"Not connected";
  $("github-account-quota").textContent=connected&&Number.isFinite(ghAccount.remaining)&&Number.isFinite(ghAccount.limit)?ghAccount.remaining+" / "+ghAccount.limit+" API requests remaining at connection":connected?"Authenticated via GitHub CLI":"Anonymous API access";
  $("github-connect").textContent=connected?"Refresh authentication":"Use GitHub authentication";
  $("github-connect").disabled=githubAccountBusy||!ghAvailability?.authenticated;
- $("github-disconnect").hidden=!connected;
+ $("github-disconnect").hidden=!connected&&!ghEnabled;
  $("github-disconnect").disabled=githubAccountBusy;
  $("github-refresh").disabled=githubAccountBusy;
  $("github-account-note").textContent=ghAvailability?.message||"Optional. Authentication is managed externally by GitHub CLI.";
@@ -1892,6 +1892,7 @@ async function loadGitHubAccount(){
  if(githubAccountBusy)return;
  githubAccountBusy=true;renderGitHubAccount();
  try{
+  ghEnabled=await invoke("github_auth_enabled");
   ghAccount=await invoke("github_account_status");
   ghAvailability=await invoke("github_cli_status");
   $("github-account-status").textContent="";
@@ -1904,10 +1905,10 @@ $("github-connect").onclick=async()=>{
  githubAccountBusy=true;renderGitHubAccount();
  $("github-account-status").textContent="Checking GitHub CLI authentication…";
  try{
-  ghAccount=await invoke("github_connect");
-  $("github-account-status").textContent="GitHub authentication enabled for this session.";
+  ghAccount=await invoke("github_connect");ghEnabled=true;
+  $("github-account-status").textContent="GitHub authentication enabled. SPARK will reuse it on startup.";
  }catch(e){
-  ghAccount=null;
+  ghAccount=null;try{ghEnabled=await invoke("github_auth_enabled");}catch{}
   $("github-account-status").textContent=String(e);
  }finally{githubAccountBusy=false;renderGitHubAccount();}
 };
@@ -1915,9 +1916,18 @@ $("github-disconnect").onclick=async()=>{
  if(githubAccountBusy)return;
  githubAccountBusy=true;renderGitHubAccount();
  try{
-  ghAccount=await invoke("github_disconnect");
+  ghAccount=await invoke("github_disconnect");ghEnabled=false;
   $("github-account-status").textContent="Using anonymous access. GitHub CLI login is unchanged.";
  }catch(e){$("github-account-status").textContent=String(e);}
  finally{githubAccountBusy=false;renderGitHubAccount();}
 };
-void loadGitHubAccount();
+async function restoreGitHubAccount(){
+ githubAccountBusy=true;renderGitHubAccount();
+ try{
+  ghEnabled=await invoke("github_auth_enabled");
+  if(ghEnabled)ghAccount=await invoke("github_restore");
+ }catch{$("github-account-status").textContent="GitHub authentication unavailable. Using anonymous access; check GitHub CLI setup.";}
+ finally{githubAccountBusy=false;renderGitHubAccount();}
+ try{ghAvailability=await invoke("github_cli_status");renderGitHubAccount();}catch{}
+}
+void restoreGitHubAccount();

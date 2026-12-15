@@ -69,6 +69,29 @@ struct Session {
 #[derive(Default)]
 pub(crate) struct GitHubSession(Mutex<Session>);
 
+// Separate non-secret preference file avoids coupling GH opt-in to other settings.
+pub(crate) struct GitHubPreference(pub Mutex<std::path::PathBuf>);
+impl GitHubPreference {
+    fn read(&self) -> Result<bool,String> {
+        let path=self.0.lock().map_err(|_| "GitHub preference unavailable")?;
+        match std::fs::read(&*path) {
+            Ok(bytes)=>serde_json::from_slice::<bool>(&bytes).map_err(|_| "Invalid GitHub preference".into()),
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(false),
+            Err(_)=>Err("GitHub preference unavailable".into()),
+        }
+    }
+    fn write(&self, enabled:bool)->Result<(),String>{
+        use std::io::Write;
+        let path=self.0.lock().map_err(|_| "GitHub preference unavailable")?;
+        let parent=path.parent().ok_or("Missing GitHub preference directory")?;
+        std::fs::create_dir_all(parent).map_err(|_| "Cannot create GitHub preference directory")?;
+        let mut f=tempfile::NamedTempFile::new_in(parent).map_err(|_| "Cannot save GitHub preference")?;
+        f.write_all(if enabled{b"true"}else{b"false"}).and_then(|_|f.as_file().sync_all()).map_err(|_| "Cannot save GitHub preference")?;
+        f.persist(&*path).map_err(|_| "Cannot save GitHub preference")?;
+        Ok(())
+    }
+}
+
 impl GitHubSession {
     pub(crate) fn snapshot(&self) -> Result<AuthSnapshot, String> {
         let s = self.0.lock().map_err(|_| "GitHub session unavailable")?;
@@ -224,8 +247,7 @@ pub(crate) async fn github_cli_status() -> Result<GhStatus, String> {
     }).await.map_err(|_| "GitHub CLI detection failed".into())
 }
 
-#[tauri::command]
-pub(crate) async fn github_connect(session: tauri::State<'_, GitHubSession>) -> Result<AccountStatus, String> {
+async fn connect(session: &GitHubSession) -> Result<AccountStatus, String> {
     let generation = session.begin()?;
     let token = tauri::async_runtime::spawn_blocking(|| {
         parse_gh_token(gh_output(&["auth", "token", "--hostname", "github.com"])?)
@@ -235,12 +257,27 @@ pub(crate) async fn github_connect(session: tauri::State<'_, GitHubSession>) -> 
 }
 
 #[tauri::command]
+pub(crate) async fn github_connect(session: tauri::State<'_, GitHubSession>, preference:tauri::State<'_, GitHubPreference>) -> Result<AccountStatus,String>{
+    preference.write(true)?;
+    connect(&session).await
+}
+
+#[tauri::command]
+pub(crate) fn github_auth_enabled(preference:tauri::State<'_,GitHubPreference>)->Result<bool,String>{preference.read()}
+
+#[tauri::command]
+pub(crate) async fn github_restore(session:tauri::State<'_,GitHubSession>,preference:tauri::State<'_,GitHubPreference>)->Result<AccountStatus,String>{
+    if preference.read()? {connect(&session).await} else {session.status()}
+}
+
+#[tauri::command]
 pub(crate) fn github_account_status(session: tauri::State<'_, GitHubSession>) -> Result<AccountStatus, String> {
     session.status()
 }
 
 #[tauri::command]
-pub(crate) fn github_disconnect(session: tauri::State<'_, GitHubSession>) -> Result<AccountStatus, String> {
+pub(crate) fn github_disconnect(session: tauri::State<'_, GitHubSession>,preference:tauri::State<'_,GitHubPreference>) -> Result<AccountStatus, String> {
+    preference.write(false)?;
     session.disconnect()
 }
 
@@ -260,6 +297,14 @@ mod session_tests {
         assert!(!serde_json::to_string(&state.status().unwrap()).unwrap().contains("secret"));
         state.disconnect().unwrap();
         assert!(state.0.lock().unwrap().token.is_none());
+    }
+    #[test]
+    fn preference_persists_only_boolean() {
+        let dir=tempfile::tempdir().unwrap();let path=dir.path().join("github-auth.json");
+        let pref=GitHubPreference(Mutex::new(path.clone()));assert!(!pref.read().unwrap());
+        pref.write(true).unwrap();assert_eq!(std::fs::read_to_string(&path).unwrap(),"true");
+        assert!(GitHubPreference(Mutex::new(path.clone())).read().unwrap());
+        pref.write(false).unwrap();assert!(!pref.read().unwrap());
     }
     #[test]
     fn gh_token_parser_rejects_invalid_output() {
