@@ -521,8 +521,8 @@ $("source-form").addEventListener("submit",async e=>{
 function pendingSource(s){return s.enabled&&(!s.discovery||s.discovery.status==="release_error");}
 function rateLimited(message){return /rate.limit|HTTP 429|HTTP 403|access denied/i.test(String(message||""));}
 async function refreshRepository(key,{metadataOnly=false,refreshManifest=true}={}){
- const old=sources.find(s=>s.key===key);
- if(refreshManifest&&old?.manifest_origin)sources=await invoke("refresh_linked_manifest",{key});
+ // Native refresh owns the linked manifest + release transaction, including
+ // cache retention on failure. Do not publish an intermediate snapshot here.
  sources=await invoke("refresh_source",{key,metadataOnly});
  const current=sources.find(s=>s.key===key);
  invalidateArtwork([key]);

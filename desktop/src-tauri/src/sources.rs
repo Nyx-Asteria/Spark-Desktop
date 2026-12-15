@@ -201,6 +201,21 @@ pub async fn add_source(store:tauri::State<'_,SourceStore>,session:tauri::State<
         state.sources.push(source);save(&p,&state)?;Ok(state.sources)
     })
 }
+fn cached_refresh_failure(old:&Source,error:String)->Source{
+    let mut next=old.clone();
+    let message=format!("Cached metadata — {error}");
+    next.warning=Some(message.clone());
+    if let Some(d)=&mut next.discovery{d.status="release_error".into();d.message=message;}
+    next
+}
+fn refresh_imported_metadata(old:&Source,linked:Option<Source>,fresh:Source)->Source{
+    let mut next=linked.unwrap_or_else(||old.clone());
+    next.discovery=Some(inspect_releases_cached(&fresh,&next));
+    next.default_branch=fresh.default_branch;
+    next.pushed_at=fresh.pushed_at;
+    next.warning=None;
+    next
+}
 #[tauri::command]
 pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String,metadata_only:Option<bool>)->Result<Vec<Source>,String>{
     let k=self::key(&format!("https://github.com/{key}"))?;
@@ -209,7 +224,18 @@ pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::St
         read(&p)?.sources.into_iter().find(|s|s.key==k).ok_or("Repository no longer configured")?
     };
     let auth=session.snapshot()?;
-    let next=match discover(&k,&auth).await{
+    // Linked snapshots must refresh their authoritative definitions before
+    // classifying newly published assets. Keep the whole old snapshot on error.
+    let linked=match old.manifest_origin.as_deref(){
+        Some(url)=>match fetch_manifest_with_auth(url.to_owned(),&auth).await{
+            Ok(data)=>decode_import(data.as_bytes()).and_then(|rows|rows.into_iter().find(|s|s.key==k).ok_or("Repository missing from linked manifest".into())).and_then(|fresh|merge_linked_manifest(&old,fresh)).map(Some),
+            Err(e)=>Err(e),
+        },
+        None=>Ok(None),
+    };
+    let next=match linked{
+        Err(e)=>cached_refresh_failure(&old,format!("Manifest refresh failed: {e}")),
+        Ok(linked)=>match discover(&k,&auth).await{
         Err(e)=>{
             let mut s=old.clone();let message=format!("Cached metadata — {e}");
             s.warning=Some(message.clone());
@@ -224,9 +250,7 @@ pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::St
                 s.commit_resolution=None;s.package_commit_resolutions.clear();s
             }else{
                 if old.imported_snapshot{
-                    let discovery=inspect_releases_cached(&fresh,&old);
-                    let branch=fresh.default_branch.clone();let pushed=fresh.pushed_at.clone();fresh=old.clone();fresh.default_branch=branch;fresh.pushed_at=pushed;fresh.discovery=Some(discovery);
-                    fresh.warning=None;
+                    fresh=refresh_imported_metadata(&old,linked,fresh);
                 }
                 restore_refresh_cache(&mut fresh,&old);
                 if !metadata_only.unwrap_or(false){auto_inspect_latest(&mut fresh).await;}
@@ -239,7 +263,7 @@ pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::St
                 fresh
             }
         }
-    };
+    }};
     session.while_current(&auth,||{
     let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
     let existing=state.sources.iter_mut().find(|s|s.key==k).ok_or("Repository no longer configured")?;
@@ -804,6 +828,19 @@ mod mapping_tests{
   let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/Open-HMG/HMG-API","packages":[{"id":"hmgapi","name":"HMG-API"},{"id":"hmgapi-nemesis","name":"HMG-API (NEMESIS)","internalId":"hmgapi"}],"distribution":[{"assetPattern":"hmgapi-*-update.zip","format":"framework-update","packages":["hmgapi"]}]}"#).unwrap().remove(0);
   let r=Release{tag_name:"v1".into(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"hmgapi-1-update.zip".into(),size:10,digest:None,browser_download_url:None}]};
   let d=classify(&s,vec![r]);assert_eq!(d.status,"mapping_pending");assert_eq!(d.mappings.len(),1);assert_eq!(d.mappings[0].package,"hmgapi");
+ }
+ #[test]fn linked_refresh_adopts_new_distribution_and_release_without_reimport(){
+  let mut old=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"Old","description":"old"}],"distribution":[{"assetPattern":"old-*.zip","format":"standalone","packages":["a"]}]}"#).unwrap().remove(0);
+  old.enabled=true;old.manifest_origin=Some(COMMUNITY_MANIFEST.into());old.preferences.insert("a".into(),"latest".into());
+  let newer=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"New","description":"new","icon":"https://raw.githubusercontent.com/a/b/main/icon.png","excludedReleases":["*-test*"]}],"distribution":[{"assetPattern":"new-*.zip","format":"standalone","packages":["a"]}]}"#).unwrap().remove(0);
+  let releases:Vec<_>=["v1.0.2","v1.0.3-test"].iter().map(|tag|Release{tag_name:tag.to_string(),name:None,body:None,published_at:None,prerelease:false,draft:false,assets:vec![Asset{id:None,name:"new-package.zip".into(),size:10,digest:None,browser_download_url:None}]}).collect();
+  let mut discovered=old.clone();discovered.discovery=Some(classify(&old,releases));assert!(discovered.discovery.as_ref().unwrap().mappings.is_empty());
+  let linked=merge_linked_manifest(&old,newer).unwrap();
+  let mut next=refresh_imported_metadata(&old,Some(linked),discovered);restore_refresh_cache(&mut next,&old);
+  assert_eq!(next.discovery.as_ref().unwrap().mappings.len(),1);assert_eq!(next.discovery.as_ref().unwrap().mappings[0].tag,"v1.0.2");
+  assert_eq!(next.packages[0].description.as_deref(),Some("new"));assert!(next.packages[0].icon.is_some());
+  assert!(next.enabled);assert_eq!(next.key,old.key);assert_eq!(next.manifest_origin,old.manifest_origin);assert_eq!(next.preferences,old.preferences);
+  let failed=cached_refresh_failure(&old,"manifest unavailable".into());assert_eq!(failed.distribution,old.distribution);assert_eq!(failed.preferences,old.preferences);assert!(failed.warning.unwrap().contains("manifest unavailable"));
  }
  #[test]fn excluded_release_is_not_mapped(){
   let s=decode_import(br#"{"schemaVersion":1,"manifestVersion":2,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A","excludedReleases":["v2"]}],"distribution":[{"assetPattern":"a-*.zip","format":"standalone","packages":["a"]}]}"#).unwrap().remove(0);

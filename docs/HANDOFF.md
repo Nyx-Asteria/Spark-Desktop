@@ -146,3 +146,6 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## Phase 4 CI checkpoint
 - Private modular resolver and publisher references both passed native CI. Authenticated release transport failed compilation on a String/&str mismatch in signed CDN error handling; corrected in this commit, native rerun pending. Four publisher releases being finalized independently by user; don't modify them concurrently. Review published manifests after releases settle.
+
+## Linked community refresh bug (PPS 1.0.2)
+- Normal native refresh now retrieves linked manifest origin first, validates and merges it, then classifies fresh release metadata using updated rules and restores matching inspection caches/preferences. Failure preserves original snapshot and warning. Frontend no longer publishes a separate intermediate manifest refresh before native refresh. Local unlinked snapshots remain local; existing community origin migration remains available. Wildcard exclusion mapper preserved. Regression fixture tests new asset pattern, release, excluded wildcard, metadata, enabled state, preference and cached failure. Actual PPS refresh acceptance pending.
