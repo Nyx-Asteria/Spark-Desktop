@@ -14,10 +14,10 @@ pub struct SourceStore(pub Mutex<PathBuf>);
 // Private catalog snapshots never share the public sources.json path.
 // All access requires a current authenticated snapshot; no anonymous fallback.
 #[allow(dead_code)]
-struct PrivateSourceStore { root:PathBuf, lock:Mutex<()> }
+pub(crate) struct PrivateSourceStore { root:PathBuf, lock:Mutex<()> }
 #[allow(dead_code)]
 impl PrivateSourceStore {
-    fn new(root:PathBuf)->Self{Self{root,lock:Mutex::new(())}}
+    pub(crate) fn new(root:PathBuf)->Self{Self{root,lock:Mutex::new(())}}
     fn catalog_path(&self,auth:&crate::github_auth::AuthSnapshot,url:&str)->Result<PathBuf,String>{
         use sha2::{Digest,Sha256};
         let digest=format!("{:x}",Sha256::digest(url.as_bytes()));
@@ -60,10 +60,9 @@ impl PrivateSourceStore {
             Ok(())
         })
     }
-    async fn read_catalog(&self,session:&crate::github_auth::GitHubSession,url:&str)->Result<Vec<Source>,String>{
-        let auth=session.snapshot()?;
+    async fn authorized_catalog(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,url:&str)->Result<PrivateCatalogSnapshot,String>{
         let url=manifest_url(url)?;
-        let path=self.catalog_path(&auth,url.as_str())?;
+        let path=self.catalog_path(auth,url.as_str())?;
         let (snapshot,bytes)=session.while_current(&auth,||{
             let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
             let bytes=fs::read(&path).map_err(|_|"Private catalog unavailable")?;
@@ -82,8 +81,29 @@ impl PrivateSourceStore {
         session.while_current(&auth,||{
             let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
             if fs::read(&path).map_err(|_|"Private catalog unavailable")?!=bytes{return Err("Private catalog changed; retry".into())}
-            Ok(snapshot.sources)
+            Ok(snapshot)
         })
+    }
+    async fn read_catalog(&self,session:&crate::github_auth::GitHubSession,url:&str)->Result<Vec<Source>,String>{
+        let auth=session.snapshot()?;
+        Ok(self.authorized_catalog(session,&auth,url).await?.sources)
+    }
+    // Resolve only artwork declared by a verified catalog package; callers cannot
+    // supply arbitrary private file paths or bypass the catalog provenance checks.
+    pub(crate) async fn artwork_location(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,catalog_url:&str,repository:&str,package_id:&str,field:&str)->Result<(String,String,String),String>{
+        let snapshot=self.authorized_catalog(session,auth,catalog_url).await?;
+        let k=key(&format!("https://github.com/{repository}"))?;
+        let source=snapshot.sources.iter().find(|s|s.key==k).ok_or("Private repository unavailable")?;
+        let package=source.packages.iter().find(|p|p.id==package_id).ok_or("Private package unavailable")?;
+        let value=serde_json::to_value(package).map_err(|_|"Invalid artwork metadata")?;
+        if !matches!(field,"icon"|"tile"|"preview_0"|"preview_1"|"preview_2"|"preview_3"|"preview_4"|"preview_5"|"preview_6"|"preview_7"|"preview_8"|"preview_9"){return Err("Invalid artwork field".into())}
+        let path=value.get(field).and_then(|v|v.as_str()).ok_or("Artwork not declared")?;
+        let url=manifest_url(path)?;
+        let (repo,reference,path)=catalog::raw_origin(&url)?;
+        let k=key(&format!("https://github.com/{repo}"))?;
+        let id=snapshot.permissions.get(&k).ok_or("Artwork repository is outside catalog provenance")?;
+        crate::github_auth::revalidate_repository(auth,&k,*id).await?;
+        session.while_current(auth,||Ok((k,reference,path)))
     }
     fn account_path(&self,auth:&crate::github_auth::AuthSnapshot)->Result<PathBuf,String>{
         Ok(self.root.join(auth.account_key()?).join("sources.json"))

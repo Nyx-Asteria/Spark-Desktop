@@ -118,6 +118,21 @@ pub async fn load_artwork(app:tauri::AppHandle,store:tauri::State<'_,SourceStore
     }.await;
     match fetch{Ok(a)=>Ok(a),Err(e)=>if let Some(b)=cached{Ok(Artwork{data:as_data(&b)?,warning:Some(format!("Cached artwork — {e}"))})}else{Err(e)}}
 }
+// Private artwork deliberately bypasses the public Documents/SPARK library.
+// No disk or webview-persistent cache; the caller must discard in-memory images
+// on session change. This helper is not yet registered as an IPC command.
+#[allow(dead_code)]
+pub(crate) async fn load_private_artwork(
+    store:&crate::sources::PrivateSourceStore,session:&crate::github_auth::GitHubSession,
+    catalog_url:&str,repository:&str,package_id:&str,field:&str
+)->Result<Artwork,String>{
+    let auth=session.snapshot()?;
+    let (repo,reference,path)=store.artwork_location(session,&auth,catalog_url,repository,package_id,field).await?;
+    let bytes=crate::github_auth::fetch_contents(&auth,&repo,&reference,&path,MAX_BYTES).await?;
+    let data=as_data(&bytes)?;
+    session.while_current(&auth,||Ok(Artwork{data,warning:None}))
+}
+
 #[cfg(test)]
 mod tests{
  use super::*;
