@@ -133,6 +133,11 @@ pub(crate) async fn load_private_artwork(
     session.while_current(&auth,||Ok(Artwork{data,warning:None}))
 }
 
+#[tauri::command]
+pub(crate) async fn private_package_artwork(store:tauri::State<'_,crate::sources::PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,catalog_url:String,repository:String,package_id:String,field:String)->Result<Artwork,String>{
+    load_private_artwork(&store,&session,&catalog_url,&repository,&package_id,&field).await
+}
+
 #[cfg(test)]
 mod tests{
  use super::*;

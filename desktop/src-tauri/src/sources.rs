@@ -105,6 +105,37 @@ impl PrivateSourceStore {
         crate::github_auth::revalidate_repository(auth,&k,*id).await?;
         session.while_current(auth,||Ok((k,reference,path)))
     }
+    // Enumerate only the current account's saved catalog origins. Revalidate
+    // before returning even an origin, since private repository names are metadata.
+    async fn list_catalogs(&self,session:&crate::github_auth::GitHubSession)->Result<Vec<String>,String>{
+        let auth=session.snapshot()?;
+        let dir=self.root.join(auth.account_key()?).join("catalogs");
+        let candidates=session.while_current(&auth,||{
+            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
+            let entries=match fs::read_dir(&dir){
+                Ok(entries)=>entries,
+                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Vec::new()),
+                Err(_)=>return Err("Private catalog directory unavailable".into())
+            };
+            let mut origins=Vec::new();
+            for entry in entries.take(256){
+                let entry=entry.map_err(|_|"Private catalog directory unavailable")?;
+                let path=entry.path();
+                if path.extension().and_then(|v|v.to_str())!=Some("json")||!entry.file_type().map_err(|_|"Private catalog entry unavailable")?.is_file(){continue}
+                let bytes=fs::read(&path).map_err(|_|"Private catalog unavailable")?;
+                if bytes.len()>8*1024*1024{continue}
+                let Ok(snapshot)=serde_json::from_slice::<PrivateCatalogSnapshot>(&bytes)else{continue};
+                if self.catalog_path(&auth,&snapshot.origin)?!=path{continue}
+                origins.push(snapshot.origin);
+            }
+            origins.sort();origins.dedup();Ok(origins)
+        })?;
+        let mut visible=Vec::new();
+        for origin in candidates{
+            if self.authorized_catalog(session,&auth,&origin).await.is_ok(){visible.push(origin)}
+        }
+        session.while_current(&auth,||Ok(visible))
+    }
     fn account_path(&self,auth:&crate::github_auth::AuthSnapshot)->Result<PathBuf,String>{
         Ok(self.root.join(auth.account_key()?).join("sources.json"))
     }
@@ -120,6 +151,21 @@ impl PrivateSourceStore {
             save(&self.account_path(auth)?,state)
         })
     }
+}
+
+// Explicit private IPC surface. Never pass these results to import_manifest,
+// public artwork sync, public collections or public transfer commands.
+#[tauri::command]
+pub(crate) async fn import_private_catalog(store:tauri::State<'_,PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<(),String>{
+    store.import_catalog(&session,&url).await
+}
+#[tauri::command]
+pub(crate) async fn list_private_catalogs(store:tauri::State<'_,PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>)->Result<Vec<String>,String>{
+    store.list_catalogs(&session).await
+}
+#[tauri::command]
+pub(crate) async fn read_private_catalog(store:tauri::State<'_,PrivateSourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<Vec<Source>,String>{
+    store.read_catalog(&session,&url).await
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

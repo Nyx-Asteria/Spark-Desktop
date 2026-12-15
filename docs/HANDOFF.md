@@ -161,3 +161,6 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## Private artwork transport checkpoint
 - Native private artwork helper resolves declared package icon/tile/preview from permission-revalidated catalog snapshot, restricts raw GitHub path to recorded provenance, downloads through authenticated Contents API, validates image and generation before returning. Does not use public Documents/SPARK library or persist private artwork on disk. No IPC registration yet; UI must clear all private in-memory state on account change. External artwork outside recorded provenance and non-raw hosts are intentionally unsupported in this private path for now. Private catalog persistence CI was still running at check.
+
+## Private catalog command registration checkpoint
+- Registered separate authenticated import/list/read commands and private artwork command; initialized private store beside settings, not in public source storage. Enumeration checks current account and revalidates catalog permissions before returning origins, hides inaccessible snapshots, rejects stale generations. No frontend wiring yet; no private metadata is mixed into public collections, artwork or transfer commands. Private catalog import still requires an explicit raw GitHub URL. CI and live acceptance pending.
