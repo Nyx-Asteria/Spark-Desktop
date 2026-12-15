@@ -110,3 +110,6 @@ Implemented `manifestReferences` entries with `repository` (plain canonical GitH
 
 ### Proposed repository release cache policy
 Optional repository-level `cacheReleases`: `onDemand`, `latest`, or `all`. Visibility remains authoritative GitHub metadata rather than manifest-controlled `isPrivate`. Proposed default is `all` for private repositories and existing on-demand behavior for public repositories. The policy applies to eligible mapped release assets after exclusions, not every attachment. Can be declared in publisher or community manifests. Pending implementation and cache lifecycle review.
+
+### Unpublished catalog listings
+An imported manifest may explicitly declare `unpublished: true` for a planned publisher. The listing is metadata-only and cannot declare distribution, installer, update or checksum entries. It displays no releases without querying the absent publisher; refresh still retrieves the linked catalog and resumes ordinary discovery when the declaration is removed. Never infer this state from a GitHub 404 or access failure. No private publisher identities are bundled.

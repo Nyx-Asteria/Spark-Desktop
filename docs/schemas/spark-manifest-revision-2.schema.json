@@ -1325,6 +1325,10 @@
           },
           "minItems": 0,
           "maxItems": 256
+        },
+        "unpublished": {
+          "type": "boolean",
+          "description": "Explicit metadata-only unpublished catalog listing; no transferable artifact declarations."
         }
       },
       "required": [

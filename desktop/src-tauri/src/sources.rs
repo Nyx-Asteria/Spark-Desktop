@@ -143,6 +143,12 @@ fn parse_manifest(bytes:&[u8])->Result<Manifest,String>{
     normalize_artwork(&mut raw);
     crate::manifest_metadata::validate(&raw)?;
     parse_cache_policy(raw.get("cacheReleases"),false)?;
+    if let Some(v)=raw.get("unpublished"){
+        if !v.is_boolean(){return Err("unpublished must be a boolean".into())}
+        if v.as_bool()==Some(true) && ["distribution","frameworkUpdates","packageDistributions","installers","artifactChecksums"].iter().any(|k|raw.get(*k).is_some_and(|x|x.as_array().map_or(true,|a|!a.is_empty()))){
+            return Err("Unpublished listings cannot declare transferable artifacts".into())
+        }
+    }
     let m:Manifest=serde_json::from_value(raw).map_err(|e|format!("Invalid Spark-Manifest.json: {e}"))?;
     if m.schema_version!=1 || m.packages.is_empty() || m.packages.len()>256 {return Err("Unsupported manifest schema or package count".into())}
     if let Some(revision)=m.extra.get("manifestVersion"){if !revision.as_u64().is_some_and(|v|v>=1){return Err("Invalid manifest feature revision".into())}}
@@ -259,6 +265,12 @@ pub async fn refresh_source(app:tauri::AppHandle,store:tauri::State<'_,SourceSto
     };
     let next=match linked{
         Err(e)=>cached_refresh_failure(&old,format!("Manifest refresh failed: {e}")),
+        Ok(Some(mut listing)) if unpublished_listing(&listing)=>{
+            mark_unpublished(&mut listing);listing
+        },
+        Ok(None) if unpublished_listing(&old)=>{
+            let mut listing=old.clone();mark_unpublished(&mut listing);listing
+        },
         Ok(linked)=>match discover(&k,&auth).await{
         Err(e)=>{
             let mut s=old.clone();let message=format!("Cached metadata — {e}");
@@ -334,6 +346,16 @@ fn manifest_for(s:&Source)->Manifest {
     Manifest{schema_version:1, repository:Some(format!("https://github.com/{}",s.key)),
         author:None, packages:s.packages.clone(), distribution:s.distribution.clone(),extra:s.manifest_extra.clone()}
 }
+// Explicit catalog-only placeholder, not inferred from GitHub 404 or access errors.
+fn unpublished_listing(s:&Source)->bool{
+    s.imported_snapshot && s.manifest_extra.get("unpublished").and_then(serde_json::Value::as_bool)==Some(true)
+}
+fn mark_unpublished(s:&mut Source){
+    let mut d=classify(s,vec![]);
+    d.message="No releases available — publisher declares this listing unpublished.".into();
+    s.discovery=Some(d);s.warning=None;s.inspections.clear();
+    s.commit_resolution=None;s.package_commit_resolutions.clear();
+}
 fn decode_import(bytes:&[u8])->Result<Vec<Source>,String>{
     if bytes.len()>2*1024*1024{return Err("Manifest exceeds 2 MiB".into())}
     let mut raw:serde_json::Value=serde_json::from_slice(bytes).map_err(|e|e.to_string())?;
@@ -354,6 +376,7 @@ fn decode_import(bytes:&[u8])->Result<Vec<Source>,String>{
         let packages=m.packages.into_iter().map(|mut p|{if p.author.is_none(){p.author=m.author.clone()}p}).collect();
         out.push(Source{private_repository:false,key:k,name,enabled:false,publisher_manifest:false,packages,distribution:m.distribution,manifest_extra:m.extra,warning:Some("Imported metadata — not verified against repository".into()),imported_snapshot:true,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()});
     }
+    for s in &mut out{if unpublished_listing(s){mark_unpublished(s);}}
     Ok(out)
 }
 #[tauri::command]
@@ -453,6 +476,7 @@ fn merge_linked_manifest(old:&Source,mut fresh:Source)->Result<Source,String>{
   next
  });
  retain_matching_inspections(&mut fresh,old);
+ if unpublished_listing(&fresh){mark_unpublished(&mut fresh);}
  fresh.warning=None;
  Ok(fresh)
 }
@@ -1462,4 +1486,17 @@ mod community_matching_tests{
     #[test]fn offline_mixed_catalog_does_not_silently_import_inline_subset(){
         assert!(decode_import(br#"{"schemaVersion":1,"kind":"spark-repositories","repositories":[{"schemaVersion":1,"repository":"https://github.com/a/b","packages":[{"id":"a","name":"A"}]}],"manifestReferences":[{"path":"child.json"}]}"#).is_err());
     }
+}
+
+#[cfg(test)]
+mod unpublished_listing_tests {
+ use super::*;
+ #[test] fn explicit_unpublished_listing_has_no_releases(){
+  let rows=decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/example-org/future-framework","unpublished":true,"packages":[{"id":"future","name":"Future framework"}]}"#).unwrap();
+  assert!(unpublished_listing(&rows[0]));
+  let d=rows[0].discovery.as_ref().unwrap();assert_eq!(d.status,"no_releases");assert!(d.releases.is_empty());assert!(rows[0].warning.is_none());
+ }
+ #[test] fn unpublished_cannot_map_artifacts(){
+  assert!(decode_import(br#"{"schemaVersion":1,"repository":"https://github.com/example-org/future-framework","unpublished":true,"packages":[{"id":"future","name":"Future"}],"distribution":[{"assetPattern":"*.zip","format":"standalone","packages":["future"]}]}"#).is_err());
+ }
 }
