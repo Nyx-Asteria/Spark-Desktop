@@ -164,3 +164,6 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## Private catalog command registration checkpoint
 - Registered separate authenticated import/list/read commands and private artwork command; initialized private store beside settings, not in public source storage. Enumeration checks current account and revalidates catalog permissions before returning origins, hides inaccessible snapshots, rejects stale generations. No frontend wiring yet; no private metadata is mixed into public collections, artwork or transfer commands. Private catalog import still requires an explicit raw GitHub URL. CI and live acceptance pending.
+
+## Private catalog settings interface
+- Added authenticated-only private catalog import, enumeration, explicit refresh and read-only package metadata preview in GitHub settings. Uses separate private IPC only; account transitions clear DOM, URL input and invalidate in-flight responses. No localStorage writes or mixing into public Package Hub, collections or USB transfer yet. Artwork and install UI pending. Private artwork native CI passed; private IPC validation pending. Real account/manifest acceptance pending.
