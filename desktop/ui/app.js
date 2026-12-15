@@ -1873,3 +1873,45 @@ void invoke?.("app_update_distribution").then(mode=>{
  if(mode==="portable")$("check-app-update").insertAdjacentElement("afterend",repairUpdateButton);
 }).catch(()=>{});
 void checkAppUpdate();
+
+/* Native GitHub session controls. No token persistence in the webview. */
+let githubAccountBusy=false;
+function renderGitHubAccount(account){
+ const connected=Boolean(account?.login);
+ $("github-account-name").textContent=connected?account.login:"Not connected";
+ $("github-account-quota").textContent=connected&&Number.isFinite(account.remaining)&&Number.isFinite(account.limit)?account.remaining+" / "+account.limit+" API requests remaining at connection":connected?"Authenticated API access":"Anonymous API access";
+ $("github-connect").hidden=connected;
+ $("github-disconnect").hidden=!connected;
+}
+async function loadGitHubAccount(){
+ try{renderGitHubAccount(await invoke("github_account_status"));}
+ catch{$("github-account-status").textContent="GitHub account status unavailable.";}
+}
+$("github-connect").onclick=()=>{
+ if(githubAccountBusy)return;
+ const d=makeDialog("Connect GitHub account"),intro=el("p","Enter a GitHub personal access token. This connection lasts until you close SPARK or disconnect. Private repository access is not enabled in this development build.");
+ const field=el("label","Personal access token"),token=el("input"),actions=el("div"),cancel=el("button","Cancel"),connect=el("button","Connect"),status=el("p");
+ token.type="password";token.autocomplete="off";token.spellcheck=false;token.maxLength=1024;
+ field.append(token);actions.className="actions confirm-actions";actions.append(cancel,connect);status.setAttribute("role","status");
+ d.append(intro,field,status,actions);
+ cancel.onclick=()=>{if(!githubAccountBusy){token.value="";d.close();}};
+ d.addEventListener("cancel",e=>{if(githubAccountBusy)e.preventDefault();else token.value="";});
+ connect.onclick=async()=>{
+  if(githubAccountBusy||!token.value.trim())return;
+  githubAccountBusy=true;connect.disabled=cancel.disabled=token.disabled=true;status.textContent="Validating account…";
+  const credential=token.value.trim();token.value="";
+  try{renderGitHubAccount(await invoke("github_connect",{token:credential}));$("github-account-status").textContent="GitHub account connected for this session.";d.close();}
+  catch(e){status.textContent=String(e);}
+  finally{githubAccountBusy=false;connect.disabled=cancel.disabled=token.disabled=false;}
+ };
+ token.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();connect.click();}});
+ d.showModal();token.focus();
+};
+$("github-disconnect").onclick=async()=>{
+ if(githubAccountBusy)return;
+ githubAccountBusy=true;$("github-disconnect").disabled=true;
+ try{renderGitHubAccount(await invoke("github_disconnect"));$("github-account-status").textContent="GitHub account disconnected.";}
+ catch(e){$("github-account-status").textContent=String(e);}
+ finally{githubAccountBusy=false;$("github-disconnect").disabled=false;}
+};
+void loadGitHubAccount();

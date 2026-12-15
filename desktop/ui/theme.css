@@ -341,3 +341,5 @@ dialog :is(input,textarea,[contenteditable="true"],[contenteditable="plaintext-o
 @media(max-width:1050px){.catalog[data-mode=list] .package-card{--list-row-height:90px;gap:10px}}
 @media(max-width:780px){.catalog[data-mode=list] .package-card{--list-row-height:70px;gap:8px;padding-right:8px}.catalog[data-mode=list] .package-description{-webkit-line-clamp:1}}
 @media(max-width:600px){.catalog[data-mode=list] .package-card{--list-row-height:54px;gap:6px}.catalog[data-mode=list] .package-description{display:none}}
+
+.github-account-panel{border:1px solid var(--line);padding:16px;background:var(--panel);border-radius:8px}.github-account-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.github-account-identity{display:grid;gap:4px;flex:1;min-width:140px;overflow-wrap:anywhere}.github-account-panel p{font-size:13px;margin:12px 0 0}.github-account-panel p:empty{display:none}
