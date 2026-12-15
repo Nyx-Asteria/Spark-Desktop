@@ -24,9 +24,60 @@ pub(crate) fn api_get(client: &Client, url: Url, token: Option<&str>) -> Result<
     Ok(request)
 }
 
+/// Build a Contents API URL from separately validated repository, ref and path.
+/// Never forward a raw URL's query string (which can contain signed credentials).
+pub(crate) fn contents_url(repo:&str, reference:&str, path:&str)->Result<Url,String>{
+    let identity=crate::sources::key(&format!("https://github.com/{repo}"))?;
+    if reference.is_empty()||reference.len()>256||reference.chars().any(char::is_control)||
+        path.is_empty()||path.len()>2048||path.contains('\\')||path.contains('%')||
+        path.split('/').any(|p|p.is_empty()||p=="."||p==".."||p.chars().any(char::is_control)){
+        return Err("Invalid GitHub contents reference".into())
+    }
+    let mut url=Url::parse("https://api.github.com/repos/").map_err(|_|"Invalid GitHub API URL")?;
+    {let mut segments=url.path_segments_mut().map_err(|_|"Invalid GitHub API path")?;
+        segments.pop_if_empty();
+        for p in identity.split('/'){segments.push(p);}
+        segments.push("contents");
+        for p in path.split('/'){segments.push(p);}
+    }
+    url.query_pairs_mut().append_pair("ref",reference);
+    Ok(url)
+}
+
+/// Fetch repository files without sending credentials to raw/image hosts.
+/// Caller supplies a no-redirect client; private bytes are not cached here.
+pub(crate) async fn fetch_contents(auth:&AuthSnapshot,repo:&str,reference:&str,path:&str,limit:usize)->Result<Vec<u8>,String>{
+    let client=Client::builder().user_agent("SPARK-desktop/1.1")
+        .timeout(std::time::Duration::from_secs(25))
+        .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"GitHub file client unavailable")?;
+    let mut response=auth.get(&client,contents_url(repo,reference,path)?)?
+        .header("Accept","application/vnd.github.raw+json")
+        .header("X-GitHub-Api-Version","2022-11-28")
+        .send().await.map_err(|_|"GitHub file request failed")?;
+    if !response.status().is_success(){return Err(format!("GitHub file HTTP {}",response.status().as_u16()))}
+    if response.content_length().is_some_and(|n|n>limit as u64){return Err("GitHub file exceeds size limit".into())}
+    let mut bytes=Vec::new();
+    while let Some(chunk)=response.chunk().await.map_err(|_|"GitHub file response failed")?{
+        if bytes.len().saturating_add(chunk.len())>limit{return Err("GitHub file exceeds size limit".into())}
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn contents_paths_encode_ref_and_reject_unsafe_segments(){
+        let u=contents_url("Owner/Repo","release/2.0","artwork/icon 1.png").unwrap();
+        assert_eq!(u.host_str(),Some("api.github.com"));
+        assert_eq!(u.path(),"/repos/owner/repo/contents/artwork/icon%201.png");
+        assert_eq!(u.query_pairs().find(|(k,_)|k=="ref").unwrap().1,"release/2.0");
+        for p in ["../x","/x","a//b","a/../b","a\\b","%2e%2e/x",""]{
+            assert!(contents_url("a/b","main",p).is_err());
+        }
+        assert!(contents_url("a/b/extra","main","x").is_err());
+    }
     #[test]
     fn authorization_is_origin_bound_and_sensitive() {
         let c = Client::new();
