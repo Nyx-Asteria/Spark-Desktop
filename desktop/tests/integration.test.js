@@ -42,11 +42,14 @@ assert(normal.includes('const completedRequests=requests.filter')&&normal.includ
  const from=app.indexOf("function collectionAdditionReason("),to=app.indexOf("function updateSelectionToolbar(",from);
  const pkg={id:"mod",name:"Mod"},source={key:"owner/repo",enabled:true,packages:[pkg],history:[]};
  const ctx=vm.createContext({sources:[source],packageReleaseHistory:s=>s.history});
- vm.runInContext(app.slice(from,to)+"\\nthis.reason=collectionAdditionReason;this.issue=collectionAdditionIssue;".replace("\\n","\n"),ctx);
+ vm.runInContext(app.slice(app.indexOf("function releaseMetadataBlocked("),app.indexOf("function sourceWarning("))+app.slice(from,to)+"\\nthis.reason=collectionAdditionReason;this.issue=collectionAdditionIssue;".replace("\\n","\n"),ctx);
  const member={repository:source.key,packageId:pkg.id,tag:null};
  assert.match(ctx.issue([member]),/No installable published release/);
  source.history=[{tag_name:"v1",prerelease:true}];assert.equal(ctx.issue([member]),"");
  assert.match(ctx.issue([member,{...member,tag:"v0"}]),/Selected release unavailable/);
+ source.discovery={status:"mapping_error"};assert.match(ctx.issue([member]),/Refresh or correct/);
+ source.discovery={status:"release_error"};assert.match(ctx.issue([member]),/Refresh or correct/);
+ source.private_repository=true;assert.equal(ctx.issue([member]),"");
  source.discovery={status:"mapping_error"};assert.match(ctx.issue([member]),/Refresh or correct/);
  source.discovery=null;source.enabled=false;assert.match(ctx.issue([member]),/unavailable/);
  source.enabled=true;assert.equal(ctx.issue([member]),"");

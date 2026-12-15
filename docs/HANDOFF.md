@@ -191,3 +191,6 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## RC1 offline UI regression closure
 - Frontend now permits cached private releases to reach normal inspection, collection and install review even after an upstream release_error; public error blocking and all native archive/identity checks remain intact. Missing private archives still need authentication. Automatic cache budget now counts cache misses rather than verified cache hits, so repeated refreshes can advance partial downloads. Existing Open repository folder provides manual archive management; dedicated cache cleanup UI deferred unless needed for RC1 testing. Prior newest-first commit CI pending at check. Live offline acceptance still required.
+
+## RC1 frontend regression fixture repair
+- Newest-first/cache integrity native validation passed. Offline UI frontend CI failed because VM-extracted collection helpers lacked the new shared releaseMetadataBlocked helper (ReferenceError in collections.test.js). Updated both collection and integration fixtures to load the real helper, added assertions for public refresh errors vs cached private release errors and preserved mapping error rejection. No runtime behavior change in this commit. Native offline UI validation pending at check. Publisher audit not yet complete.
