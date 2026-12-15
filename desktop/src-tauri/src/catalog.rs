@@ -21,7 +21,7 @@ fn join(base:&str,path:&str)->Result<String,String>{
     if !safe_path(&full){return Err("Unsafe catalog path".into())}Ok(full)
 }
 fn raw_origin(u:&Url)->Result<(String,String,String),String>{
-    if u.host_str()!=Some("raw.githubusercontent.com")||u.query().is_some(){return Err("Modular catalogs require a direct GitHub raw URL without query parameters".into())}
+    if u.scheme()!="https"||u.host_str()!=Some("raw.githubusercontent.com")||u.query().is_some()||u.fragment().is_some()||u.port().is_some()||!u.username().is_empty()||u.password().is_some(){return Err("Modular catalogs require a direct GitHub raw URL without query parameters".into())}
     let p:Vec<_>=u.path().trim_start_matches('/').split('/').collect();
     if p.len()<4||!p.iter().all(|s|safe_segment(s)){return Err("Modular catalog URL requires owner/repository/single-segment-ref/path".into())}
     Ok((format!("{}/{}",p[0],p[1]),p[2].into(),p[3..].join("/")))
@@ -110,6 +110,28 @@ fn append(v:Value,out:&mut Vec<Value>,seen:&mut HashSet<String>)->Result<(),Stri
     out.push(v);Ok(())
 }
 pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::AuthSnapshot)->Result<Vec<u8>,String>{
+    resolve_snapshot(c,u,b,auth,false).await
+}
+
+// Private catalog resolution is native-only until account-scoped import storage
+// is connected. Never pass its output to the public manifest import command.
+#[allow(dead_code)]
+pub(super) async fn resolve_private(c:&Client,u:&Url,auth:&crate::github_auth::AuthSnapshot)->Result<Vec<u8>,String>{
+    let (repo,reference,path)=raw_origin(u)?;
+    let b=crate::github_auth::fetch_contents(auth,&repo,&reference,&path,LIMIT).await?;
+    resolve_snapshot(c,u,b,auth,true).await
+}
+
+async fn snapshot_file(c:&Client,repo:&str,sha:&str,path:&str,budget:&mut usize,auth:&crate::github_auth::AuthSnapshot,private:bool)->Result<Vec<u8>,String>{
+    if !private{return get(c,raw_url(repo,sha,path)?,budget).await}
+    let remaining=LIMIT.checked_sub(*budget).ok_or("Catalog byte limit")?;
+    let b=crate::github_auth::fetch_contents(auth,repo,sha,path,remaining).await?;
+    *budget=budget.checked_add(b.len()).ok_or("Catalog byte limit")?;
+    if *budget>LIMIT{return Err("Catalog exceeds combined 2 MiB manifest limit".into())}
+    Ok(b)
+}
+
+async fn resolve_snapshot(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::AuthSnapshot,private:bool)->Result<Vec<u8>,String>{
     let initial:Value=serde_json::from_slice(&b).map_err(|e|e.to_string())?;
     if !modular(&initial){return Ok(b)}
     let (repo,reference,index)=raw_origin(u)?;
@@ -117,7 +139,7 @@ pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth:
     if commit.sha.len()!=40||!commit.sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid GitHub commit SHA".into())}
     let sha=&commit.sha;
     let mut budget=b.len();
-    let pinned=get(c,raw_url(&repo,sha,&index)?,&mut budget).await?;
+    let pinned=snapshot_file(c,&repo,sha,&index,&mut budget,auth,private).await?;
     let v:Value=serde_json::from_slice(&pinned).map_err(|e|e.to_string())?;
     if v.get("schemaVersion").and_then(Value::as_u64)!=Some(1)||v.get("kind").and_then(Value::as_str)!=Some("spark-repositories")||!modular(&v){return Err("Catalog changed or has unsupported schema; retry".into())}
     let tree_sha=&commit.commit.tree.sha;
@@ -134,7 +156,7 @@ pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth:
     }
     if out.len()+paths.len()>MAX{return Err("Catalog repository limit exceeded".into())}
     for path in paths{
-        let bytes=get(c,raw_url(&repo,sha,&path)?,&mut budget).await.map_err(|e|format!("{path}: {e}"))?;
+        let bytes=snapshot_file(c,&repo,sha,&path,&mut budget,auth,private).await.map_err(|e|format!("{path}: {e}"))?;
         let mut item:Value=serde_json::from_slice(&bytes).map_err(|e|format!("{path}: {e}"))?;
         artwork(&mut item,&repo,sha,&path)?;
         append(item,&mut out,&mut seen)?;
@@ -148,6 +170,10 @@ pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth:
 mod tests{
     use super::*;
     fn entry(path:&str)->Entry{Entry{path:path.into(),mode:"100644".into(),kind:"blob".into()}}
+    #[test]fn raw_catalog_origin_rejects_unsafe_urls(){
+        assert!(raw_origin(&Url::parse("https://raw.githubusercontent.com/a/b/main/Spark-Catalog.json").unwrap()).is_ok());
+        for u in ["http://raw.githubusercontent.com/a/b/main/x","https://raw.githubusercontent.com.evil/a/b/main/x","https://raw.githubusercontent.com/a/b/main/x?token=secret","https://user@raw.githubusercontent.com/a/b/main/x","https://raw.githubusercontent.com/a/b/main/x#fragment"]{assert!(raw_origin(&Url::parse(u).unwrap()).is_err());}
+    }
     #[test]fn sorted_fixed_depth(){
         let v=json!({"manifestIncludes":[{"directory":"Repositories","pattern":"*/*/Spark-Manifest.json"}]});
         let t=[entry("Repositories/Z/B/Spark-Manifest.json"),entry("Repositories/A/B/Spark-Manifest.json"),entry("Repositories/A/B/C/Spark-Manifest.json")];
