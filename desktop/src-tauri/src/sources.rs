@@ -10,6 +10,31 @@ use reqwest::{Client, StatusCode, Url};
 use crate::relations::Relation;
 
 pub struct SourceStore(pub Mutex<PathBuf>);
+
+// Private catalog snapshots never share the public sources.json path.
+// All access requires a current authenticated snapshot; no anonymous fallback.
+#[allow(dead_code)]
+struct PrivateSourceStore { root:PathBuf, lock:Mutex<()> }
+#[allow(dead_code)]
+impl PrivateSourceStore {
+    fn new(root:PathBuf)->Self{Self{root,lock:Mutex::new(())}}
+    fn account_path(&self,auth:&crate::github_auth::AuthSnapshot)->Result<PathBuf,String>{
+        Ok(self.root.join(auth.account_key()?).join("sources.json"))
+    }
+    fn read(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot)->Result<State,String>{
+        session.while_current(auth,||{
+            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
+            read(&self.account_path(auth)?)
+        })
+    }
+    fn save(&self,session:&crate::github_auth::GitHubSession,auth:&crate::github_auth::AuthSnapshot,state:&State)->Result<(),String>{
+        session.while_current(auth,||{
+            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
+            save(&self.account_path(auth)?,state)
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all="camelCase")]
 struct Package {

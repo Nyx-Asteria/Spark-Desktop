@@ -146,7 +146,7 @@ impl GitHubPreference {
 impl GitHubSession {
     pub(crate) fn snapshot(&self) -> Result<AuthSnapshot, String> {
         let s = self.0.lock().map_err(|_| "GitHub session unavailable")?;
-        Ok(AuthSnapshot { generation: s.generation, token: s.token.clone() })
+        Ok(AuthSnapshot { generation: s.generation, token: s.token.clone(), login: s.account.login.clone() })
     }
     // Hold this guard across the synchronous cache commit. Disconnect and
     // reconnect cannot race with publication of authenticated metadata.
@@ -185,8 +185,15 @@ impl GitHubSession {
 pub(crate) struct AuthSnapshot {
     generation: u64,
     token: Option<String>,
+    login: Option<String>,
 }
 impl AuthSnapshot {
+    pub(crate) fn account_key(&self)->Result<String,String>{
+        use sha2::{Digest,Sha256};
+        let login=self.login.as_deref().filter(|s|!s.is_empty()).ok_or("GitHub authentication required")?;
+        if self.token.is_none(){return Err("GitHub authentication required".into())}
+        Ok(format!("{:x}",Sha256::digest(login.to_ascii_lowercase().as_bytes())))
+    }
     pub(crate) fn get(&self, client: &Client, url: Url) -> Result<RequestBuilder, String> {
         api_get(client, url, self.token.as_deref())
     }
@@ -439,6 +446,20 @@ mod session_tests {
         assert!(!serde_json::to_string(&state.status().unwrap()).unwrap().contains("secret"));
         state.disconnect().unwrap();
         assert!(state.0.lock().unwrap().token.is_none());
+    }
+    #[test]
+    fn account_scope_is_stable_and_requires_authentication(){
+        let state=GitHubSession::default();
+        assert!(state.snapshot().unwrap().account_key().is_err());
+        let login=|name:&str|AccountStatus{login:Some(name.into()),..Default::default()};
+        let gen=state.begin().unwrap();state.publish(gen,"token-a".into(),login("Example")).unwrap();
+        let first=state.snapshot().unwrap();let key=first.account_key().unwrap();
+        let gen=state.begin().unwrap();state.publish(gen,"token-b".into(),login("example")).unwrap();
+        assert_eq!(state.snapshot().unwrap().account_key().unwrap(),key);
+        assert!(state.while_current(&first,||Ok(())).is_err());
+        let gen=state.begin().unwrap();state.publish(gen,"token-c".into(),login("other")).unwrap();
+        assert_ne!(state.snapshot().unwrap().account_key().unwrap(),key);
+        state.disconnect().unwrap();assert!(state.snapshot().unwrap().account_key().is_err());
     }
     #[test]
     fn preference_persists_only_boolean() {
