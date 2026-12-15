@@ -55,7 +55,8 @@ fn expand(v:&Value,base:&str,tree:&[Entry])->Result<BTreeSet<String>,String>{
     let mut out=BTreeSet::new();
     for r in list(v,"manifestReferences")?{
         let o=r.as_object().ok_or("Invalid manifest reference")?;
-        if o.len()!=1{return Err("Only relative manifest references are supported before authentication".into())}
+        if o.contains_key("repository"){continue}
+        if o.len()!=1{return Err("Invalid relative manifest reference".into())}
         let p=join(base,r.get("path").and_then(Value::as_str).ok_or("Missing relative reference path")?)?;
         if !out.insert(p){return Err("Duplicate catalog path".into())}
     }
@@ -81,6 +82,60 @@ fn expand(v:&Value,base:&str,tree:&[Entry])->Result<BTreeSet<String>,String>{
     }
     Ok(out)
 }
+#[derive(Debug,PartialEq,Eq)]
+struct PublisherReference{repo:String,path:String,reference:Option<String>}
+fn publishers(v:&Value)->Result<Vec<PublisherReference>,String>{
+    let mut out=Vec::new();let mut seen=HashSet::new();
+    for item in list(v,"manifestReferences")?{
+        let o=item.as_object().ok_or("Invalid manifest reference")?;
+        if !o.contains_key("repository"){continue}
+        if o.keys().any(|k|!["repository","manifestPath","ref"].contains(&k.as_str())){return Err("Invalid publisher reference fields".into())}
+        let repo=key(item.get("repository").and_then(Value::as_str).ok_or("Invalid publisher repository")?)?;
+        if !seen.insert(repo.clone()){return Err("Duplicate publisher reference".into())}
+        let path=match item.get("manifestPath"){None=>"Spark-Manifest.json",Some(v)=>v.as_str().ok_or("Invalid publisher manifest path")?};
+        if !safe_path(path){return Err("Unsafe publisher manifest path".into())}
+        let reference=match item.get("ref"){None=>None,Some(v)=>{
+            let s=v.as_str().ok_or("Invalid publisher ref")?;
+            if s.len()>256||!safe_path(s){return Err("Invalid publisher ref".into())}
+            Some(s.to_owned())
+        }};
+        out.push(PublisherReference{repo,path:path.into(),reference});
+    }
+    Ok(out)
+}
+#[derive(Deserialize)]
+struct PublisherRepo{default_branch:String}
+fn publisher_identity(v:&Value,repo:&str)->Result<(),String>{
+    let actual=key(v.get("repository").and_then(Value::as_str).ok_or("Missing publisher manifest identity")?)?;
+    if actual!=repo{return Err("Publisher manifest repository identity mismatch".into())}
+    Ok(())
+}
+async fn publisher_manifest(c:&Client,p:&PublisherReference,budget:&mut usize,auth:&crate::github_auth::AuthSnapshot,private:bool)->Result<Value,String>{
+    let reference=match &p.reference{
+        Some(r)=>r.clone(),
+        None=>{
+            let meta:PublisherRepo=github_json(c,api_path(&p.repo,&[])?,auth).await?;
+            meta.default_branch
+        }
+    };
+    if reference.len()>256||!safe_path(&reference){return Err("Invalid publisher default branch".into())}
+    let commit:Commit=github_json(c,api_path(&p.repo,&["commits",&reference])?,auth).await?;
+    if commit.sha.len()!=40||!commit.sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid publisher commit SHA".into())}
+    let tree_sha=&commit.commit.tree.sha;
+    if tree_sha.len()!=40||!tree_sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid publisher tree SHA".into())}
+    let mut tree_url=api_path(&p.repo,&["git","trees",tree_sha])?;
+    tree_url.query_pairs_mut().append_pair("recursive","1");
+    let tree:Tree=github_json(c,tree_url,auth).await?;
+    if tree.truncated||!tree.tree.iter().any(|e|e.path==p.path&&e.kind=="blob"&&(e.mode=="100644"||e.mode=="100755")){
+        return Err("Publisher manifest is missing or not a regular file".into())
+    }
+    let bytes=snapshot_file(c,&p.repo,&commit.sha,&p.path,budget,auth,private).await?;
+    let mut item:Value=serde_json::from_slice(&bytes).map_err(|_|"Invalid publisher manifest JSON")?;
+    publisher_identity(&item,&p.repo)?;
+    artwork(&mut item,&p.repo,&commit.sha,&p.path)?;
+    Ok(item)
+}
+
 fn artwork(v:&mut Value,repo:&str,sha:&str,path:&str)->Result<(),String>{
     let base=path.rsplit_once('/').map(|(d,_)|d).unwrap_or("");
     normalize_artwork(v);
@@ -154,11 +209,17 @@ async fn resolve_snapshot(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::A
     for inline in list(&v,"repositories")?{
         let mut item=inline.clone();artwork(&mut item,&repo,sha,&index)?;append(item,&mut out,&mut seen)?;
     }
-    if out.len()+paths.len()>MAX{return Err("Catalog repository limit exceeded".into())}
+    let external=publishers(&v)?;
+    if out.len()+paths.len()+external.len()>MAX{return Err("Catalog repository limit exceeded".into())}
     for path in paths{
         let bytes=snapshot_file(c,&repo,sha,&path,&mut budget,auth,private).await.map_err(|e|format!("{path}: {e}"))?;
         let mut item:Value=serde_json::from_slice(&bytes).map_err(|e|format!("{path}: {e}"))?;
         artwork(&mut item,&repo,sha,&path)?;
+        append(item,&mut out,&mut seen)?;
+    }
+    for p in external{
+        if seen.contains(&p.repo){return Err("Duplicate repository in modular catalog".into())}
+        let item=publisher_manifest(c,&p,&mut budget,auth,private).await.map_err(|e|format!("Publisher {}: {e}",p.repo))?;
         append(item,&mut out,&mut seen)?;
     }
     if out.is_empty(){return Err("Empty modular catalog".into())}
@@ -181,9 +242,22 @@ mod tests{
         assert_eq!(got,vec!["Repositories/A/B/Spark-Manifest.json","Repositories/Z/B/Spark-Manifest.json"]);
     }
     #[test]fn reject_bad_paths_and_external(){
-        for r in [json!({"path":"../x"}),json!({"path":"https://evil/x"}),json!({"path":"%2e%2e/x"}),json!({"repository":"https://github.com/a/b"})]{
+        for r in [json!({"path":"../x"}),json!({"path":"https://evil/x"}),json!({"path":"%2e%2e/x"})]{
             assert!(expand(&json!({"manifestReferences":[r]}),"",&[]).is_err());
         }
+    }
+    #[test]fn publisher_references_validate_identity_and_shape(){
+        let v=json!({"manifestReferences":[{"repository":"https://github.com/A/B"},{"path":"local.json"},{"repository":"https://github.com/C/D","manifestPath":"docs/Spark-Manifest.json","ref":"release/2.0"}]});
+        let refs=publishers(&v).unwrap();
+        assert_eq!(refs[0],PublisherReference{repo:"a/b".into(),path:"Spark-Manifest.json".into(),reference:None});
+        assert_eq!(refs[1].reference.as_deref(),Some("release/2.0"));
+        assert_eq!(expand(&v,"",&[entry("local.json")]).unwrap().len(),1);
+        for r in [json!({"repository":"https://evil/a/b"}),json!({"repository":"https://github.com/a/b","path":"local.json"}),json!({"repository":"https://github.com/a/b","manifestPath":"../x"}),json!({"repository":"https://github.com/a/b","ref":null})]{
+            assert!(publishers(&json!({"manifestReferences":[r]})).is_err());
+        }
+        assert!(publishers(&json!({"manifestReferences":[{"repository":"https://github.com/a/b"},{"repository":"https://github.com/A/B"}]})).is_err());
+        assert!(publisher_identity(&json!({"repository":"https://github.com/a/b"}),"a/b").is_ok());
+        assert!(publisher_identity(&json!({"repository":"https://github.com/c/d"}),"a/b").is_err());
     }
     #[test]fn missing_duplicate_symlink(){
         let v=json!({"manifestReferences":[{"path":"a.json"}]});

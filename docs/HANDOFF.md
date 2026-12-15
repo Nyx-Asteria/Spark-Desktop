@@ -137,3 +137,6 @@ Integrate useful approved fields naturally in phases, complete leftovers e.g. ca
 
 ## Phase 4 private catalog transport checkpoint
 - Authenticated public catalog API metadata and bounded Contents API transport both passed native CI (6186514, e917260). Private modular resolver now has a separate native-only path: initial file, immutable commit-pinned index and children through Contents API, same aggregate size and tree validation as public catalogs. Do not expose it to existing public import IPC or persist its results in sources.json until account-scoped storage and UI isolation are implemented. External publisher references still pending. No changes to Nyx-Manifests or publishers.
+
+## External publisher references checkpoint
+Implemented canonical repository + optional manifestPath/ref, default branch discovery, immutable publisher commit/tree validation, identity matching, pinned artwork and duplicate checks. Public catalog file bytes remain anonymous; separate private resolver uses authenticated contents. Failure aborts entire resolution; no partial metadata replacement. Account-scoped private import, per-reference refresh behavior, asset transport and physical acceptance remain pending.
