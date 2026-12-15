@@ -104,6 +104,8 @@ use std::sync::Mutex;
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 pub(crate) struct AccountStatus {
+    #[serde(skip)]
+    user_id: Option<u64>,
     login: Option<String>,
     limit: Option<u64>,
     remaining: Option<u64>,
@@ -146,7 +148,7 @@ impl GitHubPreference {
 impl GitHubSession {
     pub(crate) fn snapshot(&self) -> Result<AuthSnapshot, String> {
         let s = self.0.lock().map_err(|_| "GitHub session unavailable")?;
-        Ok(AuthSnapshot { generation: s.generation, token: s.token.clone(), login: s.account.login.clone() })
+        Ok(AuthSnapshot { generation: s.generation, token: s.token.clone(), user_id: s.account.user_id })
     }
     // Hold this guard across the synchronous cache commit. Disconnect and
     // reconnect cannot race with publication of authenticated metadata.
@@ -185,14 +187,40 @@ impl GitHubSession {
 pub(crate) struct AuthSnapshot {
     generation: u64,
     token: Option<String>,
-    login: Option<String>,
+    user_id: Option<u64>,
 }
+#[derive(Deserialize)]
+struct RepositoryAccess { id:u64, full_name:String, private:bool }
+/// Check current permission to a specific repository without trusting cached
+/// metadata. Call before exposing private cached content or opening a transfer.
+#[allow(dead_code)]
+pub(crate) async fn revalidate_repository(auth:&AuthSnapshot,repo:&str,expected_id:u64)->Result<bool,String>{
+    auth.account_key()?;
+    if expected_id==0{return Err("Invalid cached repository identity".into())}
+    let k=crate::sources::key(&format!("https://github.com/{repo}"))?;
+    let url=Url::parse(&format!("https://api.github.com/repos/{k}")).map_err(|_|"Invalid repository identity")?;
+    let client=Client::builder().user_agent("SPARK-desktop/1.1")
+        .timeout(std::time::Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Repository access check unavailable")?;
+    let response=auth.get(&client,url)?.header("Accept","application/vnd.github+json")
+        .send().await.map_err(|_|"Repository access check failed")?;
+    if !response.status().is_success(){return Err("Repository access could not be verified".into())}
+    let mut response=response;
+    let mut bytes=Vec::new();
+    while let Some(chunk)=response.chunk().await.map_err(|_|"Repository access check interrupted")?{
+        if bytes.len().saturating_add(chunk.len())>128*1024{return Err("Repository access response too large".into())}
+        bytes.extend_from_slice(&chunk);
+    }
+    let meta:RepositoryAccess=serde_json::from_slice(&bytes).map_err(|_|"Invalid repository access response")?;
+    if meta.id!=expected_id||!meta.full_name.eq_ignore_ascii_case(&k){return Err("Repository identity changed".into())}
+    Ok(meta.private)
+}
+
 impl AuthSnapshot {
     pub(crate) fn account_key(&self)->Result<String,String>{
-        use sha2::{Digest,Sha256};
-        let login=self.login.as_deref().filter(|s|!s.is_empty()).ok_or("GitHub authentication required")?;
+        let id=self.user_id.filter(|id|*id>0).ok_or("GitHub authentication required")?;
         if self.token.is_none(){return Err("GitHub authentication required".into())}
-        Ok(format!("{:x}",Sha256::digest(login.to_ascii_lowercase().as_bytes())))
+        Ok(format!("github-user-{id}"))
     }
     pub(crate) fn get(&self, client: &Client, url: Url) -> Result<RequestBuilder, String> {
         api_get(client, url, self.token.as_deref())
@@ -200,7 +228,7 @@ impl AuthSnapshot {
 }
 
 #[derive(Deserialize)]
-struct GitHubUser { login: String }
+struct GitHubUser { id: u64, login: String }
 
 fn header_number(headers: &reqwest::header::HeaderMap, name: &str) -> Option<u64> {
     headers.get(name)?.to_str().ok()?.parse().ok()
@@ -235,7 +263,8 @@ async fn validate_account(token: &str) -> Result<AccountStatus, String> {
     if user.login.is_empty() || user.login.len() > 100 || !user.login.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'[' || b == b']') {
         return Err("Invalid GitHub account identity".into());
     }
-    Ok(AccountStatus { login: Some(user.login), limit, remaining, reset })
+    if user.id==0{return Err("Invalid GitHub account identity".into())}
+    Ok(AccountStatus { user_id:Some(user.id), login: Some(user.login), limit, remaining, reset })
 }
 
 // Non-interactive GH queries only. Never invoke a shell or log subprocess output.
@@ -440,7 +469,7 @@ mod session_tests {
         state.disconnect().unwrap();
         assert!(state.publish(generation, "secret".into(), AccountStatus::default()).is_err());
         let next = state.begin().unwrap();
-        let account = AccountStatus { login: Some("example".into()), limit: Some(5000), remaining: Some(4999), reset: None };
+        let account = AccountStatus { user_id:Some(42), login: Some("example".into()), limit: Some(5000), remaining: Some(4999), reset: None };
         state.publish(next, "secret".into(), account.clone()).unwrap();
         assert_eq!(state.status().unwrap(), account);
         assert!(!serde_json::to_string(&state.status().unwrap()).unwrap().contains("secret"));
@@ -451,13 +480,13 @@ mod session_tests {
     fn account_scope_is_stable_and_requires_authentication(){
         let state=GitHubSession::default();
         assert!(state.snapshot().unwrap().account_key().is_err());
-        let login=|name:&str|AccountStatus{login:Some(name.into()),..Default::default()};
-        let gen=state.begin().unwrap();state.publish(gen,"token-a".into(),login("Example")).unwrap();
+        let login=|id:u64,name:&str|AccountStatus{user_id:Some(id),login:Some(name.into()),..Default::default()};
+        let gen=state.begin().unwrap();state.publish(gen,"token-a".into(),login(42,"Example")).unwrap();
         let first=state.snapshot().unwrap();let key=first.account_key().unwrap();
-        let gen=state.begin().unwrap();state.publish(gen,"token-b".into(),login("example")).unwrap();
+        let gen=state.begin().unwrap();state.publish(gen,"token-b".into(),login(42,"renamed")).unwrap();
         assert_eq!(state.snapshot().unwrap().account_key().unwrap(),key);
         assert!(state.while_current(&first,||Ok(())).is_err());
-        let gen=state.begin().unwrap();state.publish(gen,"token-c".into(),login("other")).unwrap();
+        let gen=state.begin().unwrap();state.publish(gen,"token-c".into(),login(99,"Example")).unwrap();
         assert_ne!(state.snapshot().unwrap().account_key().unwrap(),key);
         state.disconnect().unwrap();assert!(state.snapshot().unwrap().account_key().is_err());
     }
