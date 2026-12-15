@@ -70,6 +70,17 @@ struct Session {
 pub(crate) struct GitHubSession(Mutex<Session>);
 
 impl GitHubSession {
+    pub(crate) fn snapshot(&self) -> Result<AuthSnapshot, String> {
+        let s = self.0.lock().map_err(|_| "GitHub session unavailable")?;
+        Ok(AuthSnapshot { generation: s.generation, token: s.token.clone() })
+    }
+    // Hold this guard across the synchronous cache commit. Disconnect and
+    // reconnect cannot race with publication of authenticated metadata.
+    pub(crate) fn while_current<T>(&self, snapshot: &AuthSnapshot, publish: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        let s = self.0.lock().map_err(|_| "GitHub session unavailable")?;
+        if s.generation != snapshot.generation { return Err("GitHub account changed; retry repository operation".into()); }
+        publish()
+    }
     fn begin(&self) -> Result<u64, String> {
         let mut session = self.0.lock().map_err(|_| "GitHub session unavailable")?;
         session.generation = session.generation.checked_add(1).ok_or("GitHub session limit")?;
@@ -91,6 +102,16 @@ impl GitHubSession {
         session.token = None;
         session.account = AccountStatus::default();
         Ok(session.account.clone())
+    }
+}
+
+pub(crate) struct AuthSnapshot {
+    generation: u64,
+    token: Option<String>,
+}
+impl AuthSnapshot {
+    pub(crate) fn get(&self, client: &Client, url: Url) -> Result<RequestBuilder, String> {
+        api_get(client, url, self.token.as_deref())
     }
 }
 

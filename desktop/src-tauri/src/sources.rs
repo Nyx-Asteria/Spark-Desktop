@@ -147,18 +147,19 @@ fn status_error(s:StatusCode)->String{
     match s.as_u16(){404=>"Repository unavailable or private".into(),403|429=>"GitHub access denied or API rate limited".into(),_=>format!("GitHub returned HTTP {s}")}
 }
 #[derive(Deserialize)]
-struct Repo { full_name:String, name:String, description:Option<String>, owner:Owner, default_branch:String, #[serde(default)] pushed_at:Option<String>, #[serde(default)] fork:bool, #[serde(default)] parent:Option<ParentRepo> }
+struct Repo { #[serde(default)] private:bool, full_name:String, name:String, description:Option<String>, owner:Owner, default_branch:String, #[serde(default)] pushed_at:Option<String>, #[serde(default)] fork:bool, #[serde(default)] parent:Option<ParentRepo> }
 #[derive(Deserialize)]
 struct ParentRepo{full_name:String}
 #[derive(Deserialize)]
 struct Owner { login:String }
-async fn discover(k:&str)->Result<Source,String>{
+async fn discover(k:&str,auth:&crate::github_auth::AuthSnapshot)->Result<Source,String>{
     let c=Client::builder().user_agent("SPARK-desktop/0.1").timeout(Duration::from_secs(25)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
-    let r=c.get(format!("https://api.github.com/repos/{k}")).send().await.map_err(|e|format!("Network failure: {e}"))?;
+    let r=auth.get(&c,api_path(k,&[])?)?.send().await.map_err(|e|format!("Network failure: {e}"))?;
     if !r.status().is_success(){return Err(status_error(r.status()))}
     let meta:Repo=serde_json::from_slice(&body(r).await?).map_err(|e|format!("Invalid repository metadata: {e}"))?;
     if meta.full_name.to_ascii_lowercase()!=k{return Err("Repository identity changed; add its current URL".into())}
-    let r=c.get(format!("https://api.github.com/repos/{k}/contents/Spark-Manifest.json")).header("Accept","application/vnd.github.raw+json").send().await.map_err(|e|format!("Network failure: {e}"))?;
+    if meta.private{return Err("Private repository access is not enabled until authenticated cache isolation is ready".into())}
+    let r=auth.get(&c,api_path(k,&["contents","Spark-Manifest.json"])?)?.header("Accept","application/vnd.github.raw+json").send().await.map_err(|e|format!("Network failure: {e}"))?;
     let mut source=Source{key:k.into(),name:meta.name.clone(),enabled:true,publisher_manifest:false,packages:vec![],distribution:vec![],manifest_extra:Default::default(),warning:None,imported_snapshot:false,manifest_origin:None,discovery:None,preferences:Default::default(),commit_resolution:None,package_commit_resolutions:Default::default(),default_branch:None,pushed_at:None,inspections:Default::default()};
     source.default_branch=Some(meta.default_branch.clone());source.pushed_at=meta.pushed_at.clone();
     if r.status()==StatusCode::NOT_FOUND{
@@ -170,7 +171,7 @@ async fn discover(k:&str)->Result<Source,String>{
         source.publisher_manifest=true; source.distribution=m.distribution; source.manifest_extra=m.extra;
         source.packages=m.packages.into_iter().map(|mut p|{if p.author.is_none(){p.author=m.author.clone();}if p.description.is_none(){p.description=meta.description.clone();}p}).collect();
     }
-    source.discovery=Some(inspect_releases(&c,k,&source).await);
+    source.discovery=Some(inspect_releases(&c,k,&source,auth).await);
     Ok(source)
 }
 #[tauri::command]
@@ -178,10 +179,11 @@ pub fn list_sources(store:tauri::State<'_,SourceStore>)->Result<Vec<Source>,Stri
     Ok(read(&store.0.lock().map_err(|e|e.to_string())?)?.sources)
 }
 #[tauri::command]
-pub async fn add_source(store:tauri::State<'_,SourceStore>,url:String)->Result<Vec<Source>,String>{
+pub async fn add_source(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,url:String)->Result<Vec<Source>,String>{
     let k=key(&url)?;
     {let p=store.0.lock().map_err(|e|e.to_string())?;if read(&p)?.sources.iter().any(|s|s.key==k){return Err("Repository already added".into())}}
-    let mut source=discover(&k).await?;
+    let auth=session.snapshot()?;
+    let mut source=discover(&k,&auth).await?;
     // Prefer an explicit publisher manifest. A community entry replaces only
     // generated metadata during a NEW add, never an existing source or local edit.
     if !source.publisher_manifest {
@@ -192,19 +194,22 @@ pub async fn add_source(store:tauri::State<'_,SourceStore>,url:String)->Result<V
         }
     }
     auto_inspect_latest(&mut source).await;
-    let p=store.0.lock().map_err(|e|e.to_string())?;
-    let mut state=read(&p)?;
-    if state.sources.iter().any(|s|s.key==k){return Err("Repository already added".into())}
-    state.sources.push(source);save(&p,&state)?;Ok(state.sources)
+    session.while_current(&auth,||{
+        let p=store.0.lock().map_err(|e|e.to_string())?;
+        let mut state=read(&p)?;
+        if state.sources.iter().any(|s|s.key==k){return Err("Repository already added".into())}
+        state.sources.push(source);save(&p,&state)?;Ok(state.sources)
+    })
 }
 #[tauri::command]
-pub async fn refresh_source(store:tauri::State<'_,SourceStore>,key:String,metadata_only:Option<bool>)->Result<Vec<Source>,String>{
+pub async fn refresh_source(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String,metadata_only:Option<bool>)->Result<Vec<Source>,String>{
     let k=self::key(&format!("https://github.com/{key}"))?;
     let old={
         let p=store.0.lock().map_err(|e|e.to_string())?;
         read(&p)?.sources.into_iter().find(|s|s.key==k).ok_or("Repository no longer configured")?
     };
-    let next=match discover(&k).await{
+    let auth=session.snapshot()?;
+    let next=match discover(&k,&auth).await{
         Err(e)=>{
             let mut s=old.clone();let message=format!("Cached metadata — {e}");
             s.warning=Some(message.clone());
@@ -235,11 +240,13 @@ pub async fn refresh_source(store:tauri::State<'_,SourceStore>,key:String,metada
             }
         }
     };
+    session.while_current(&auth,||{
     let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
     let existing=state.sources.iter_mut().find(|s|s.key==k).ok_or("Repository no longer configured")?;
     if serde_json::to_vec(existing).map_err(|e|e.to_string())?!=serde_json::to_vec(&old).map_err(|e|e.to_string())?{return Err("Repository changed during refresh; retry".into())}
     *existing=next;
     save(&p,&state)?;Ok(state.sources)
+    })
 }
 #[tauri::command]
 pub fn change_source(store:tauri::State<'_,SourceStore>,key:String,action:String)->Result<Vec<Source>,String>{
@@ -542,13 +549,14 @@ fn inspect_releases_cached(fresh:&Source,existing:&Source)->Discovery {
         None=>classify(existing,vec![])
     }
 }
-async fn inspect_releases(c:&Client,k:&str,s:&Source)->Discovery {
-    async fn fetch(c:&Client,k:&str)->Result<Vec<Release>,String>{
-        let r=c.get(format!("https://api.github.com/repos/{k}/releases?per_page=30")).send().await.map_err(|e|format!("Network failure: {e}"))?;
+async fn inspect_releases(c:&Client,k:&str,s:&Source,auth:&crate::github_auth::AuthSnapshot)->Discovery {
+    async fn fetch(c:&Client,k:&str,auth:&crate::github_auth::AuthSnapshot)->Result<Vec<Release>,String>{
+        let mut url=api_path(k,&["releases"])?;url.query_pairs_mut().append_pair("per_page","30");
+        let r=auth.get(c,url)?.send().await.map_err(|e|format!("Network failure: {e}"))?;
         if !r.status().is_success(){return Err(status_error(r.status()))}
         serde_json::from_slice(&body(r).await?).map_err(|e|format!("Invalid release metadata: {e}"))
     }
-    match fetch(c,k).await{Ok(r)=>classify(s,r),Err(e)=>{let mut d=classify(s,vec![]);d.status="release_error".into();d.message=format!("Release discovery failed: {e}");d}}
+    match fetch(c,k,auth).await{Ok(r)=>classify(s,r),Err(e)=>{let mut d=classify(s,vec![]);d.status="release_error".into();d.message=format!("Release discovery failed: {e}");d}}
 }
 #[tauri::command]
 pub fn apply_manifest_metadata(store:tauri::State<'_,SourceStore>,key:String,data:String)->Result<Vec<Source>,String>{
