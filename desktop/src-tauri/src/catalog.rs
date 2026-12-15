@@ -20,7 +20,7 @@ fn join(base:&str,path:&str)->Result<String,String>{
     let full=if base.is_empty(){path.to_owned()}else{format!("{base}/{path}")};
     if !safe_path(&full){return Err("Unsafe catalog path".into())}Ok(full)
 }
-fn raw_origin(u:&Url)->Result<(String,String,String),String>{
+pub(super) fn raw_origin(u:&Url)->Result<(String,String,String),String>{
     if u.scheme()!="https"||u.host_str()!=Some("raw.githubusercontent.com")||u.query().is_some()||u.fragment().is_some()||u.port().is_some()||!u.username().is_empty()||u.password().is_some(){return Err("Modular catalogs require a direct GitHub raw URL without query parameters".into())}
     let p:Vec<_>=u.path().trim_start_matches('/').split('/').collect();
     if p.len()<4||!p.iter().all(|s|safe_segment(s)){return Err("Modular catalog URL requires owner/repository/single-segment-ref/path".into())}
@@ -171,10 +171,13 @@ pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth:
 // Private catalog resolution is native-only until account-scoped import storage
 // is connected. Never pass its output to the public manifest import command.
 #[allow(dead_code)]
-pub(super) async fn resolve_private(c:&Client,u:&Url,auth:&crate::github_auth::AuthSnapshot)->Result<Vec<u8>,String>{
+pub(super) async fn resolve_private(c:&Client,u:&Url,auth:&crate::github_auth::AuthSnapshot)->Result<(Vec<u8>,BTreeSet<String>),String>{
     let (repo,reference,path)=raw_origin(u)?;
     let b=crate::github_auth::fetch_contents(auth,&repo,&reference,&path,LIMIT).await?;
-    resolve_snapshot(c,u,b,auth,true).await
+    let mut provenance=BTreeSet::new();
+    provenance.insert(key(&format!("https://github.com/{repo}"))?);
+    let bytes=resolve_snapshot_with_origins(c,u,b,auth,true,&mut provenance).await?;
+    Ok((bytes,provenance))
 }
 
 async fn snapshot_file(c:&Client,repo:&str,sha:&str,path:&str,budget:&mut usize,auth:&crate::github_auth::AuthSnapshot,private:bool)->Result<Vec<u8>,String>{
@@ -187,6 +190,10 @@ async fn snapshot_file(c:&Client,repo:&str,sha:&str,path:&str,budget:&mut usize,
 }
 
 async fn resolve_snapshot(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::AuthSnapshot,private:bool)->Result<Vec<u8>,String>{
+    let mut provenance=BTreeSet::new();
+    resolve_snapshot_with_origins(c,u,b,auth,private,&mut provenance).await
+}
+async fn resolve_snapshot_with_origins(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::AuthSnapshot,private:bool,provenance:&mut BTreeSet<String>)->Result<Vec<u8>,String>{
     let initial:Value=serde_json::from_slice(&b).map_err(|e|e.to_string())?;
     if !modular(&initial){return Ok(b)}
     let (repo,reference,index)=raw_origin(u)?;
@@ -218,6 +225,7 @@ async fn resolve_snapshot(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::A
         append(item,&mut out,&mut seen)?;
     }
     for p in external{
+        provenance.insert(p.repo.clone());
         if seen.contains(&p.repo){return Err("Duplicate repository in modular catalog".into())}
         let item=publisher_manifest(c,&p,&mut budget,auth,private).await.map_err(|e|format!("Publisher {}: {e}",p.repo))?;
         append(item,&mut out,&mut seen)?;

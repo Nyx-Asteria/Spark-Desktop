@@ -155,3 +155,6 @@ Implemented canonical repository + optional manifestPath/ref, default branch dis
 
 ## Private account identity hardening
 - Private cache namespace now derives from validated immutable numeric GitHub user ID rather than mutable login; username changes preserve the namespace and reused usernames cannot inherit it. ID remains native-only in account status. Added native repository permission/immutable repository ID revalidation helper with fail-closed responses; not yet wired into private import/cache exposure. Community refresh fix passed native and frontend CI. No publisher changes.
+
+## Private catalog persistence checkpoint
+- Connected native private resolver to account-specific per-catalog atomic snapshot storage, recording immutable IDs for the catalog repository, referenced publishers and package repositories. Cached reads revalidate all recorded repository identities/permissions, reject anonymous or stale sessions and detect concurrent snapshot replacement. No private data enters the public import store. Still native-only; settings/Package Hub IPC, private artwork and transfer integration pending. A revoked permission or unavailable repository blocks the entire private catalog read by design for now. Real private catalog acceptance still pending. RC1 refresh acceptance covers NCPU, NWP, STBT and PPS.

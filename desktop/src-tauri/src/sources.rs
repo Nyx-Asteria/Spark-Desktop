@@ -18,6 +18,73 @@ struct PrivateSourceStore { root:PathBuf, lock:Mutex<()> }
 #[allow(dead_code)]
 impl PrivateSourceStore {
     fn new(root:PathBuf)->Self{Self{root,lock:Mutex::new(())}}
+    fn catalog_path(&self,auth:&crate::github_auth::AuthSnapshot,url:&str)->Result<PathBuf,String>{
+        use sha2::{Digest,Sha256};
+        let digest=format!("{:x}",Sha256::digest(url.as_bytes()));
+        Ok(self.root.join(auth.account_key()?).join("catalogs").join(format!("{digest}.json")))
+    }
+    // Each catalog has its own atomic snapshot and permission provenance.
+    async fn import_catalog(&self,session:&crate::github_auth::GitHubSession,url:&str)->Result<(),String>{
+        let auth=session.snapshot()?;
+        auth.account_key()?;
+        let url=manifest_url(url)?;
+        let (repo,_,_)=catalog::raw_origin(&url)?;
+        let root_key=key(&format!("https://github.com/{repo}"))?;
+        let (root_id,_)=crate::github_auth::repository_identity(&auth,&root_key).await?;
+        let client=Client::builder().user_agent("SPARK-desktop/1.1").timeout(Duration::from_secs(25))
+            .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Private catalog client unavailable")?;
+        let (bytes,mut origins)=catalog::resolve_private(&client,&url,&auth).await?;
+        let mut sources=decode_import(&bytes)?;
+        for source in &mut sources{
+            let (_,issues)=distribution_rules(source);
+            if !issues.is_empty(){return Err(issues.join("; "))}
+            source.manifest_origin=Some(url.to_string());
+            origins.insert(source.key.clone());
+        }
+        let mut permissions=BTreeMap::new();
+        for origin in origins{
+            let (id,_)=crate::github_auth::repository_identity(&auth,&origin).await?;
+            if origin==root_key&&id!=root_id{return Err("Catalog repository identity changed".into())}
+            permissions.insert(origin,id);
+        }
+        let snapshot=PrivateCatalogSnapshot{origin:url.to_string(),permissions,sources};
+        session.while_current(&auth,||{
+            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
+            let path=self.catalog_path(&auth,url.as_str())?;
+            let parent=path.parent().ok_or("Missing private catalog directory")?;
+            fs::create_dir_all(parent).map_err(|_|"Private catalog directory unavailable")?;
+            let mut f=tempfile::NamedTempFile::new_in(parent).map_err(|_|"Private catalog storage unavailable")?;
+            let data=serde_json::to_vec(&snapshot).map_err(|_|"Private catalog serialization failed")?;
+            f.write_all(&data).and_then(|_|f.as_file().sync_all()).map_err(|_|"Private catalog write failed")?;
+            f.persist(path).map_err(|_|"Private catalog save failed")?;
+            Ok(())
+        })
+    }
+    async fn read_catalog(&self,session:&crate::github_auth::GitHubSession,url:&str)->Result<Vec<Source>,String>{
+        let auth=session.snapshot()?;
+        let url=manifest_url(url)?;
+        let path=self.catalog_path(&auth,url.as_str())?;
+        let (snapshot,bytes)=session.while_current(&auth,||{
+            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
+            let bytes=fs::read(&path).map_err(|_|"Private catalog unavailable")?;
+            let snapshot:PrivateCatalogSnapshot=serde_json::from_slice(&bytes).map_err(|_|"Invalid private catalog cache")?;
+            Ok((snapshot,bytes))
+        })?;
+        let (repo,_,_)=catalog::raw_origin(&url)?;
+        let root_key=key(&format!("https://github.com/{repo}"))?;
+        if snapshot.origin!=url.as_str()||!snapshot.permissions.contains_key(&root_key)||
+            snapshot.sources.iter().any(|s|!snapshot.permissions.contains_key(&s.key)){
+            return Err("Private catalog provenance incomplete".into())
+        }
+        for (repo,id) in &snapshot.permissions{
+            crate::github_auth::revalidate_repository(&auth,repo,*id).await?;
+        }
+        session.while_current(&auth,||{
+            let _guard=self.lock.lock().map_err(|_|"Private source store unavailable")?;
+            if fs::read(&path).map_err(|_|"Private catalog unavailable")?!=bytes{return Err("Private catalog changed; retry".into())}
+            Ok(snapshot.sources)
+        })
+    }
     fn account_path(&self,auth:&crate::github_auth::AuthSnapshot)->Result<PathBuf,String>{
         Ok(self.root.join(auth.account_key()?).join("sources.json"))
     }
@@ -95,6 +162,8 @@ pub struct Source {
     #[serde(default)] pushed_at: Option<String>,
     #[serde(default)] inspections: std::collections::BTreeMap<String,CachedInspection>,
 }
+#[derive(Serialize,Deserialize)]
+struct PrivateCatalogSnapshot { origin:String, permissions:BTreeMap<String,u64>, sources:Vec<Source> }
 #[derive(Default, Serialize, Deserialize)]
 struct State { sources: Vec<Source> }
 fn read(path: &Path) -> Result<State,String> {

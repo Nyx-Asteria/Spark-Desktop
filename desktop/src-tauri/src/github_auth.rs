@@ -194,9 +194,8 @@ struct RepositoryAccess { id:u64, full_name:String, private:bool }
 /// Check current permission to a specific repository without trusting cached
 /// metadata. Call before exposing private cached content or opening a transfer.
 #[allow(dead_code)]
-pub(crate) async fn revalidate_repository(auth:&AuthSnapshot,repo:&str,expected_id:u64)->Result<bool,String>{
+pub(crate) async fn repository_identity(auth:&AuthSnapshot,repo:&str)->Result<(u64,bool),String>{
     auth.account_key()?;
-    if expected_id==0{return Err("Invalid cached repository identity".into())}
     let k=crate::sources::key(&format!("https://github.com/{repo}"))?;
     let url=Url::parse(&format!("https://api.github.com/repos/{k}")).map_err(|_|"Invalid repository identity")?;
     let client=Client::builder().user_agent("SPARK-desktop/1.1")
@@ -212,8 +211,14 @@ pub(crate) async fn revalidate_repository(auth:&AuthSnapshot,repo:&str,expected_
         bytes.extend_from_slice(&chunk);
     }
     let meta:RepositoryAccess=serde_json::from_slice(&bytes).map_err(|_|"Invalid repository access response")?;
-    if meta.id!=expected_id||!meta.full_name.eq_ignore_ascii_case(&k){return Err("Repository identity changed".into())}
-    Ok(meta.private)
+    if meta.id==0||!meta.full_name.eq_ignore_ascii_case(&k){return Err("Repository identity changed".into())}
+    Ok((meta.id,meta.private))
+}
+#[allow(dead_code)]
+pub(crate) async fn revalidate_repository(auth:&AuthSnapshot,repo:&str,expected_id:u64)->Result<bool,String>{
+    let (id,private)=repository_identity(auth,repo).await?;
+    if id!=expected_id{return Err("Repository identity changed".into())}
+    Ok(private)
 }
 
 impl AuthSnapshot {
