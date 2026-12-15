@@ -109,11 +109,11 @@ fn append(v:Value,out:&mut Vec<Value>,seen:&mut HashSet<String>)->Result<(),Stri
     if out.len()>=MAX{return Err("Catalog repository limit exceeded".into())}
     out.push(v);Ok(())
 }
-pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>)->Result<Vec<u8>,String>{
+pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>,auth:&crate::github_auth::AuthSnapshot)->Result<Vec<u8>,String>{
     let initial:Value=serde_json::from_slice(&b).map_err(|e|e.to_string())?;
     if !modular(&initial){return Ok(b)}
     let (repo,reference,index)=raw_origin(u)?;
-    let commit:Commit=github_json(c,api_path(&repo,&["commits",&reference])?).await?;
+    let commit:Commit=github_json(c,api_path(&repo,&["commits",&reference])?,auth).await?;
     if commit.sha.len()!=40||!commit.sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid GitHub commit SHA".into())}
     let sha=&commit.sha;
     let mut budget=b.len();
@@ -124,7 +124,7 @@ pub(super) async fn resolve(c:&Client,u:&Url,b:Vec<u8>)->Result<Vec<u8>,String>{
     if tree_sha.len()!=40||!tree_sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid GitHub tree SHA".into())}
     let mut tree_url=api_path(&repo,&["git","trees",tree_sha])?;
     tree_url.query_pairs_mut().append_pair("recursive","1");
-    let tree:Tree=github_json(c,tree_url).await?;
+    let tree:Tree=github_json(c,tree_url,auth).await?;
     if tree.truncated{return Err("GitHub catalog tree truncated".into())}
     let base=index.rsplit_once('/').map(|(d,_)|d).unwrap_or("");
     let paths=expand(&v,base,&tree.tree)?;

@@ -187,7 +187,7 @@ pub async fn add_source(store:tauri::State<'_,SourceStore>,session:tauri::State<
     // Prefer an explicit publisher manifest. A community entry replaces only
     // generated metadata during a NEW add, never an existing source or local edit.
     if !source.publisher_manifest {
-        match community_match(&k).await {
+        match community_match(&k,&auth).await {
             Ok(Some(incoming))=>source=adopt_community(source,incoming)?,
             Ok(None)=>{},
             Err(e)=>source.warning=Some(format!("Community catalog unavailable; generated metadata retained: {e}")),
@@ -331,13 +331,18 @@ pub async fn open_manifest_file()->Result<Option<String>,String>{
     }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-pub async fn fetch_manifest_url(url:String)->Result<String,String>{
+pub async fn fetch_manifest_url(url:String,session:tauri::State<'_,crate::github_auth::GitHubSession>)->Result<String,String>{
+    let auth=session.snapshot()?;
+    let result=fetch_manifest_with_auth(url,&auth).await?;
+    session.while_current(&auth,||Ok(result))
+}
+async fn fetch_manifest_with_auth(url:String,auth:&crate::github_auth::AuthSnapshot)->Result<String,String>{
     let u=manifest_url(canonical_community_origin(url.trim()))?;
     let c=Client::builder().user_agent("SPARK-desktop/0.1").timeout(Duration::from_secs(25)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
     let r=c.get(u.clone()).send().await.map_err(|e|e.to_string())?;
     if !r.status().is_success(){return Err(format!("Manifest request returned HTTP {}",r.status()))}
     let b=body(r).await?;
-    let b=catalog::resolve(&c,&u,b).await?;
+    let b=catalog::resolve(&c,&u,b,auth).await?;
     decode_import(&b)?;String::from_utf8(b).map_err(|e|e.to_string())
 }
 fn manifest_url(url:&str)->Result<Url,String>{
@@ -385,13 +390,14 @@ fn merge_linked_manifest(old:&Source,mut fresh:Source)->Result<Source,String>{
  Ok(fresh)
 }
 #[tauri::command]
-pub async fn refresh_linked_manifest(store:tauri::State<'_,SourceStore>,key:String)->Result<Vec<Source>,String>{
+pub async fn refresh_linked_manifest(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String)->Result<Vec<Source>,String>{
  let old={
   let p=store.0.lock().map_err(|e|e.to_string())?;
   read(&p)?.sources.into_iter().find(|s|s.key==key).ok_or("Unknown repository")?
  };
  let url=old.manifest_origin.clone().ok_or("No linked manifest URL; local metadata is preserved")?;
- let data=fetch_manifest_url(url).await?;
+ let auth=session.snapshot()?;
+ let data=fetch_manifest_with_auth(url,&auth).await?;
  let fresh=decode_import(data.as_bytes())?.into_iter().find(|s|s.key==key).ok_or("Repository missing from linked manifest; existing source preserved")?;
  let next=merge_linked_manifest(&old,fresh)?;
  let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
@@ -401,8 +407,8 @@ pub async fn refresh_linked_manifest(store:tauri::State<'_,SourceStore>,key:Stri
 }
 // The generated inline catalog contains the same authoritative metadata and
 // is a single request for a lookup. The modular URL remains independently importable.
-async fn community_match(k:&str)->Result<Option<Source>,String>{
-    let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;
+async fn community_match(k:&str,auth:&crate::github_auth::AuthSnapshot)->Result<Option<Source>,String>{
+    let data=fetch_manifest_with_auth(COMMUNITY_MANIFEST.into(),auth).await?;
     Ok(decode_import(data.as_bytes())?.into_iter().find(|s|s.key==k))
 }
 fn adopt_community(generated:Source,mut incoming:Source)->Result<Source,String>{
@@ -426,8 +432,9 @@ fn adopt_community(generated:Source,mut incoming:Source)->Result<Source,String>{
 // when the stored manifest is exactly equivalent to the current catalog entry.
 // Local corrections and publisher manifests remain independent.
 #[tauri::command]
-pub async fn link_community_snapshots(store:tauri::State<'_,SourceStore>)->Result<Vec<Source>,String>{
- let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;
+pub async fn link_community_snapshots(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>)->Result<Vec<Source>,String>{
+ let auth=session.snapshot()?;
+ let data=fetch_manifest_with_auth(COMMUNITY_MANIFEST.into(),&auth).await?;
  let incoming=decode_import(data.as_bytes())?;
  let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
  for old in &mut state.sources{
@@ -464,8 +471,9 @@ fn migration_preview(old:&Source,new:&Source)->Result<Option<CommunityMigration>
  Ok(Some(CommunityMigration{key:old.key.clone(),name:old.name.clone(),identical:expected==proposed,local_override:old.warning.as_deref()==Some("Local manifest overrides applied"),changes,expected,proposed}))
 }
 #[tauri::command]
-pub async fn preview_community_migration(store:tauri::State<'_,SourceStore>)->Result<Vec<CommunityMigration>,String>{
- let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;let incoming=decode_import(data.as_bytes())?;
+pub async fn preview_community_migration(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>)->Result<Vec<CommunityMigration>,String>{
+ let auth=session.snapshot()?;
+ let data=fetch_manifest_with_auth(COMMUNITY_MANIFEST.into(),&auth).await?;let incoming=decode_import(data.as_bytes())?;
  let p=store.0.lock().map_err(|e|e.to_string())?;let state=read(&p)?;let mut rows=Vec::new();
  for old in &state.sources{if let Some(new)=incoming.iter().find(|s|s.key==old.key){if let Some(row)=migration_preview(old,new)?{rows.push(row);}}}
  Ok(rows)
@@ -474,9 +482,10 @@ pub async fn preview_community_migration(store:tauri::State<'_,SourceStore>)->Re
 #[serde(deny_unknown_fields)]
 pub(crate) struct MigrationChoice{key:String,expected:String,proposed:String}
 #[tauri::command]
-pub async fn apply_community_migration(store:tauri::State<'_,SourceStore>,choices:Vec<MigrationChoice>,confirmed:bool)->Result<Vec<Source>,String>{
+pub async fn apply_community_migration(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,choices:Vec<MigrationChoice>,confirmed:bool)->Result<Vec<Source>,String>{
  if !confirmed||choices.is_empty()||choices.len()>256{return Err("Select and confirm the reviewed repositories".into())}
- let data=fetch_manifest_url(COMMUNITY_MANIFEST.into()).await?;let incoming=decode_import(data.as_bytes())?;
+ let auth=session.snapshot()?;
+ let data=fetch_manifest_with_auth(COMMUNITY_MANIFEST.into(),&auth).await?;let incoming=decode_import(data.as_bytes())?;
  let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;let mut seen=HashSet::new();
  for choice in choices{
   if !seen.insert(choice.key.clone()){return Err("Duplicate migration selection".into())}
@@ -608,8 +617,8 @@ struct Candidate{tag:String,sha:String,prerelease:bool,published:String}
 struct CommitRef{sha:String}
 #[derive(Deserialize)]
 struct Comparison{status:String}
-async fn github_json<T:serde::de::DeserializeOwned>(c:&Client,url:Url)->Result<T,String>{
-    let r=c.get(url).send().await.map_err(|e|format!("Network failure: {e}"))?;
+async fn github_json<T:serde::de::DeserializeOwned>(c:&Client,url:Url,auth:&crate::github_auth::AuthSnapshot)->Result<T,String>{
+    let r=auth.get(c,url)?.send().await.map_err(|e|format!("Network failure: {e}"))?;
     if !r.status().is_success(){return Err(status_error(r.status()))}
     serde_json::from_slice(&body(r).await?).map_err(|e|format!("Invalid GitHub response: {e}"))
 }
@@ -623,13 +632,13 @@ fn collapse_same_commit(mut candidates:Vec<Candidate>)->Vec<Candidate>{
     candidates.sort_by(|a,b|a.prerelease.cmp(&b.prerelease).then_with(||b.published.cmp(&a.published)).then_with(||a.tag.cmp(&b.tag)));
     let mut seen=HashSet::new();candidates.retain(|c|seen.insert(c.sha.clone()));candidates
 }
-async fn resolve_commits(k:&str,allowed:&HashSet<String>,known:&HashSet<String>)->Result<CommitResolution,String>{
+async fn resolve_commits(k:&str,allowed:&HashSet<String>,known:&HashSet<String>,auth:&crate::github_auth::AuthSnapshot)->Result<CommitResolution,String>{
     let c=Client::builder().user_agent("SPARK-desktop/0.1").timeout(Duration::from_secs(15)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
     // Do not claim a complete result if the bounded history is exceeded.
     let mut releases=Vec::new();
     for page in 1..=4{
         let mut u=api_path(k,&["releases"])?;u.query_pairs_mut().append_pair("per_page","25").append_pair("page",&page.to_string());
-        let batch:Vec<Release>=github_json(&c,u).await?;let done=batch.len()<25;
+        let batch:Vec<Release>=github_json(&c,u,auth).await?;let done=batch.len()<25;
         releases.extend(batch.into_iter().filter(|r|!r.draft));
         if done{break}
         if page==4{return Err("Release history exceeds the initial 100-entry resolution limit".into())}
@@ -642,7 +651,7 @@ async fn resolve_commits(k:&str,allowed:&HashSet<String>,known:&HashSet<String>)
     let mut candidates=Vec::new();
     for r in releases{
         // GitHub commits/{ref} resolves both lightweight and annotated tags.
-        let commit:CommitRef=github_json(&c,api_path(k,&["commits",&r.tag_name])?).await?;
+        let commit:CommitRef=github_json(&c,api_path(k,&["commits",&r.tag_name])?,auth).await?;
         if commit.sha.len()!=40||!commit.sha.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid commit SHA returned by GitHub".into())}
         candidates.push(Candidate{tag:r.tag_name,sha:commit.sha,prerelease:r.prerelease,published:r.published_at.unwrap_or_default()});
     }
@@ -655,7 +664,7 @@ async fn resolve_commits(k:&str,allowed:&HashSet<String>,known:&HashSet<String>)
         for (i,m) in maxima.iter().enumerate(){
             comparisons+=1;if comparisons>40{return Err("Commit comparison budget exceeded; choose a release manually".into())}
             let pair=format!("{}...{}",m.sha,candidate.sha);
-            let comparison:Comparison=github_json(&c,api_path(k,&["compare",&pair])?).await?;
+            let comparison:Comparison=github_json(&c,api_path(k,&["compare",&pair])?,auth).await?;
             match comparison.status.as_str(){
                 "ahead"=>remove.push(i),
                 "behind"=>{dominated=true;break},
@@ -696,10 +705,11 @@ fn package_release_scope(s:&Source,package_id:&str)->Result<(HashSet<String>,Has
     Ok((allowed,known))
 }
 #[tauri::command]
-pub async fn resolve_latest_by_commit(store:tauri::State<'_,SourceStore>,key:String,package_id:String)->Result<Vec<Source>,String>{
+pub async fn resolve_latest_by_commit(store:tauri::State<'_,SourceStore>,session:tauri::State<'_,crate::github_auth::GitHubSession>,key:String,package_id:String)->Result<Vec<Source>,String>{
     let k=self::key(&format!("https://github.com/{key}"))?;
     let snapshot={let p=store.0.lock().map_err(|e|e.to_string())?;let state=read(&p)?;let s=state.sources.iter().find(|s|s.key==k).ok_or("Unknown repository")?;package_release_scope(s,&package_id)};
-    let resolution=match &snapshot{Ok((allowed,known))=>resolve_commits(&k,allowed,known).await,Err(e)=>Err(e.clone())};
+    let auth=session.snapshot()?;
+    let resolution=match &snapshot{Ok((allowed,known))=>resolve_commits(&k,allowed,known,&auth).await,Err(e)=>Err(e.clone())};
     let resolution=match resolution{Ok(r)=>r,Err(e)=>CommitResolution{status:"error".into(),message:format!("Commit resolution failed: {e}"),tag:None,candidates:vec![]}};
     let p=store.0.lock().map_err(|e|e.to_string())?;let mut state=read(&p)?;
     let s=state.sources.iter_mut().find(|s|s.key==k).ok_or("Repository no longer configured")?;
